@@ -1470,7 +1470,12 @@ of JavaScript strings. The build validates the literal-data format without
 executing package code and fails if it changes. Grammar imports await those
 assets and reject HTTP or JSON errors. The optional Oniguruma engine uses a
 local `.wasm` asset instead of a Base64 JavaScript module. Neither path uses a
-CDN or removes languages. PDF.js's separately loaded, prebuilt worker remains
+CDN or removes languages. `@pierre/highlights` inlines its WebAssembly as one
+Base64 module larger than the budget. The build verifies that string
+byte-for-byte against the package's `highlights.wasm`, emits that file as a
+local hashed asset, and fetches it before the lazily loaded highlighter
+compiles it, rejecting HTTP errors. Any other loader shape fails the build.
+PDF.js's separately loaded, prebuilt worker remains
 one upstream module, not a main-thread chunk.
 `dist/.vite/manifest.json` records static and lazy imports.
 
@@ -1868,7 +1873,24 @@ notes and issue/PR trackers, and RustSec for each package. Record the date,
 versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 
-Last vendored-library check: **2026-11-29**.
+Last vendored-library check: **2026-11-29** (afternoon).
+Rechecked all seven vendor directories and `[patch.crates-io]` entries before
+repairing the Dependabot frontend bundle budget. The official sparse-registry
+records list the same local/current stable pairs as the morning check, and
+Tauri 2.11.6 / 2.13.0, `tauri-utils` 2.9.3 / 2.11.0, Wry 0.55.1 / 0.58.2, Tao
+0.35.3 / 0.38.0, and notify-rust 4.18.2 / 4.19.0 are unchanged. The stable
+plugins still require Tauri `^2.12` and zbus 5; the
+[single-instance](https://github.com/tauri-apps/plugins-workspace/pull/3759),
+[notification](https://github.com/tauri-apps/plugins-workspace/pull/3792), and
+[opener](https://github.com/tauri-apps/plugins-workspace/pull/3725) migrations
+and the [shared issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
+remain open. [Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0)
+is still the newest release. The
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/3eebb903ba6c43f60c57dc0e15fa61eef06231d1/crates)
+is unchanged and still lists GLib's RUSTSEC-2024-0429. No compatible upstream
+fix replaces any backport.
+
+Earlier vendored-library check: **2026-11-29** (morning).
 Rechecked all seven vendor directories and `[patch.crates-io]` entries. The
 official sparse-registry stable versions remain GLib 0.18.5 / 0.22.11, GLib
 macros 0.18.5 / 0.22.11, GTK3 macros 0.18.2 / 0.19.0, URLPattern 0.3.0 /
