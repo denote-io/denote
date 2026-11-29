@@ -5,6 +5,9 @@ updates:
     ignore:
       # Runtime updates require the coordinated Windows compatibility gate.
       - dependency-name: "@tauri-apps/*"
+      # v0.1.1 lacks the sync capability added in v0.2.0.
+      - dependency-name: "@denote/plugin-sdk"
+        versions: ["<0.2.0"]
     schedule:
       interval: weekly
     groups:
