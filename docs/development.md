@@ -1868,26 +1868,42 @@ notes and issue/PR trackers, and RustSec for each package. Record the date,
 versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 
-Last vendored-library check: **2026-11-22**.
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-the v1.0.0 release-hardening work. The official sparse-registry records still
-list the same local/current stable pairs as the previous check, and Tauri
-2.12.7, Wry 0.57.3, and Tao 0.37.3 still require GTK 0.18 while every
-`tauri-utils` 2.9 release requires URLPattern `^0.3`. The
+Last vendored-library check: **2026-11-29**.
+Rechecked all seven vendor directories and `[patch.crates-io]` entries. The
+official sparse-registry stable versions remain GLib 0.18.5 / 0.22.11, GLib
+macros 0.18.5 / 0.22.11, GTK3 macros 0.18.2 / 0.19.0, URLPattern 0.3.0 /
+0.6.0, notification 2.4.0 / 2.8.1, opener 2.5.5 / 2.7.3, and single-instance
+2.4.5 / 2.5.5. The newly published
+[Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0),
+[Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2), and
+[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0)
+family now uses GTK 0.19 / GLib 0.22; `tauri-utils` 2.11.0 requires URLPattern
+`^0.6`. These are published replacement candidates for the GLib, GLib-macros,
+GTK3-macros, and URLPattern backports only as a coordinated runtime migration.
+The current pinned Tauri 2.11 graph still uses GTK 0.18 and `tauri-utils` 2.9.3,
+which requires URLPattern `^0.3`; no backport was removed. The candidate family
+has not passed Denote's packaged Windows renderer and shutdown smoke gate.
+
+The current stable Tauri plugins remain incompatible with the pinned graph:
+notification 2.8.1, opener 2.7.3, and single-instance 2.5.5 require Tauri
+`^2.12` and still use zbus 5. Their
 [single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[notification zbus 6 update](https://github.com/tauri-apps/plugins-workspace/pull/3792),
-[opener change](https://github.com/tauri-apps/plugins-workspace/pull/3725), and
-[migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open and unreleased. The
-[Wry change](https://github.com/tauri-apps/wry/pull/1843) and
-[Tauri change](https://github.com/tauri-apps/tauri/pull/16170) are still open
-drafts, the [Tao migration](https://github.com/tauri-apps/tao/pull/1332) is
-still unreleased, and the
-[0.18 branch](https://github.com/gtk-rs/gtk-rs-core/commits/0.18) is still at
-its 2023-12-30 head. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/55e1c3dfbd834237a05bbbf7b50ba3b5be27b662/crates)
-is unchanged. No compatible upstream fix replaces any backport; notify-rust
-4.19.0 remains the only compatible candidate.
+[notification migration](https://github.com/tauri-apps/plugins-workspace/pull/3792),
+[opener migration](https://github.com/tauri-apps/plugins-workspace/pull/3725),
+and [shared migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
+remain open and unreleased. Compatible
+[notify-rust 4.19.0](https://github.com/hoodie/notify-rust/releases/tag/v4.19.0)
+remains a candidate for the notification backend, subject to source-aware,
+optimized regression, and all-platform validation.
+
+The [current RustSec snapshot](https://github.com/RustSec/advisory-db/tree/3eebb903ba6c43f60c57dc0e15fa61eef06231d1/crates)
+still reports GLib's RUSTSEC-2024-0429 for the pinned 0.18.5 (the advisory
+affects 0.15 through versions before 0.20); GTK3 macros' RUSTSEC-2024-0419 is
+withdrawn. The current advisory database also retains
+RUSTSEC-2024-0370 for `proc-macro-error`, RUSTSEC-2026-0370 for `zvariant`,
+RUSTSEC-2026-0371 for `zbus_names`, and RUSTSEC-2026-0372 for
+`zvariant_derive`. No replacement was adopted without the required
+source-aware audit, optimized regression tests, and all-platform checks.
 
 Earlier vendored-library check: **2026-11-21** (evening).
 Rechecked all seven vendor directories and `[patch.crates-io]` entries before
@@ -2123,33 +2139,42 @@ window closed. Restoring the complete 0.7.1 Tauri graph fixed both behaviors.
 Changing only Wry, only `tauri-utils`, or only the top-level Tauri crate is not a
 supported upgrade.
 
-Last upstream check: **2026-11-07**.
+Last upstream check: **2026-11-29**.
 
-Rechecked before adding native app authentication. Official Tauri 2.12.5 and
-Wry 0.57.1 release notes, the Windows blank-webview trackers below, and the
-current Tauri 3.0.0-alpha.6 release still provide no verified compatible fix
-for both Denote regressions. Tauri 3 is a separate incompatible runtime family,
-not a patch replacement. Native authentication dependencies must not move the
-reviewed npm, Cargo, Tao, Wry, or WebView2 versions.
+The latest stable
+[Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0),
+[Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2), and
+[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0)
+release notes and manifests publish the GTK 0.19 migration, but no release
+notes identify a fix for both Denote regressions: a blank Windows renderer and
+a process that remains after the last window closes.
+[Tauri issue #14846](https://github.com/tauri-apps/tauri/issues/14846) and
+[issue #16232](https://github.com/tauri-apps/tauri/issues/16232) remain open
+without evidence that both symptoms are fixed. The closed
+[Wry issue #1871](https://github.com/tauri-apps/wry/issues/1871) concerns a
+Linux WebKitGTK retention issue. Tao's Windows event-loop fixes in 0.38.0 do
+not address the blank renderer and orphaned process together. The new family
+also changes GTK and URLPattern requirements, so it remains only a candidate
+until the complete graph passes Denote's package-equivalent Windows renderer
+and shutdown smoke gate. The npm API 2.11.1, CLI 2.11.5, and complete Cargo
+runtime family therefore stay at their verified versions.
 
-The Dependabot repair rechecked the releases and Windows issue/PR trackers
-below. No published fix was identified for both the blank renderer and
-orphaned process. The npm API 2.11.1, CLI 2.11.5, and complete Cargo runtime
-family therefore stay at their verified versions.
-
-- [Tauri 2.12.5](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.12.5)
-  is the current stable release. Its
-  [manifest](https://github.com/tauri-apps/tauri/blob/tauri-v2.12.5/crates/tauri/Cargo.toml)
-  still requires GTK 0.18.
+- The Tauri 2.13.0 family uses GTK 0.19 / GLib 0.22 and
+  `tauri-utils` 2.11.0 with URLPattern `^0.6`; the matching
+  [Tauri manifest](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.0/crates/tauri/Cargo.toml)
+  and [utility manifest](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.0/crates/tauri-utils/Cargo.toml)
+  document that graph.
 - [Tauri issues](https://github.com/tauri-apps/tauri/issues) had no identified
   Windows blank-webview fix matching this regression.
-- [Wry 0.57.1](https://github.com/tauri-apps/wry/releases/tag/wry-v0.57.1)
-  fixes macOS drag/drop and popup-controller handling plus Linux IPC injection;
-  it does not identify a Windows fix matching both the blank frame and orphaned
-  process.
+- [Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2)
+  release notes cover Android, Linux, and Apple-platform changes, not a fix
+  matching both Windows symptoms.
 - [Tauri's GTK migration issue](https://github.com/tauri-apps/tauri/issues/16264#issuecomment-6131842560)
-  confirms that the maintained GTK bindings require coordinated work across
-  the runtime crates.
+  and the merged
+  [Tao](https://github.com/tauri-apps/tao/pull/1332),
+  [Wry](https://github.com/tauri-apps/wry/pull/1843), and
+  [Tauri](https://github.com/tauri-apps/tauri/pull/16170) GTK migrations
+  establish the new GTK 0.19 graph, not a fix for Denote's Windows regressions.
 - Earlier investigations of
   [Tauri issue #14846](https://github.com/tauri-apps/tauri/issues/14846),
   [Tauri issue #16232](https://github.com/tauri-apps/tauri/issues/16232), and
@@ -2173,13 +2198,12 @@ Any agent or contributor considering an upgrade must:
    the Windows gate passes. If the candidate fails, restore the known-good graph
    exactly; never weaken, skip, or delete the smoke check to land an upgrade.
 
-Migration investigation, 2026-10-24: maintained
-[GTK 0.19.0](https://crates.io/crates/gtk/0.19.0) uses GLib 0.22. However, the
-Tauri 2.11 and 2.12 runtime families, Tao, Wry, and WebKitGTK still use GTK 0.18
-types. A new direct GTK/GLib dependency cannot replace incompatible transitive
-types and native
-`links` dependencies. The runtime, menu/dialog integrations, and WebKitGTK
-bindings need a coordinated upgrade.
+The 2026-10-24 migration analysis correctly found that maintained
+[GTK 0.19.0](https://crates.io/crates/gtk/0.19.0) uses GLib 0.22 and cannot be
+added beside a GTK 0.18 runtime because of incompatible transitive types and
+native `links` dependencies. Tauri 2.13.0, Wry 0.58.2, and Tao 0.38.0 now
+publish the coordinated GTK 0.19 family; use it only after the full runtime
+upgrade and the Windows renderer/shutdown gate pass.
 
 [Tauri 3.0.0-alpha.5](https://github.com/tauri-apps/tauri/releases/tag/tauri-v3.0.0-alpha.5)
 requires Rust 1.95, matching version-three runtime/plugins, and native plugin
@@ -2187,10 +2211,11 @@ hooks that can run concurrently and require `Sync`. Its
 [Wry runtime manifest](https://github.com/tauri-apps/tauri/blob/tauri-v3.0.0-alpha.5/crates/tauri-runtime-wry/Cargo.toml)
 still uses
 GTK 0.18 and WebKitGTK 2.0: moving to that alpha alone does not fix the findings.
-Keep stable Tauri until a compatible maintained GTK stack is available. That
-migration must cover Linux menus, dialogs, clipboard, deep links, single-instance
-behavior, updater shutdown, and vault/plugin lifecycles across all platforms.
-Do not relabel crates or suppress advisories to bypass this dependency boundary.
+The stable 2.13 family now provides GTK 0.19, so the alpha is not needed for
+that migration. A stable runtime upgrade must still cover Linux menus, dialogs,
+clipboard, deep links, single-instance behavior, updater shutdown, and
+vault/plugin lifecycles across all platforms. Do not relabel crates or suppress
+advisories to bypass this dependency boundary.
 
 [zbus 6](https://github.com/z-galaxy/zbus/issues/2043) merges the deprecated
 wire/name crates into `zbus::wire` and `zbus::names`. A direct dependency bump

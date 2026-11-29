@@ -5,6 +5,9 @@ updates:
     ignore:
       # Runtime updates require the coordinated Windows compatibility gate.
       - dependency-name: "@tauri-apps/*"
+      # Git-tag SDK bumps are coordinated manually; Dependabot resolves them by
+      # commit SHA and downgraded v0.2.0 (lightweight tag) to v0.1.1.
+      - dependency-name: "@denote/plugin-sdk"
     schedule:
       interval: weekly
     groups:
