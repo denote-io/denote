@@ -177,6 +177,8 @@ const mockOpener = vi.hoisted(() => ({
   openPath: vi.fn(),
   revealItemInDir: vi.fn(),
 }));
+// Autosave debounces for 800 ms, too close to the default 1 s waitFor timeout on slow CI runners.
+const AUTOSAVE_WAIT = { timeout: 5000 };
 const trackAppRender = vi.hoisted(() => vi.fn());
 const observePdfData = vi.hoisted(() => vi.fn());
 const mockComputeLinkRewriteUpdates = vi.hoisted(() => vi.fn());
@@ -1675,7 +1677,7 @@ describe("App initial file-tree expansion", () => {
           "autosave",
           "drafts/note.txt-hash",
         );
-      });
+      }, AUTOSAVE_WAIT);
     });
 
     it("saves pending edits before changing paths and preserves the new save hash", async () => {
@@ -1716,7 +1718,7 @@ describe("App initial file-tree expansion", () => {
           "autosave",
           "saved-hash",
         );
-      });
+      }, AUTOSAVE_WAIT);
     });
 
     it("keeps a rewrite-save conflict visible after the filesystem operation succeeds", async () => {
@@ -1767,7 +1769,7 @@ describe("App initial file-tree expansion", () => {
             "autosave",
             "drafts/note.txt-hash",
           );
-        });
+        }, AUTOSAVE_WAIT);
         expect(consoleError).toHaveBeenCalledExactlyOnceWith(
           "Unable to update links in index.md:",
           failure,
@@ -1821,7 +1823,7 @@ describe("App initial file-tree expansion", () => {
             "autosave",
             "drafts/note.txt-hash",
           );
-        });
+        }, AUTOSAVE_WAIT);
       },
     );
 
@@ -1873,7 +1875,7 @@ describe("App initial file-tree expansion", () => {
           "autosave",
           "drafts/note.txt-hash",
         );
-      });
+      }, AUTOSAVE_WAIT);
     });
 
     it("cancels the mutation when pending edits cannot be saved", async () => {
@@ -1949,7 +1951,7 @@ describe("App initial file-tree expansion", () => {
             `drafts/${name}.txt-hash`,
           );
         }
-      });
+      }, AUTOSAVE_WAIT);
     });
   });
 
