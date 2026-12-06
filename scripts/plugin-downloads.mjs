@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Parser } from "tar";
+import { entries } from "tar";
 
 export const PLUGIN_ORGANIZATION = "denote-io";
 export const MAX_PLUGIN_PACKAGE_BYTES = 25 * 1024 * 1024;
@@ -120,41 +120,26 @@ export async function verifyRemoteArtifact(
 export async function readPluginArchive(bytes, pluginId) {
   const files = new Map();
   let expanded = 0;
-  let failure;
-  const parser = new Parser({
-    strict: true,
-    onReadEntry(entry) {
-      const path = entry.path;
-      if (
-        entry.type !== "File" ||
-        posix.normalize(path) !== path ||
-        path.startsWith("/") ||
-        path.split("/").includes("..") ||
-        files.has(path)
-      ) {
-        failure ??= new Error(`${pluginId} archive has an unexpected, duplicate, or unsafe entry: ${path}`);
-        entry.resume();
-        return;
+  for await (const entry of entries(bytes, { strict: true })) {
+    const path = entry.path;
+    if (
+      entry.type !== "File" ||
+      posix.normalize(path) !== path ||
+      path.startsWith("/") ||
+      path.split("/").includes("..") ||
+      files.has(path)
+    ) {
+      throw new Error(`${pluginId} archive has an unexpected, duplicate, or unsafe entry: ${path}`);
+    }
+    const chunks = [];
+    for await (const chunk of entry.body) {
+      expanded += chunk.length;
+      if (expanded > MAX_PLUGIN_PACKAGE_BYTES) {
+        throw new Error(`${pluginId} archive exceeds the expanded size limit.`);
       }
-      const chunks = [];
-      entry.on("data", (chunk) => {
-        expanded += chunk.length;
-        if (expanded > MAX_PLUGIN_PACKAGE_BYTES) {
-          failure ??= new Error(`${pluginId} archive exceeds the expanded size limit.`);
-        } else {
-          chunks.push(chunk);
-        }
-      });
-      entry.on("end", () => files.set(path, Buffer.concat(chunks)));
-    },
-  });
-  await new Promise((resolvePromise, reject) => {
-    parser.on("error", reject);
-    parser.on("end", resolvePromise);
-    parser.end(bytes);
-  });
-  if (failure) {
-    throw failure;
+      chunks.push(chunk);
+    }
+    files.set(path, Buffer.concat(chunks));
   }
   return files;
 }
