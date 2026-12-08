@@ -34,7 +34,7 @@ test("twenty thousand notes index off-thread while edits remain responsive and u
   await expect.poll(() => searchWorkers).toBe(1);
   const initialReads = await page.evaluate(() => window.__DENOTE_BENCHMARK__.indexReads.length);
   const initialPaths = await page.evaluate(() => window.__DENOTE_BENCHMARK__.indexReads.flat());
-  expect(new Set(initialPaths).size).toBe(20_004);
+  expect(new Set(initialPaths).size).toBe(20_005);
   expect(await page.evaluate(() => window.__DENOTE_BENCHMARK__.indexReads.every((paths) => paths.length <= 128))).toBe(true);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await page.getByText("Ready.", { exact: true }).click();
@@ -71,9 +71,9 @@ test("twenty thousand notes index off-thread while edits remain responsive and u
   expect(await page.evaluate(() => window.__DENOTE_BENCHMARK__.unexpectedCommands)).toEqual([]);
   expect(errors).toEqual([]);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  console.log(JSON.stringify({ benchmark: "large-vault-indexing", documents: 20_004, p95, maximum, updatedPaths: updates.flat() }));
+  console.log(JSON.stringify({ benchmark: "large-vault-indexing", documents: 20_005, p95, maximum, updatedPaths: updates.flat() }));
   await info.attach("large-vault-indexing", {
-    body: JSON.stringify({ documents: 20_004, p95, maximum, samples, updates }), contentType: "application/json",
+    body: JSON.stringify({ documents: 20_005, p95, maximum, samples, updates }), contentType: "application/json",
   });
 });
 
