@@ -39,6 +39,7 @@ import {
   openLinkEditDialog$,
   quotePlugin,
   realmPlugin,
+  syntaxExtensions$,
   tablePlugin,
   thematicBreakPlugin,
   toolbarPlugin,
@@ -114,7 +115,7 @@ import {
   captureThematicBreaks,
   captureMarkdownBoundaryWhitespace,
   directivesToCallouts,
-  hasUnsupportedRichMarkdown,
+  findRichMarkdownBlocker,
   hasSupportedDetailsMarkdown,
   markdownEditorSource,
   nextHeadingSlug,
@@ -131,7 +132,12 @@ import {
   captureReferenceMarkdown,
   type ReferenceMarkdownSnapshot,
 } from "../lib/referenceMarkdown";
-import { createMarkdownParser, type MarkdownParser } from "../lib/markdownParser";
+import { MarkdownBlockCache } from "../lib/markdownBlockCache";
+import {
+  createMarkdownParser,
+  MarkdownParseHistory,
+  type MarkdownParser,
+} from "../lib/markdownParser";
 import { findCaseInsensitiveMatches } from "../lib/textMatch";
 import {
   normalizeTag,
@@ -295,8 +301,32 @@ const detailsSummaryParagraphVisitor: MdastImportVisitor<Paragraph> = {
   priority: 200,
 };
 
+function withoutInlineDirectives<T extends {
+  text?: Record<number, unknown>;
+  flow?: Record<number, unknown>;
+}>(extension: T): T {
+  const colon = ":".charCodeAt(0);
+  const flow = extension.flow?.[colon];
+  // micromark-extension-directive registers [container, leaf] for flow.
+  return extension.text?.[colon] && Array.isArray(flow)
+    ? { ...extension, text: {}, flow: { [colon]: flow[0] } }
+    : extension;
+}
+
+/**
+ * Text such as `#:~:text=` or `key:value` matches inline directive syntax that
+ * Denote has no editor for, and one match makes the whole note unreadable in
+ * Rich mode. Keep only the ::: containers used for callouts.
+ */
+const containerDirectivesOnlyPlugin = realmPlugin({
+  init(realm) {
+    realm.pub(syntaxExtensions$, realm.getValue(syntaxExtensions$).map(withoutInlineDirectives));
+  },
+});
+
 const standardMarkdownCompatibilityPlugin = realmPlugin({
   init(realm) {
+    const blockCache = new MarkdownBlockCache();
     realm.pub(addImportVisitor$, [
       detailsSummaryParagraphVisitor,
       standardMarkdownHtmlVisitor,
@@ -307,26 +337,13 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
         handlers: {
           root(node, parent, state, info) {
             state.unsafe = state.unsafe.flatMap((rule): Unsafe | Unsafe[] => {
-              // A directive colon is not syntax inside a URI destination or mailto scheme.
+              // Rich mode reads only ::: containers, so an inline colon is plain text.
               if (
                 rule.character === ":" &&
                 rule.before === "[^:]" &&
                 rule.after === "[A-Za-z]"
               ) {
-                return {
-                  character: ":",
-                  before: "[^:](?<!\\b[Mm][Aa][Ii][Ll][Tt][Oo])",
-                  after: rule.after,
-                  inConstruct: rule.inConstruct,
-                  notInConstruct: [
-                    ...(Array.isArray(rule.notInConstruct)
-                      ? rule.notInConstruct
-                      : rule.notInConstruct ? [rule.notInConstruct] : []),
-                    "destinationRaw",
-                    "destinationLiteral",
-                    "autolink",
-                  ],
-                };
+                return [];
               }
               if (rule.character === "&" && rule.after === "[#A-Za-z]") {
                 return {
@@ -350,7 +367,8 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
               }
               return rule;
             });
-            return withOriginalListMarkers(state, () => defaultHandlers.root(node, parent, state, info));
+            return withOriginalListMarkers(state, () =>
+              blockCache.render(node, state, () => defaultHandlers.root(node, parent, state, info)));
           },
         },
       },
@@ -439,15 +457,16 @@ export const MarkdownEditor = forwardRef<
   const tocMarkersRef = useRef<ReturnType<typeof captureTocMarkers> | null>(null);
   const thematicBreaksRef = useRef<ReturnType<typeof captureThematicBreaks> | null>(null);
   const referenceSnapshotCache = useRef<ReferenceMarkdownSnapshot | null>(null);
+  const [parseHistory] = useState(() => new MarkdownParseHistory());
   const preparedAnalysis = useRef<{
     source: string;
     analysis: ReturnType<typeof analyzeEditorMarkdown>;
   } | null>(null);
-  const { editorMarkdown, editorSource, detectedSourceOnly, renderDetails } =
+  const { editorMarkdown, editorSource, richBlocker, renderDetails } =
     useMemo(() => {
       const prepared = preparedAnalysis.current;
       preparedAnalysis.current = null;
-      const parse = createMarkdownParser();
+      const parse = createMarkdownParser(parseHistory);
       const analysis = prepared?.source === markdown
         ? prepared.analysis
         : analyzeEditorMarkdown(markdown, parse);
@@ -459,6 +478,9 @@ export const MarkdownEditor = forwardRef<
       }
       return analysis;
     }, [markdown]);
+  const detectedSourceOnly = richBlocker !== null;
+  const blockerReason = richBlocker?.reason;
+  const blockerLine = richBlocker?.line;
   const editorSourceRef = useRef(editorSource);
   editorSourceRef.current = editorSource;
   if (referenceSnapshotCache.current?.source !== editorSource) {
@@ -486,6 +508,7 @@ export const MarkdownEditor = forwardRef<
   const publishMarkdownChange = (output: string, parse: MarkdownParser) => {
     if (output === emojiSourceRef.current) return;
     emojiSourceRef.current = output;
+    parseHistory.noteChanged(output);
     // Only the small analysis result crosses the controlled-prop update.
     preparedAnalysis.current = {
       source: output,
@@ -614,11 +637,11 @@ export const MarkdownEditor = forwardRef<
         : sourceOnly
         ? {
             guidance:
-              "Rich text mode is unavailable because this file contains source-only Markdown syntax.",
+              `Rich text mode is unavailable because line ${blockerLine} contains ${blockerReason}. Change or remove it to use Rich text mode.`,
             richLabel:
               "Rich text mode unavailable for source-only Markdown syntax",
             sourceLabel: "Source mode locked for source-only Markdown syntax",
-            status: "Source-only Markdown syntax",
+            status: `Source only: ${blockerReason} on line ${blockerLine}`,
           }
         : {
             guidance:
@@ -628,7 +651,7 @@ export const MarkdownEditor = forwardRef<
             sourceLabel: "Source mode locked while display guides are enabled",
             status: "Guides lock source mode",
           },
-    [projectSourceMode, sourceOnly],
+    [blockerLine, blockerReason, projectSourceMode, sourceOnly],
   );
   const displayExtensions = useMemo(
     () => [
@@ -729,6 +752,7 @@ export const MarkdownEditor = forwardRef<
       directivesPlugin({
         directiveDescriptors: [AdmonitionDirectiveDescriptor],
       }),
+      containerDirectivesOnlyPlugin(),
       diffSourcePlugin({
         viewMode: realmInitialViewMode,
         diffMarkdown: "",
@@ -1169,7 +1193,7 @@ export const MarkdownEditor = forwardRef<
                   if (!sourceChangePendingRef.current) return;
                   sourceChangePendingRef.current = false;
                 }
-                const parse = createMarkdownParser();
+                const parse = createMarkdownParser(parseHistory);
                 const exactSource = serialization.restore(value);
                 if (exactSource !== undefined) {
                   const output = sourceLineBreak !== "\n" && activeViewModeRef.current === "source"
@@ -1307,7 +1331,7 @@ function analyzeEditorMarkdown(markdown: string, parse: MarkdownParser) {
   return {
     editorMarkdown: normalizeBareSpaceLinkDestinations(markdown, parse),
     editorSource: markdownEditorSource(markdown, parse),
-    detectedSourceOnly: hasUnsupportedRichMarkdown(markdown, parse),
+    richBlocker: findRichMarkdownBlocker(markdown, parse),
     renderDetails: hasSupportedDetailsMarkdown(markdown, parse),
   };
 }

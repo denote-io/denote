@@ -1,16 +1,250 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
-import type { Root } from "mdast";
+import type { Definition, Nodes, Root, RootContent } from "mdast";
 
 export type MarkdownParser = (source: string) => Root;
 
-// Scope this cache to one analysis or serialization, never an editor's history.
-export function createMarkdownParser(): MarkdownParser {
+const MIN_INCREMENTAL_LENGTH = 16 * 1024;
+const MAX_RETAINED_TREES = 4;
+
+/**
+ * Keeps the last few trees of one open large note so the next keystroke can
+ * reparse only the blocks around the edit. Own one per mounted editor.
+ */
+export class MarkdownParseHistory {
+  private entries: Array<{ source: string; root: Root }> = [];
+
+  parse(source: string): Root {
+    // Short fragments, such as a TOC body, share this parser with their note.
+    if (source.length < MIN_INCREMENTAL_LENGTH) return fromMarkdown(source);
+    const exact = this.entries.find((entry) => entry.source === source);
+    if (exact) {
+      this.retain(exact);
+      return exact.root;
+    }
+    let base: { source: string; root: Root } | null = null;
+    let change: TextChange | null = null;
+    for (const entry of this.entries) {
+      const candidate = textChange(entry.source, source);
+      if (!change || changeSize(candidate) < changeSize(change)) {
+        base = entry;
+        change = candidate;
+      }
+    }
+    const root =
+      (base && change && changeSize(change) < source.length / 4
+        ? reparseChangedBlocks(base.source, base.root, source, change)
+        : null) ?? fromMarkdown(source);
+    this.retain({ source, root });
+    return root;
+  }
+
+  /** Releases the trees once the note itself is too short to need them. */
+  noteChanged(source: string) {
+    if (source.length < MIN_INCREMENTAL_LENGTH) this.entries = [];
+  }
+
+  private retain(entry: { source: string; root: Root }) {
+    this.entries = [entry, ...this.entries.filter((item) => item !== entry)]
+      .slice(0, MAX_RETAINED_TREES);
+  }
+}
+
+// Scope this cache to one analysis or serialization. Only an explicit history
+// carries trees from one edit to the next.
+export function createMarkdownParser(history?: MarkdownParseHistory): MarkdownParser {
   const roots = new Map<string, Root>();
   return (source) => {
     const existing = roots.get(source);
     if (existing) return existing;
-    const root = fromMarkdown(source);
+    const root = history ? history.parse(source) : fromMarkdown(source);
     roots.set(source, root);
     return root;
   };
+}
+
+interface TextChange {
+  start: number;
+  oldEnd: number;
+  newEnd: number;
+}
+
+function changeSize(change: TextChange): number {
+  return Math.max(change.oldEnd, change.newEnd) - change.start;
+}
+
+function textChange(previous: string, next: string): TextChange {
+  const limit = Math.min(previous.length, next.length);
+  let start = 0;
+  while (start < limit && previous.charCodeAt(start) === next.charCodeAt(start)) start += 1;
+  let oldEnd = previous.length;
+  let newEnd = next.length;
+  while (
+    oldEnd > start && newEnd > start &&
+    previous.charCodeAt(oldEnd - 1) === next.charCodeAt(newEnd - 1)
+  ) {
+    oldEnd -= 1;
+    newEnd -= 1;
+  }
+  return { start, oldEnd, newEnd };
+}
+
+/**
+ * A top-level block after a blank line starts with no open container, so the
+ * parser state there does not depend on earlier text. That makes it safe to
+ * reparse between two such blocks. Link definitions are the one document-wide
+ * input: they are prepended to the slice, and any change to them returns null
+ * so the caller parses the whole document.
+ */
+function reparseChangedBlocks(
+  previousSource: string,
+  previousRoot: Root,
+  source: string,
+  change: TextChange,
+): Root | null {
+  const blocks = previousRoot.children;
+  if (blocks.length === 0 || previousSource.startsWith("﻿") || source.startsWith("﻿")) {
+    return null;
+  }
+  let first = blocks.findIndex((block) => endOffset(block) >= change.start);
+  if (first < 0) first = blocks.length - 1;
+  first -= 1;
+  while (first > 0 && !followsBlankLine(previousSource, blocks[first])) first -= 1;
+  first = Math.max(0, first);
+
+  // One untouched line between the edit and the resumed block keeps its
+  // preceding blank line identical in both versions.
+  let resume = blocks.findIndex((block, index) =>
+    index > first &&
+    lineStart(block) > change.oldEnd &&
+    followsBlankLine(previousSource, block) &&
+    blankLineStart(previousSource, lineStart(block)) >= change.oldEnd);
+  if (resume < 0) resume = blocks.length;
+
+  const definitions = collectDefinitions(previousRoot);
+  if (!definitions) return null;
+  const prefix = definitions.length
+    ? `${definitions.map((node) => previousSource.slice(startOffset(node), endOffset(node))).join("\n")}\n\n`
+    : "";
+  const sliceStart = first === 0 ? 0 : lineStart(blocks[first]);
+  const shift = source.length - previousSource.length;
+  const resumed = blocks[resume];
+  const sliceEnd = resumed ? endOffset(resumed) + shift : source.length;
+  const parsed = fromMarkdown(prefix + source.slice(sliceStart, sliceEnd));
+  if (
+    parsed.children.length < definitions.length ||
+    parsed.children.slice(0, definitions.length).some((node, index) =>
+      node.type !== "definition" || node.identifier !== definitions[index].identifier)
+  ) {
+    return null;
+  }
+
+  const offsetDelta = sliceStart - prefix.length;
+  const lineDelta = (first === 0 ? 0 : startLine(blocks[first]) - 1) - lineBreaks(prefix);
+  let replacement = parsed.children.slice(definitions.length);
+  let suffix: RootContent[] = [];
+  let suffixLineDelta = 0;
+  if (resumed) {
+    const boundary = replacement.findIndex((node) =>
+      startOffset(node) + offsetDelta === startOffset(resumed) + shift);
+    if (boundary < 0) return null;
+    suffixLineDelta = startLine(replacement[boundary]) + lineDelta - startLine(resumed);
+    replacement = replacement.slice(0, boundary);
+    suffix = blocks.slice(resume);
+  }
+  const replaced = blocks.slice(first, resume);
+  if (!sameDefinitions(replaced, replacement)) return null;
+
+  const end = resumed
+    ? movePoint(previousRoot.position!.end, shift, suffixLineDelta)
+    : movePoint(parsed.position!.end, offsetDelta, lineDelta);
+  return {
+    type: "root",
+    children: [
+      ...blocks.slice(0, first),
+      ...replacement.map((node) => moveNode(node, offsetDelta, lineDelta)),
+      ...suffix.map((node) => moveNode(node, shift, suffixLineDelta)),
+    ],
+    position: { start: previousRoot.position!.start, end },
+  };
+}
+
+function collectDefinitions(root: Root): Definition[] | null {
+  const definitions: Definition[] = [];
+  for (const node of root.children) {
+    if (node.type === "definition") definitions.push(node);
+    else if (nestedDefinitions([node]).length > 0) return null;
+  }
+  return definitions;
+}
+
+function nestedDefinitions(nodes: readonly Nodes[]): string[] {
+  return nodes.flatMap((node): string[] =>
+    node.type === "definition"
+      ? [node.identifier]
+      : node.type === "blockquote" || node.type === "list" || node.type === "listItem"
+        ? nestedDefinitions(node.children)
+        : []);
+}
+
+function sameDefinitions(left: readonly Nodes[], right: readonly Nodes[]): boolean {
+  const before = nestedDefinitions(left);
+  const after = nestedDefinitions(right);
+  return before.length === after.length && before.every((value, index) => value === after[index]);
+}
+
+function followsBlankLine(source: string, node: RootContent): boolean {
+  const start = lineStart(node);
+  return start === 0 || blankLineStart(source, start) >= 0;
+}
+
+/** Start of the blank line directly before a line, or -1 when it has text. */
+function blankLineStart(source: string, line: number): number {
+  let index = line - 1;
+  if (index < 0) return -1;
+  if (source[index] === "\n" && source[index - 1] === "\r") index -= 1;
+  index -= 1;
+  while (index >= 0 && (source[index] === " " || source[index] === "\t")) index -= 1;
+  return index < 0 || source[index] === "\n" || source[index] === "\r" ? index + 1 : -1;
+}
+
+function lineBreaks(value: string): number {
+  return value.match(/\r\n|\r|\n/g)?.length ?? 0;
+}
+
+function startOffset(node: Nodes): number {
+  return node.position!.start.offset!;
+}
+
+function endOffset(node: Nodes): number {
+  return node.position!.end.offset!;
+}
+
+function startLine(node: Nodes): number {
+  return node.position!.start.line;
+}
+
+function lineStart(node: Nodes): number {
+  return startOffset(node) - (node.position!.start.column - 1);
+}
+
+type Point = NonNullable<Nodes["position"]>["start"];
+
+function movePoint(point: Point, offset: number, line: number): Point {
+  return { line: point.line + line, column: point.column, offset: point.offset! + offset };
+}
+
+function moveNode<T extends Nodes>(node: T, offset: number, line: number): T {
+  if (offset === 0 && line === 0) return node;
+  const moved = { ...node };
+  if (node.position) {
+    moved.position = {
+      start: movePoint(node.position.start, offset, line),
+      end: movePoint(node.position.end, offset, line),
+    };
+  }
+  if ("children" in node) {
+    (moved as { children: Nodes[] }).children =
+      (node.children as Nodes[]).map((child) => moveNode(child, offset, line));
+  }
+  return moved;
 }

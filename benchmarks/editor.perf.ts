@@ -167,3 +167,40 @@ test("plain source typing remains responsive in a large synthetic document", asy
     window.__DENOTE_BENCHMARK__.documents["Source.txt"],
   )).toContain("x".repeat(20));
 });
+
+for (const mode of ["rich", "markdown-source"] as const) {
+  test(`${mode} editing stays responsive in a 30,000-word note`, async ({ page }, info) => {
+    const size = await page.evaluate(() => {
+      const source = window.__DENOTE_BENCHMARK__.documents["Huge.md"];
+      return { characters: source.length, words: source.split(/\s+/u).length };
+    });
+    expect(size.characters).toBeGreaterThan(200_000);
+    expect(size.words).toBeGreaterThan(30_000);
+    const opening = await openPage(page, "Huge.md", "Synthetic section 1099");
+    if (mode === "markdown-source") {
+      await page.getByRole("radio", { name: "Source mode", exact: true }).click();
+    }
+    const editor = mode === "rich"
+      ? page.getByRole("textbox", { name: "editable markdown", exact: true })
+      : page.locator(".markdown-editor-shell").getByRole("textbox");
+    await expect(editor).toHaveCount(1);
+    const latencies = await typeSample(
+      page,
+      editor,
+      mode === "rich" ? page.getByText("Typing target", { exact: true }) : undefined,
+    );
+    const p95 = percentile95(latencies);
+    const maximum = Math.max(...latencies);
+    await info.attach(`huge-${mode}-latencies`, {
+      body: JSON.stringify({ ...size, opening, p95, maximum, samples: latencies }),
+      contentType: "application/json",
+    });
+    console.log(JSON.stringify({ benchmark: `huge-${mode}`, ...size, opening, p95, maximum }));
+    expect(opening, "huge note opening").toBeLessThan(5000);
+    expect(p95, "95th-percentile key-to-paint latency").toBeLessThan(250);
+    expect(maximum, "worst key-to-paint latency").toBeLessThan(500);
+    await expect.poll(() => page.evaluate(() =>
+      window.__DENOTE_BENCHMARK__.documents["Huge.md"],
+    )).toContain(`Typing target${"x".repeat(20)}`);
+  });
+}

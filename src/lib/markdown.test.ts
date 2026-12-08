@@ -18,6 +18,7 @@ import {
   extractTags,
   findMarkdownHeadingLine,
   findMarkdownTagMatch,
+  findRichMarkdownBlocker,
   hasUnsupportedRichMarkdown,
   hasSupportedDetailsMarkdown,
   markdownEditorSource,
@@ -850,4 +851,33 @@ describe("markdown utilities", () => {
       return entry.isFile() && entry.name.endsWith(".md") ? [path] : [];
     });
   }
+});
+
+describe("findRichMarkdownBlocker", () => {
+  it.each([
+    ["First\n\nText[^1]", "a footnote", 3],
+    ["First\r\n\r\n<!-- keep -->", "an HTML comment", 3],
+    ["![diagram][image]\n\n[image]: a.png", "a reference-style image", 1],
+    ["First\n\n$$\nx\n$$", "a math block", 3],
+    ["First\n\\(x\\)", "a math expression", 2],
+    ["First\n\n:::custom\nBody\n:::", "an unknown ::: block", 3],
+    ["First\n\nUse <kbd>Ctrl</kbd>", "HTML or an angle-bracket link", 3],
+  ])("names the syntax and its line in %j", (source, reason, line) => {
+    expect(findRichMarkdownBlocker(source)).toEqual({ reason, line });
+  });
+
+  it("ignores the same characters inside code", () => {
+    expect(findRichMarkdownBlocker(
+      "`[^a-z]` and `\\(x\\)`\n\n```sh\ngrep '[^1]' \\#tag\n:::custom\n```",
+    )).toBeNull();
+  });
+
+  it("opens internal links that carry a text fragment or a stray percent sign", () => {
+    expect(resolveInternalLink("Start.md", "Guide.md#:~:text=some%20words", ["Guide.md"]))
+      .toEqual({ path: "Guide.md", anchor: null });
+    expect(resolveInternalLink("Start.md", "Guide.md#intro:~:text=words", ["Guide.md"]))
+      .toEqual({ path: "Guide.md", anchor: "intro" });
+    expect(resolveInternalLink("Start.md", "100%.md", ["100%.md"]))
+      .toEqual({ path: "100%.md", anchor: null });
+  });
 });

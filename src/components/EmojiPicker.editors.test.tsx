@@ -518,7 +518,7 @@ describe("rich emoji transactions", () => {
     fireEvent.keyDown(fixture.container.querySelector(".denote-editor-content")!, { key: "Enter" });
     await waitFor(() => expect(fixture.changed).toHaveBeenLastCalledWith("Hello 😀"));
     act(() => { editor.dispatchCommand(UNDO_COMMAND, undefined); });
-    await waitFor(() => expect(fixture.changed).toHaveBeenLastCalledWith("Hello \\:sm"));
+    await waitFor(() => expect(fixture.changed).toHaveBeenLastCalledWith("Hello :sm"));
   });
   it("does not offer autocomplete for inline code", async () => {
     const fixture = harness("rich", "`Hi there`");
