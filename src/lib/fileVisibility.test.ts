@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getShowDotfiles, saveShowDotfiles } from "./fileVisibility";
+import {
+  getShowDotfiles,
+  getVaultDotfileSettings,
+  saveShowDotfiles,
+  saveVaultDotfileSetting,
+} from "./fileVisibility";
 
 describe("file visibility preference", () => {
   beforeEach(() => {
@@ -37,5 +42,13 @@ describe("file visibility preference", () => {
 
     expect(() => saveShowDotfiles(false)).toThrow("storage unavailable");
     expect(setItem).toHaveBeenCalled();
+  });
+
+  it("stores and removes a choice for one vault", () => {
+    expect(saveVaultDotfileSetting("/vault-a", false)).toEqual({ "/vault-a": false });
+    saveVaultDotfileSetting("/vault-b", true);
+    expect(saveVaultDotfileSetting("/vault-a", null)).toEqual({ "/vault-b": true });
+    expect(getVaultDotfileSettings()).toEqual({ "/vault-b": true });
+    expect(getShowDotfiles()).toBe(true);
   });
 });

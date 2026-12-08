@@ -45,8 +45,12 @@ Supported filters:
 - `bookmarked:`
 - `recent:Nd`
 
+Search, vault-wide replace, and filename search skip files and folders whose
+name starts with a dot, such as `.obsidian`. To search them, turn on **Filters →
+Include dotfiles and folders**. `.git` is never searched.
+
 Automatic indexing reads up to 10 MB per file and stops at a 64 MB aggregate
-content budget. Initial indexing runs in bounded background batches so you can
+content budget. Notes are indexed before other files. Initial indexing runs in bounded background batches so you can
 keep editing large vaults. Saved edits update only the changed files rather than
 rebuilding every note. Renames, moves, trash, and restores update the affected
 paths; a full file refresh reconciles external changes. Search and related

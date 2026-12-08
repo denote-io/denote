@@ -160,8 +160,8 @@ updater provisioning is disabled; the workflow provisions no Apple Developer ID
 or Windows Authenticode credentials.
 
 Bug reporting collects only recent user-visible error categories and sanitized
-summaries in a small in-memory ring. URL construction strips paths, usernames,
-remote URLs, credentials, token-shaped values, and excess text before opening
+summaries in a small in-memory ring. URL construction strips absolute and relative paths, file names, link targets, every entry name
+of the open vault, usernames, remote URLs, credentials, token-shaped values, and excess text before opening
 the canonical GitHub bug template through the ordinary external-domain policy.
 The browser is the review/edit surface; Denote never submits an issue.
 
@@ -1777,7 +1777,8 @@ handle, or write service.
 While the graph view is active, the host builds a local graph snapshot from the
 same bounded vault documents used by search. Each document sent to the worker contains only its
 vault-relative path, display title, current saved source, and normalized tags.
-MDX, binary content, PDFs, and non-Markdown files are excluded. Transfer is
+MDX, binary content, PDFs, non-Markdown files, and anything in a dot folder are
+excluded, even while search includes dot entries. Transfer is
 capped at 5,000 documents, 256 KiB per source, and 8 MiB of source in total;
 the active note takes priority when the cap is reached. Index work is split into
 requests of at most 256 documents and 512 KiB of source so accepted worker
@@ -2229,9 +2230,11 @@ Tree ordering is evaluated independently for each parent folder: pinned entries
 come first, then explicit custom positions, then the folders-first/name fallback.
 The up/down controls reorder only inside the selected entry's pinned or unpinned
 section, so ordinary entries cannot move above pins accidentally.
-Dotfile visibility is a renderer-local `localStorage` preference that defaults
-to visible. The iterative visible-row and expansion helpers omit dot entries and
-dot-folder subtrees only while rendering; the native tree and stored expansion
+Dotfile visibility is a global renderer `localStorage` preference that defaults
+to visible, with an optional device-local override per vault path. Available
+code project and workspace roots always show their dot entries and the folders
+that lead to them. The iterative visible-row and expansion helpers omit dot
+entries and dot-folder subtrees only while rendering; the native tree and stored expansion
 paths remain unchanged.
 
 The vault switcher reads the 50 most recently opened rows from SQLite and opens
@@ -2309,12 +2312,21 @@ discovered as a new implicit project.
 ## Search
 
 Rust scans regular files up to 10 MB and returns normalized search documents.
-Binary content is indexed in its Base64 representation. Unreadable files are
+Dot entries are skipped at any depth, so `.obsidian` and similar folders use no
+budget. The explicit search filter passes `include_hidden`, which admits them
+except `.git` and `.denote`. Vault-wide replace and cross-vault filename
+discovery always skip them. Link rewriting reads other dot folders, such as
+`.github`, but not `.git` or `.obsidian`. Binary content is indexed in its
+Base64 representation. Unreadable files are
 reported and skipped individually; the automatic index stops at a 64 MB
 aggregate content budget.
 PDFs are excluded from this generic content index and from editable-document
 replace batches. Filename discovery in the command palette still finds them,
 while the active PDF toolbar owns text-layer search.
+The inventory lists visible notes first, then other visible files, then
+requested dot entries, so large non-note files cannot displace notes from the
+budget. Plugin projections receive `visibleNoteBatch`: visible Markdown only,
+with the skips and truncation that concern it.
 The workspace inventory drives native reads in batches of at most 128 file
 paths and roughly 512 KiB of predicted payload; a larger permitted file travels
 alone. Initial loading never requires one vault-sized IPC response. Ordinary
@@ -2462,12 +2474,18 @@ Source callbacks only after a real CodeMirror document transaction, not its own
 non-history source synchronization. Unchanged output does not call
 `changeTabContent`. Opening, focusing, and view switches therefore cannot dirty
 a note or start autosave just because Rich serialization drops whitespace.
+`MarkdownParseHistory` reparses only the changed top-level blocks of notes of
+16 KiB or more and falls back to a full parse when an edit can affect other
+blocks. `MarkdownBlockCache` reuses the serialized text of unchanged paragraphs,
+headings, and lists. Both are released with the open note.
 The leading/trailing-whitespace snapshot refreshes after explicit Source edits,
 so a later Rich edit cannot resurrect deliberately deleted spaces or blank lines.
 
 The standard Markdown serialization extension adjusts directive-colon,
 character-reference, and equals-sign safety rules through MDXEditor's supported export API.
-Directive syntax is not recognized in URI destinations or the `mailto:` scheme.
+Only `:::` container directives are parsed, for callouts. Text and leaf
+directive syntax is disabled in both directions, so `#:~:text=` fragments,
+`key:value`, and `::name` stay literal text.
 An ampersand is escaped only when the following text can form a character
 reference, not for an ordinary `&cc=` query separator. The ordinary
 `mdast-util-to-markdown` root handler still serializes the tree; code, required

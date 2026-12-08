@@ -4,6 +4,7 @@ import type {
   ProjectRoot,
   ProjectWorkspace,
 } from "../types";
+import { isDotEntry, isDotEntryVisible } from "./fileVisibility";
 
 export function workspacePathMatches(candidate: string, path: string): boolean {
   return candidate === path || candidate.startsWith(`${path}/`);
@@ -169,6 +170,7 @@ export function initialWorkspaceFolderPaths(
   nodes: FileNode[],
   limit = 8,
   showDotfiles = true,
+  projectPaths: readonly string[] = [],
 ): string[] {
   const paths: string[] = [];
   for (const node of nodes) {
@@ -177,7 +179,7 @@ export function initialWorkspaceFolderPaths(
     }
     if (
       node.kind !== "folder" ||
-      (!showDotfiles && isDotEntry(node.name)) ||
+      (isDotEntry(node.name) && !isDotEntryVisible(node.path, showDotfiles, projectPaths)) ||
       isBulkExpansionExcludedFolder(node.name)
     ) {
       continue;
@@ -196,6 +198,7 @@ export function visibleWorkspaceRows(
   nodes: FileNode[],
   expandedPaths: ReadonlySet<string>,
   showDotfiles = true,
+  projectPaths: readonly string[] = [],
 ): VisibleWorkspaceRow[] {
   const rows: VisibleWorkspaceRow[] = [];
   const stack: VisibleWorkspaceRow[] = [];
@@ -204,7 +207,7 @@ export function visibleWorkspaceRows(
   }
   while (stack.length > 0) {
     const row = stack.pop()!;
-    if (!showDotfiles && isDotEntry(row.node.name)) {
+    if (isDotEntry(row.node.name) && !isDotEntryVisible(row.node.path, showDotfiles, projectPaths)) {
       continue;
     }
     rows.push(row);
@@ -236,6 +239,7 @@ export interface WorkspaceBulkActionState {
 export function workspaceBulkExpansion(
   nodes: FileNode[],
   showDotfiles = true,
+  projectPaths: readonly string[] = [],
 ): WorkspaceBulkExpansion {
   const folderPaths: string[] = [];
   const excludedRootPaths: string[] = [];
@@ -243,7 +247,7 @@ export function workspaceBulkExpansion(
   const stack = [...nodes].reverse();
   while (stack.length > 0) {
     const node = stack.pop()!;
-    if (!showDotfiles && isDotEntry(node.name)) {
+    if (isDotEntry(node.name) && !isDotEntryVisible(node.path, showDotfiles, projectPaths)) {
       if (node.kind === "folder") {
         hiddenRootPaths.push(node.path);
       }
@@ -326,10 +330,6 @@ export function applyWorkspaceBulkAction(
 function isBulkExpansionExcludedFolder(name: string): boolean {
   const foldedName = name.toLowerCase();
   return foldedName === ".git" || foldedName === "node_modules";
-}
-
-export function isDotEntry(name: string): boolean {
-  return name.startsWith(".");
 }
 
 function insertAtPath(

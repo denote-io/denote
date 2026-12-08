@@ -253,6 +253,9 @@ budgets: two Rich edits may require at most four full-note trees rather than ten
 two Source edits may require at most two rather than six. Comment
 delimiters are not ordinary HTML angles, and frontmatter is not a thematic-break
 candidate. Actual TOC and HTML safety validation remains mandatory.
+The editor benchmark also opens and types in a synthetic note of about 33,000
+words and 226,000 characters. Its budgets are 5 seconds to open, and a 250 ms p95
+and 500 ms maximum per keystroke in Rich and Source.
 Markdown coverage also checks that opening, focus, and Rich/Source switches do
 not publish edits or start autosave, including trailing spaces/tabs and LF, CRLF,
 and CR input. Explicit Source whitespace removal must survive later Rich edits.
@@ -1873,7 +1876,23 @@ notes and issue/PR trackers, and RustSec for each package. Record the date,
 versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 
-Last vendored-library check: **2026-11-29** (afternoon).
+Last vendored-library check: **2026-12-08**.
+Rechecked all seven vendor directories and `[patch.crates-io]` entries before
+fixing rendering, search, link, and Kanban problems. The official sparse-registry
+records still list GLib and GLib macros 0.22.11, GTK3 macros 0.19.0, URLPattern
+0.6.0, notification 2.8.1, opener 2.7.3, single-instance 2.5.5, Tauri 2.13.0,
+`tauri-utils` 2.11.0, Wry 0.58.2, Tao 0.38.0, and notify-rust 4.19.0. The stable
+plugins still require Tauri `^2.12` and zbus 5. The
+[single-instance](https://github.com/tauri-apps/plugins-workspace/pull/3759),
+[notification](https://github.com/tauri-apps/plugins-workspace/pull/3792), and
+[opener](https://github.com/tauri-apps/plugins-workspace/pull/3725) migrations
+and the [shared issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
+remain open. The
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/c12b32d91533e8987f841fbe08cb8b77da0058fb/crates)
+still lists RUSTSEC-2024-0429 for GLib and RUSTSEC-2024-0419 for GTK3 macros. No
+compatible upstream fix replaces any backport.
+
+Earlier vendored-library check: **2026-11-29** (afternoon).
 Rechecked all seven vendor directories and `[patch.crates-io]` entries before
 repairing the Dependabot frontend bundle budget. The official sparse-registry
 records list the same local/current stable pairs as the morning check, and

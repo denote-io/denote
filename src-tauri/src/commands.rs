@@ -1212,7 +1212,9 @@ pub async fn list_search_documents<R: Runtime>(
     app: AppHandle<R>,
     paths: Option<Vec<String>>,
     max_bytes: Option<usize>,
+    include_hidden: Option<bool>,
 ) -> AppResult<DocumentBatch> {
+    let include_hidden = include_hidden.unwrap_or(false);
     run_vault_scan(app, move |database, root, key| {
         if let Some(paths) = paths {
             vault::list_search_documents_at_paths(
@@ -1220,10 +1222,11 @@ pub async fn list_search_documents<R: Runtime>(
                 &root.to_string_lossy(),
                 &paths,
                 max_bytes.unwrap_or(64 * 1024 * 1024),
+                include_hidden,
                 key,
             )
         } else {
-            vault::list_search_documents(database, &root.to_string_lossy(), key)
+            vault::list_search_documents(database, &root.to_string_lossy(), include_hidden, key)
         }
     })
     .await

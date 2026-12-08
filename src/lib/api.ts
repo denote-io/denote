@@ -365,9 +365,17 @@ export const api = {
       path,
       revisionId,
     }),
-  listSearchDocuments: (paths?: string[], maxBytes?: number) =>
+  listSearchDocuments: (
+    paths?: string[],
+    maxBytes?: number,
+    includeHidden = false,
+  ) =>
     paths
-      ? invoke<DocumentBatch>("list_search_documents", { paths, maxBytes })
+      ? invoke<DocumentBatch>("list_search_documents", {
+          paths,
+          maxBytes,
+          includeHidden,
+        })
       : invoke<DocumentBatch>("list_search_documents"),
   listEditableDocuments: () =>
     invoke<DocumentBatch>("list_editable_documents"),

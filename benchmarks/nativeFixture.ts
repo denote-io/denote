@@ -62,6 +62,8 @@ const documents: Record<string, string> = {
   "Small.md": window.__DENOTE_REMOTE_IMAGE_NOTE__ ?? "# Small synthetic page\n\nReady.",
   "Typing.md": markdown(180),
   "Reading.md": markdown(500),
+  // More than twice a 15,000-word, 100,000-character note.
+  "Huge.md": markdown(1100),
   "Source.txt": "Synthetic source line, no personal data.\n".repeat(2500),
 };
 if (window.__DENOTE_LARGE_INDEX__) {
@@ -105,7 +107,7 @@ const snapshot: WorkspaceSnapshot = {
   pluginScopeId: "synthetic-performance",
   default: false,
   tree: [
-    ...["Small.md", "Typing.md", "Reading.md", "Source.txt"].map(node),
+    ...["Small.md", "Typing.md", "Reading.md", "Huge.md", "Source.txt"].map(node),
     ...(window.__DENOTE_LARGE_INDEX__ ? [{
       ...node("Archive"), kind: "folder" as const,
       children: Object.keys(documents).filter((path) => path.startsWith("Archive/")).map(node),

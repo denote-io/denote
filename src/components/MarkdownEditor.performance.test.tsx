@@ -62,6 +62,43 @@ describe("MarkdownEditor typing work", () => {
     ).toHaveLength(1);
   });
 
+  it("does not add blank lines after a TOC while typing", async () => {
+    const source = "# Synthetic\n\n<!-- toc -->\n- [Part](#part)\n<!-- /toc -->\n\n## Part\n\nEdit here";
+    const changed = vi.fn();
+    function Editor() {
+      const [markdown, setMarkdown] = useState(source);
+      return (
+        <MarkdownEditor
+          notePath="synthetic.md"
+          markdown={markdown}
+          lineEnding="lf"
+          displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
+          preferredViewMode="rich-text"
+          readOnly={false}
+          onChange={(value) => { setMarkdown(value); changed(value); }}
+          onError={vi.fn()}
+          onLinkOpen={vi.fn()}
+          onViewModeChange={vi.fn()}
+          onImageUpload={vi.fn()}
+        />
+      );
+    }
+    render(<Editor />);
+    const root = await screen.findByRole("textbox", { name: "editable markdown" });
+    const editor = (root as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    for (const typed of ["x", "xx", "xxx"]) {
+      act(() => {
+        editor.update(() => {
+          $getRoot().getLastDescendant()?.selectEnd();
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection)) throw new Error("Expected a synthetic caret");
+          selection.insertText("x");
+        }, { discrete: true });
+      });
+      await waitFor(() => expect(changed).toHaveBeenLastCalledWith(source + typed));
+    }
+  });
+
   it("does not rescan unrelated presentation across the entire page for ordinary text", async () => {
     const changed = vi.fn();
     renderSyntheticEditor(

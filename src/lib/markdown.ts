@@ -528,8 +528,9 @@ export function resolveInternalLink(
   }
 
   const [encodedPath, encodedAnchor] = href.split("#", 2);
-  const rawPath = decodeURIComponent(encodedPath);
-  const anchor = encodedAnchor ? decodeURIComponent(encodedAnchor) : null;
+  const rawPath = decodeLinkPart(encodedPath);
+  // A text fragment (`#:~:text=`) selects words, not a heading.
+  const anchor = decodeLinkPart(encodedAnchor?.split(":~:", 1)[0] ?? "") || null;
   if (!rawPath) {
     return { path: currentPath, anchor };
   }
@@ -564,6 +565,14 @@ export function resolveInternalLink(
       .map((candidate) => folded.get(candidate.toLocaleLowerCase()))
       .find((candidate): candidate is string => typeof candidate === "string");
   return path ? { path, anchor } : null;
+}
+
+function decodeLinkPart(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 export function recoverMarkdownLinkTarget(
@@ -924,49 +933,112 @@ export function applyTocMarkerViewChange(
   return { markdown: restored, snapshot: captureTocMarkers(restored, parse) };
 }
 
+export interface RichMarkdownBlocker {
+  /** Sentence fragment naming the syntax, such as "a footnote". */
+  reason: string;
+  line: number;
+}
+
+const RICH_DIRECTIVES = new Set(["note", "tip", "danger", "info", "caution"]);
+
 export function hasUnsupportedRichMarkdown(
   markdown: string,
   parse: MarkdownParser = createMarkdownParser(),
 ): boolean {
+  return findRichMarkdownBlocker(markdown, parse) !== null;
+}
+
+/** Names the first check that keeps a note in Source mode, and where. */
+export function findRichMarkdownBlocker(
+  markdown: string,
+  parse: MarkdownParser = createMarkdownParser(),
+): RichMarkdownBlocker | null {
   const referenceSafeMarkdown = markdown.includes("<")
     ? maskReferenceDefinitions(markdown, parse)
     : markdown;
-  return (
-    /(^|\n)\[\^[^\]]+\]:/m.test(markdown) ||
-    /\[\^[^\]]+\]/.test(markdown) ||
-    containsUnsupportedHtmlComment(markdown, parse) ||
-    containsEscapedAngleSyntax(referenceSafeMarkdown, parse) ||
-    containsDetailsMdxIncompatibleAngles(referenceSafeMarkdown, parse) ||
-    containsDetailsMdxIncompatibleMarkdown(referenceSafeMarkdown, parse) ||
-    containsUnsupportedReferenceImages(markdown, parse) ||
-    containsUnsafeAngleSyntax(
-      maskSafeRichHtml(
-        maskSupportedDetailsTags(referenceSafeMarkdown, parse),
+  let codeIndex: RangeIndex | null = null;
+  const outsideCode = (pattern: RegExp, accept?: (match: RegExpMatchArray) => boolean) => {
+    for (const match of markdown.matchAll(pattern)) {
+      codeIndex ??= createRangeIndex(markdownCodeRanges(markdown, parse));
+      if (
+        !rangeContains(codeIndex, match.index, match.index + match[0].length) &&
+        (!accept || accept(match))
+      ) {
+        return match.index + (match[0].length - match[0].trimStart().length);
+      }
+    }
+    return null;
+  };
+  const checks: Array<[reason: string, find: () => number | null]> = [
+    ["a footnote", () => outsideCode(/\[\^[^\]]+\]/g)],
+    ["an HTML comment", () => findUnsupportedHtmlComment(markdown, parse)],
+    ["an escaped angle bracket", () => findEscapedAngleSyntax(referenceSafeMarkdown, parse)],
+    ["an angle bracket in a note with collapsible details", () =>
+      findDetailsMdxIncompatibleAngle(referenceSafeMarkdown, parse)],
+    ["indented code in a note with collapsible details", () =>
+      findDetailsMdxIncompatibleCode(referenceSafeMarkdown, parse)],
+    ["a reference-style image", () => findUnsupportedReferenceImage(markdown, parse)],
+    ["HTML or an angle-bracket link", () =>
+      findUnsafeAngleSyntax(
+        maskSafeRichHtml(
+          maskSupportedDetailsTags(referenceSafeMarkdown, parse),
+          parse,
+        ),
         parse,
-      ),
-      parse,
-    ) ||
-    /(^|\n)\s*\$\$[\s\S]*?\$\$/m.test(markdown) ||
-    /\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/.test(markdown) ||
-    /\\#(?=[\p{L}\p{N}\p{M}_/-])/u.test(markdown)
-  );
+      )],
+    ["a math block", () => outsideCode(/(?:^|\n)\s*\$\$[\s\S]*?\$\$/g)],
+    ["a math expression", () =>
+      outsideCode(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/g)],
+    ["an escaped hashtag", () => outsideCode(/\\#(?=[\p{L}\p{N}\p{M}_/-])/gu)],
+    ["an unknown ::: block", () =>
+      outsideCode(/^[ \t>]*:{3,}[ \t]*([A-Za-z][\w-]*)/gm, (match) =>
+        !RICH_DIRECTIVES.has(match[1]))],
+  ];
+  for (const [reason, find] of checks) {
+    const offset = find();
+    if (offset !== null) {
+      return { reason, line: markdown.slice(0, offset).split(/\r\n|\r|\n/).length };
+    }
+  }
+  return null;
 }
 
-function containsUnsupportedReferenceImages(
+function markdownCodeRanges(
   markdown: string,
   parse: MarkdownParser,
-): boolean {
-  if (!markdown.includes("![")) return false;
+): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
   const root = markdownRoot(markdown, parse);
-  if (!root) {
-    return false;
+  if (root) {
+    visitMarkdownAst(root, (node) => {
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (
+        (node.type === "code" || node.type === "inlineCode") &&
+        start !== undefined &&
+        end !== undefined
+      ) {
+        ranges.push([start, end]);
+      }
+    });
   }
-  let found = false;
-  visitMarkdownAst(root, (node) => {
-    if (node.type === "imageReference") {
-      found = true;
-    }
-  });
+  return ranges;
+}
+
+function findUnsupportedReferenceImage(
+  markdown: string,
+  parse: MarkdownParser,
+): number | null {
+  if (!markdown.includes("![")) return null;
+  const root = markdownRoot(markdown, parse);
+  let found: number | null = null;
+  if (root) {
+    visitMarkdownAst(root, (node) => {
+      if (node.type === "imageReference") {
+        found ??= node.position?.start.offset ?? 0;
+      }
+    });
+  }
   return found;
 }
 
@@ -977,12 +1049,12 @@ export function hasSupportedDetailsMarkdown(
   return richDetailsBlocks(markdown, parse).length > 0;
 }
 
-function containsDetailsMdxIncompatibleAngles(
+function findDetailsMdxIncompatibleAngle(
   markdown: string,
   parse: MarkdownParser,
-): boolean {
+): number | null {
   if (!hasSupportedDetailsMarkdown(markdown, parse)) {
-    return false;
+    return null;
   }
   const masked = maskSupportedDetailsTags(markdown, parse);
   const protectedRanges: Array<[number, number]> = [];
@@ -1010,34 +1082,34 @@ function containsDetailsMdxIncompatibleAngles(
     ) {
       continue;
     }
-    return true;
+    return offset;
   }
-  return false;
+  return null;
 }
 
-function containsDetailsMdxIncompatibleMarkdown(
+function findDetailsMdxIncompatibleCode(
   markdown: string,
   parse: MarkdownParser,
-): boolean {
+): number | null {
   if (!hasSupportedDetailsMarkdown(markdown, parse)) {
-    return false;
+    return null;
   }
   const root = markdownRoot(markdown, parse);
   if (!root) {
-    return true;
+    return 0;
   }
-  let incompatible = false;
+  let incompatible: number | null = null;
   visitMarkdownAst(root, (node) => {
-    if (incompatible || node.type !== "code") {
+    if (incompatible !== null || node.type !== "code") {
       return;
     }
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined) {
-      incompatible = true;
+      incompatible = 0;
       return;
     }
-    incompatible = /^(?: {4}|\t)/.test(markdown.slice(start, end));
+    if (/^(?: {4}|\t)/.test(markdown.slice(start, end))) incompatible = start;
   });
   return incompatible;
 }
@@ -1160,12 +1232,12 @@ function replaceRichDetailsBlocks(
   return output + markdown.slice(cursor);
 }
 
-function containsUnsupportedHtmlComment(
+function findUnsupportedHtmlComment(
   markdown: string,
   parse: MarkdownParser,
-): boolean {
+): number | null {
   if (!markdown.includes("<!--")) {
-    return false;
+    return null;
   }
   const allowedMarkers = new Set(
     validTocBlocks(markdown, parse).flatMap((block) =>
@@ -1174,9 +1246,9 @@ function containsUnsupportedHtmlComment(
   );
   const root = markdownRoot(markdown, parse);
   if (!root) {
-    return /<!--/.test(markdown);
+    return markdown.indexOf("<!--");
   }
-  let unsupported = false;
+  let unsupported: number | null = null;
   visitMarkdownAst(root, (node) => {
     if (
       node.type === "html" &&
@@ -1189,7 +1261,7 @@ function containsUnsupportedHtmlComment(
         end === undefined ||
         !allowedMarkers.has(`${start}:${end}`)
       ) {
-        unsupported = true;
+        unsupported ??= start ?? 0;
       }
     }
   });
@@ -1536,11 +1608,11 @@ interface MarkdownAstNode {
   };
 }
 
-function containsUnsafeAngleSyntax(
+function findUnsafeAngleSyntax(
   markdown: string,
   parse: MarkdownParser,
-): boolean {
-  if (!/<(?!\!--)/.test(markdown)) return false;
+): number | null {
+  if (!/<(?!\!--)/.test(markdown)) return null;
   const matches = [
     ...markdown.matchAll(/<\/?[a-z][^<>]*>/gi),
     ...markdown.matchAll(/<![a-z][^<>]*>/gi),
@@ -1556,7 +1628,7 @@ function containsUnsafeAngleSyntax(
     const textRanges: Array<[number, number]> = [];
     const codeRanges: Array<[number, number]> = [];
     const literalHtmlOpenTags = new Set<string>();
-    let unsafeHtml = false;
+    let unsafeHtml: number | null = null;
     visitMarkdownAst(parse(markdown), (node) => {
       const start = node.position?.start.offset;
       const end = node.position?.end.offset;
@@ -1585,7 +1657,7 @@ function containsUnsafeAngleSyntax(
             /^<\/([A-Za-z][A-Za-z0-9:-]*)\s*>/,
           )?.[1]?.toLowerCase();
           if (closingTag && literalHtmlOpenTags.has(closingTag)) {
-            unsafeHtml = true;
+            unsafeHtml ??= start;
             return;
           }
           const openingTag = value.match(
@@ -1593,19 +1665,19 @@ function containsUnsafeAngleSyntax(
           )?.[1]?.toLowerCase();
           if (openingTag) {
             if (/\/\s*>$/.test(value)) {
-              unsafeHtml = true;
+              unsafeHtml ??= start;
               return;
             }
             literalHtmlOpenTags.add(openingTag);
           }
           literalRanges.push([start, end]);
         } else {
-          unsafeHtml = true;
+          unsafeHtml ??= start;
         }
       }
     });
-    if (unsafeHtml) {
-      return true;
+    if (unsafeHtml !== null) {
+      return unsafeHtml;
     }
     const candidates = [
       ...new Map(
@@ -1622,7 +1694,7 @@ function containsUnsafeAngleSyntax(
       ).values(),
     ].sort((left, right) => left.index - right.index);
     if (candidates.length === 0) {
-      return false;
+      return null;
     }
     const codeIndex = createRangeIndex(codeRanges);
     const literalIndex = createRangeIndex(literalRanges);
@@ -1657,12 +1729,12 @@ function containsUnsafeAngleSyntax(
         (isRichSafeStandardMarkdownAngle(candidate.value) &&
           rangeContains(textIndex, candidate.index, candidateEnd));
       if (!literal || unclosedTagOffset >= 0) {
-        return true;
+        return candidate.index;
       }
     }
-    return false;
+    return null;
   } catch {
-    return true;
+    return 0;
   }
 }
 
@@ -1683,20 +1755,21 @@ function isTagNameStartCode(code: number): boolean {
   );
 }
 
-function containsEscapedAngleSyntax(
+function findEscapedAngleSyntax(
   markdown: string,
   parse: MarkdownParser,
-): boolean {
+): number | null {
   if (!/\\+</.test(markdown)) {
-    return false;
+    return null;
   }
   const protectedIndex = createRangeIndex(
     protectedMarkdownRanges(markdown, parse),
   );
-  return [...markdown.matchAll(/\\+</g)].some((match) => {
+  const escaped = [...markdown.matchAll(/\\+</g)].find((match) => {
     const angleOffset = (match.index ?? 0) + match[0].length - 1;
     return !rangeContains(protectedIndex, angleOffset, angleOffset + 1);
   });
+  return escaped?.index ?? null;
 }
 
 interface RangeIndex {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBugReportBody, buildBugReportUrl, redactDiagnosticText } from "./bugReport";
+import { appendDiagnostic, buildBugReportBody, buildBugReportUrl, redactDiagnosticText } from "./bugReport";
 
 const buildInfo = {
   version: "1.2.3",
@@ -57,6 +57,33 @@ describe("bug report", () => {
     expect(redacted).not.toContain("abc123");
     expect(redacted).toContain("[redacted path]");
     expect(redacted).toContain("[redacted URL]");
+  });
+
+  it.each([
+    ["Link target not found: Private area/Secret plan", "Private area/Secret plan"],
+    ["Unable to update links in Private area/Secret plan.md: denied", "Private area/Secret plan.md"],
+    ["Unable to read /srv/example team/Secret vault/plan.md", "/srv/example team/Secret vault/plan.md"],
+    ["Cannot open D:/example team/Secret plan.md", "D:/example team/Secret plan.md"],
+    ["Cannot open \\\\server\\share name\\Secret plan.md", "\\\\server\\share name\\Secret plan.md"],
+    ["Moved Secret plan, but links could not be updated", "Secret plan"],
+    ["Cannot open file:///home/example/Secret%20plan.md", "/home/example/Secret%20plan.md"],
+    ["Duplicate name “Secret plan.md”", "Secret plan.md"],
+  ])("leaves no part of a path in %j", (message, path) => {
+    const body = buildBugReportBody({
+      buildInfo, runtimeInfo,
+      currentError: { id: 1, kind: "link", message },
+      diagnostics: appendDiagnostic([], { code: "APPLICATION_ERROR", summary: message },
+        ["Private area/Secret plan.md", "Private area", "Secret plan.md", "Secret plan"]),
+      privateNames: ["Private area/Secret plan.md", "Private area", "Secret plan.md", "Secret plan"],
+    });
+    expect(body).toContain("[redacted path]");
+    expect(body).not.toContain(path);
+    expect(body).not.toMatch(/secret|private area|example|server|share/i);
+  });
+
+  it("keeps messages that hold no path", () => {
+    expect(redactDiagnosticText("Line 3, column 9: unexpected text directive"))
+      .toBe("Line 3, column 9: unexpected text directive");
   });
 
   it("builds a GitHub draft URL without submitting an issue", () => {

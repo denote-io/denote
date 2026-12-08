@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SearchDocument } from "../types";
-import { readSearchSnapshot, VaultSearchDocuments } from "./searchDocuments";
+import type { FileNode, SearchDocument } from "../types";
+import { readSearchSnapshot, VaultSearchDocuments, visibleNoteBatch } from "./searchDocuments";
 
 const document = (path: string, content: string): SearchDocument => ({
   path, title: path, content, contentHash: content, contentBytes: new TextEncoder().encode(content).length,
@@ -23,6 +23,48 @@ describe("shared vault documents", () => {
     expect(requests.every((paths) => paths.length <= 128 && paths.length * 4_000 * 4 / 3 <= 512 * 1024)).toBe(true);
     expect(result.documents).toHaveLength(files.length);
     expect(new Set(requests.flat()).size).toBe(files.length);
+  });
+
+  it("reads notes first and dot entries only when asked", async () => {
+    const node = (path: string, kind: FileNode["kind"], children: FileNode[] = []): FileNode => ({
+      path, name: path.split("/").pop()!, kind, children, size: 10,
+      bookmarked: false, pinned: false, modifiedAt: null,
+    });
+    const tree = [
+      node(".git", "folder", [node(".git/info.md", "markdown")]),
+      node(".obsidian", "folder", [node(".obsidian/readme.md", "markdown")]),
+      node("data.txt", "text"),
+      node("notes", "folder", [node("notes/First.md", "markdown"), node("notes/.draft.md", "markdown")]),
+    ];
+    const requested = async (includeHidden: boolean) => {
+      const paths: string[] = [];
+      await readSearchSnapshot(tree, async (batchPaths) => {
+        paths.push(...batchPaths);
+        return batch([]);
+      }, () => true, includeHidden);
+      return paths;
+    };
+    expect(await requested(false)).toEqual(["notes/First.md", "data.txt"]);
+    expect(await requested(true)).toEqual([
+      "notes/First.md", "data.txt", ".obsidian/readme.md", "notes/.draft.md",
+    ]);
+
+    const limited = await readSearchSnapshot(tree, async (paths) => ({
+      ...batch(paths.filter((path) => path.endsWith(".md")).map((path) => document(path, "note"))),
+      truncated: paths.includes("data.txt"),
+    }), () => true);
+    expect(limited).toMatchObject({ truncated: true, notesTruncated: false });
+    expect(visibleNoteBatch(new VaultSearchDocuments().replace(limited)).truncated).toBe(false);
+  });
+
+  it("gives plugins visible notes and only the skips that concern them", () => {
+    expect(visibleNoteBatch({
+      documents: [document("Keep.md", "keep"), document(".obsidian/readme.md", "hidden"),
+        { ...document("data.txt", "text"), kind: "text" }],
+      skippedCount: 4, skippedPaths: ["Large.md", "archive.zip", ".git/index"], truncated: false,
+    })).toMatchObject({
+      documents: [{ path: "Keep.md" }], skippedCount: 2, skippedPaths: ["Large.md"], truncated: false,
+    });
   });
 
   it("stops native indexing batches as soon as the vault generation changes", async () => {

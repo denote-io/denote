@@ -114,9 +114,12 @@ with that folder selected, or choose **Expand folder** / **Collapse folder** to
 change its disclosure state.
 
 Use the eye control to hide or show files and folders whose names start with
-`.`. The choice is stored locally and applies only to the file tree. Hiding a
-dot folder hides its subtree without closing open tabs or removing anything from
-search, projects, or the vault.
+`.`. Hiding a dot folder hides its subtree without closing open tabs or removing
+anything from projects or the vault. **Settings → Editor → Files and links** has
+the same choice for every vault, plus **Dotfiles in this vault** for an exception
+stored on this device. The eye control changes the exception when one is set.
+Folders marked as code projects or workspaces always show these entries. Search
+skips them unless you turn on its own filter, whether they are shown or not.
 
 Files matched by `.gitignore` remain visible and usable, with reduced emphasis
 and an ignored description for screen readers. Rules apply within the closest
@@ -129,7 +132,10 @@ and destination folder or root are highlighted. Use **Move to folder…** from t
 context menu for the keyboard-accessible equivalent. Dropping beside a file moves
 into its folder; it does not change sibling order or replace that file.
 
-After a rename or move, Denote updates relative inline links, images, and reference
+After a rename or move that affects links, Denote asks before it changes other
+files. Choose **Update links**, or **Keep old links** to leave them as they are.
+**Settings → Editor → Files and links** can always or never update them instead.
+Denote updates relative inline links, images, and reference
 definitions in eligible Markdown files. Skipped files and scan size limits appear
 in the status bar without marking the rename or move as failed. Link-write
 conflicts and other link-update failures remain errors; the renamed or moved item

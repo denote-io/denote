@@ -654,4 +654,20 @@ describe("workspace tree mutations", () => {
     expect(workspaceBulkExpansion(tree).folderPaths).toHaveLength(depth);
     expect(childrenReads).toBe(depth);
   });
+
+  it("always shows dot entries in code projects", () => {
+    const tree = [
+      node(".config", "folder", [node(".config/.secret.md")]),
+      node("app", "folder", [node("app/.env")]),
+      node("notes", "folder", [node("notes/.draft.md")]),
+    ];
+    const expanded = new Set([".config", "app", "notes"]);
+    const paths = (projects: string[]) =>
+      visibleWorkspaceRows(tree, expanded, false, projects).map((row) => row.node.path);
+    expect(paths([])).toEqual(["app", "notes"]);
+    expect(paths(["app"])).toEqual(["app", "app/.env", "notes"]);
+    expect(paths([""])).toEqual([
+      ".config", ".config/.secret.md", "app", "app/.env", "notes", "notes/.draft.md",
+    ]);
+  });
 });

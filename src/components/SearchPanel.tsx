@@ -115,11 +115,24 @@ export function SearchPanel({
           className="search-filter-panel"
           hidden={!filtersOpen}
         >
-          {highlightsAvailable ? <label>
+          {highlightsAvailable ? <label className="search-filter-check">
             <input type="checkbox" checked={filters.highlights ?? false}
               onChange={(event) => onFiltersChange({ ...filters, highlights: event.currentTarget.checked })} />
             Notes with highlights
           </label> : null}
+          <label className="search-filter-check">
+            <input
+              type="checkbox"
+              checked={filters.hidden ?? false}
+              onChange={(event) =>
+                onFiltersChange({
+                  ...filters,
+                  hidden: event.currentTarget.checked || undefined,
+                })
+              }
+            />
+            Include dotfiles and folders
+          </label>
           <label>
             <span>Tags</span>
             <input
@@ -318,5 +331,6 @@ function countSearchFilters(filters: SearchFilters): number {
     (filters.bookmarked === undefined ? 0 : 1) +
     (filters.recentDays === undefined ? 0 : 1)
     + (filters.highlights ? 1 : 0)
+    + (filters.hidden ? 1 : 0)
   );
 }

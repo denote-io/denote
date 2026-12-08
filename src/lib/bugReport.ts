@@ -19,13 +19,16 @@ export interface BugReportInput {
   runtimeInfo: RuntimeInfo | null;
   currentError: AppError | null;
   diagnostics: DiagnosticEvent[];
+  /** Vault paths and entry names to remove wherever they appear. */
+  privateNames?: readonly string[];
 }
 
 export function appendDiagnostic(
   diagnostics: DiagnosticEvent[],
   event: DiagnosticEvent,
+  privateNames: readonly string[] = [],
 ): DiagnosticEvent[] {
-  return [...diagnostics, sanitizeDiagnostic(event)].slice(-MAX_DIAGNOSTICS);
+  return [...diagnostics, sanitizeDiagnostic(event, privateNames)].slice(-MAX_DIAGNOSTICS);
 }
 
 export function buildBugReportUrl(input: BugReportInput): string {
@@ -60,7 +63,7 @@ export function buildBugReportBody(input: BugReportInput): string {
         ]
       : []),
   ]
-    .map(sanitizeDiagnostic)
+    .map((event) => sanitizeDiagnostic(event, input.privateNames))
     .slice(-MAX_DIAGNOSTICS);
   const excerpt =
     diagnostics.length > 0
@@ -103,30 +106,63 @@ ${excerpt}
 `;
 }
 
-export function redactDiagnosticText(value: string): string {
-  return value
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"')\]]+/gi, "[redacted URL]")
-    .replace(/\\\\[^\\\s]+\\[^ \n\r\t"']+/g, "[redacted path]")
-    .replace(/\b[A-Za-z]:\\[^ \n\r\t"']+/g, "[redacted path]")
-    .replace(
-      /(^|[\s("'`])\/(?:Users|home|private|tmp|var|Volumes|mnt|media)\/[^ \n\r\t"'`)]+/g,
-      "$1[redacted path]",
-    )
-    .replace(/~\/[^ \n\r\t"']+/g, "[redacted path]")
-    .replace(
-      /\b(password|passwd|token|secret|authorization|credential)\s*[:=]\s*[^\s,;]+/gi,
-      "$1=[redacted]",
-    )
-    .replace(/["'`]([^"'`\n]*[\\/][^"'`\n]*)["'`]/g, "[redacted path]")
+// Stand-ins keep a finished replacement from matching a later pattern.
+const URL_MARK = "";
+const PATH_MARK = "";
+const FILE_EXTENSION =
+  "(?:mdx?|markdown|txt|pdf|docx?|xlsx?|pptx?|csv|tsv|json|ya?ml|toml|xml|html?|css|[cm]?[jt]sx?|py|rs|go|java|sh|log|png|jpe?g|gif|svg|webp|avif|bmp|ico|mp[34]|wav|zip|db|sqlite3?|canvas|base)";
+const PATTERNS: readonly [RegExp, string][] = [
+  [/\b(?:file|asset|tauri):\/*[^\n"'`]+/gi, PATH_MARK],
+  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s<>"')\]]+/gi, URL_MARK],
+  [/\b(password|passwd|token|secret|authorization|credential)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]"],
+  [/(target not found:\s*)[^\n]+/gi, `$1${PATH_MARK}`],
+  // Quoted text that looks like a path or a file name.
+  [new RegExp(`(["'\`“‘])[^"'\`“”‘’\\n]*(?:[\\\\/]|\\.${FILE_EXTENSION})[^"'\`“”‘’\\n]*["'\`”’]`, "gi"), PATH_MARK],
+  // Absolute paths may contain spaces, so everything up to a clear end goes.
+  [/(^|[\s("'`=:[])(?:~[\\/]|[a-z]:[\\/]|\\\\|\/)(?=[^\s\\/])[^\n:;"'`]*/gi, `$1${PATH_MARK}`],
+  [new RegExp(`[^\\s:;"'\`(]+[\\\\/][^\\n:;"'\`\\uE000\\uE001]*?\\.${FILE_EXTENSION}(?![a-z0-9])`, "gi"), PATH_MARK],
+  [/[^\s:;"'`(]+[\\/][^\s:;"'`)]+/g, PATH_MARK],
+  [new RegExp(`[^\\s:;"'\`(\\\\/\\uE000\\uE001]+\\.${FILE_EXTENSION}(?![a-z0-9])`, "gi"), PATH_MARK],
+];
+
+export function redactDiagnosticText(
+  value: string,
+  privateNames: readonly string[] = [],
+): string {
+  let redacted = removePrivateNames(value.replace(/[]/g, ""), privateNames);
+  for (const [pattern, replacement] of PATTERNS) {
+    redacted = redacted.replace(pattern, replacement);
+  }
+  return redacted
+    .replace(//g, "[redacted URL]")
+    .replace(//g, "[redacted path]")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_DIAGNOSTIC_LENGTH);
 }
 
-function sanitizeDiagnostic(event: DiagnosticEvent): DiagnosticEvent {
+function removePrivateNames(value: string, privateNames: readonly string[]): string {
+  const present = [...new Set(privateNames)]
+    .filter((name) => name.length >= 3 && value.includes(name))
+    .sort((left, right) => right.length - left.length);
+  let redacted = value;
+  for (const name of present) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    redacted = redacted.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, "gu"),
+      PATH_MARK,
+    );
+  }
+  return redacted;
+}
+
+function sanitizeDiagnostic(
+  event: DiagnosticEvent,
+  privateNames: readonly string[] = [],
+): DiagnosticEvent {
   return {
     code: event.code.replace(/[^A-Z0-9_-]/gi, "_").slice(0, 64) || "UNKNOWN",
-    summary: redactDiagnosticText(event.summary) || "Details redacted.",
+    summary: redactDiagnosticText(event.summary, privateNames) || "Details redacted.",
   };
 }
 

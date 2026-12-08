@@ -36,6 +36,8 @@ export interface SearchFilters {
   bookmarked?: boolean;
   recentDays?: number;
   highlights?: boolean;
+  /** Searches dot files and folders too. They are left out of the index otherwise. */
+  hidden?: boolean;
 }
 
 export interface HighlightSearchMatches {

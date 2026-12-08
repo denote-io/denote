@@ -1543,7 +1543,7 @@ describe("MarkdownEditor links", () => {
     );
 
     expect(
-      await screen.findByText("Source-only Markdown syntax"),
+      await screen.findByText("Source only: HTML or an angle-bracket link on line 1"),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", {
@@ -1567,6 +1567,51 @@ describe("MarkdownEditor links", () => {
       onChange.mock.calls[onChange.mock.calls.length - 1]?.[0] ?? "";
     expect(saved).toContain('<img src="pic.png" alt="x" data-id="1">');
     expect(saved).not.toContain("![x]");
+  });
+
+  it.each([
+    ["See #:~:text=While%20you%20may,founders%2C%20and%20artists for context."],
+    // An unneeded tilde escape is dropped, as elsewhere in Rich mode.
+    ["\\#:\\~:text=While%20you%20may,founders", "\\#:~:text=While%20you%20may,founders"],
+    ["[Quote](https://example.test/page#:~:text=While%20you%20may,founders)"],
+    // Rich mode turns a bare URL into a link.
+    [
+      "https://example.test/page#:~:text=While",
+      "[https://example.test/page#:~:text=While](https://example.test/page#:~:text=While)",
+    ],
+    ["key:value, ratio a:b[c]{d=e}, and 10:30am"],
+    ["::leaf"],
+  ])("renders and keeps colon text that resembles a directive: %s", async (line, saved = line) => {
+    const onChange = vi.fn();
+    const onMarkdownError = vi.fn();
+    render(
+      <MarkdownEditor
+        notePath="note.md"
+        markdown={`${line}\n\nEdit me`}
+        lineEnding="lf"
+        displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
+        preferredViewMode="rich-text"
+        readOnly={false}
+        onChange={onChange}
+        onError={vi.fn()}
+        onMarkdownError={onMarkdownError}
+        onLinkOpen={vi.fn()}
+        onViewModeChange={vi.fn()}
+        onImageUpload={vi.fn()}
+      />,
+    );
+    const root = await screen.findByRole("textbox", { name: "editable markdown" });
+    const editor = (root as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    act(() => {
+      editor.update(() => {
+        $getRoot().getLastDescendant()?.selectEnd();
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection)) throw new Error("Expected a synthetic caret");
+        selection.insertText("!");
+      }, { discrete: true });
+    });
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(`${saved}\n\nEdit me!`));
+    expect(onMarkdownError).not.toHaveBeenCalled();
   });
 
   it("updates the source-only lock when Markdown content changes", async () => {
@@ -2809,7 +2854,7 @@ describe("MarkdownEditor links", () => {
     );
 
     expect(
-      await screen.findByText("Source-only Markdown syntax"),
+      await screen.findByText("Source only: HTML or an angle-bracket link on line 1"),
     ).toBeInTheDocument();
     expect(container.querySelector(".safe-rich-html")).toBeNull();
     expect(screen.queryByRole("img", { name: "Unsafe" })).toBeNull();
@@ -2832,7 +2877,7 @@ describe("MarkdownEditor links", () => {
       />,
     );
     expect(
-      await screen.findByText("Source-only Markdown syntax"),
+      await screen.findByText("Source only: an angle bracket in a note with collapsible details on line 8"),
     ).toBeInTheDocument();
     expect(container.querySelector(".safe-rich-html")).toBeNull();
   });

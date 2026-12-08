@@ -41,13 +41,23 @@ function normalizationEdits(before: string, source: string): SourceEdit[] {
   return result;
 }
 
+// TOC markers are restored separately. Diffing them here would replay part of a
+// marker line as an extra blank line on every edit.
+function withoutTocMarkers(source: string, serialized: string): string {
+  return /^<!-- \/?toc -->\r?$/m.test(serialized)
+    ? source
+    : source
+        .replace(/^<!-- toc -->\r?\n/gm, "")
+        .replace(/\r?\n<!-- \/toc -->(?=\r?\n|$)/g, "");
+}
+
 export function preserveRichSourceFormatting(
   markdown: string,
   snapshot: Readonly<{ serialized: string; source: string }> | null,
 ): string {
   if (!snapshot) return markdown;
   const before = snapshot.serialized.trim();
-  const source = snapshot.source.trim();
+  const source = withoutTocMarkers(snapshot.source, before).trim();
   if (before === source) return markdown;
   const changes = edits(before, markdown);
   const replacements: SourceEdit[] = [];

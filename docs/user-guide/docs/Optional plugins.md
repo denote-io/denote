@@ -194,9 +194,8 @@ Forced colors keep system text, backgrounds, and borders.
 **Search → Filters → Notes with highlights** filters saved Markdown notes.
 Leave Search text empty for one navigable result per highlighted excerpt.
 Ordinary text search also finds the underlying words. Foreground-only colors
-are not highlights. Highlight search processes at most 5,000 notes, 256 KiB per
-note, and 8 MiB total, with 128 excerpts per note and 10,000 overall; omissions
-are reported. Sources above 4 MiB remain available in the core editor.
+are not highlights. Highlight search covers every indexed note up to 4 MiB, with
+128 excerpts per note and 10,000 overall; omissions are reported. Sources above 4 MiB remain available in the core editor.
 
 Disabling removes code, controls, and derived search metadata, not text or
 delimiters. Unsupported Markdown applications show the literal extension, with
@@ -925,10 +924,20 @@ typing stays in the details field instead of jumping back to the title. Write a
 relative link such as `[Design](Design.md)` to link another note, and write
 hashtags such as `#planning` to show tags on the card.
 
-Closed cards show at most five wrapped detail lines and show **More…** when text
-continues. Markdown links appear where they were written. Choosing a link opens
+**Add card** puts the new card at the top of its column. Closed cards wrap their
+text and use at most three lines for the title, details, and tags. Markdown
+links appear where they were written. Choosing a link opens
 it instead of the card editor; click the title or any non-link part of the body
 to edit the complete Markdown.
+
+Start a title with `[ ]` to give the card a checkbox, or `[x]` for a done card.
+Cards without either have no checkbox.
+
+A column shows five cards. When it has more, choose **Show more** to see all of
+them in a scrolling column. Change the number under **Settings → Editor → Files
+and links → Cards shown per column**. Use the collapse button in a column header
+to leave only its vertical title; choose the title to open the column with all
+its cards. Denote remembers collapsed columns on this device.
 
 Drag a column or card to reorder it or move a card between columns. For
 keyboard movement, focus the item's grip, press Space to pick it up, use
@@ -964,10 +973,10 @@ the board and unknown Markdown inside a moved card or column remains unchanged.
 Renaming changes only that heading. Editing a card changes only its title and
 details.
 
-Migrated cards show their completion checkbox. Toggling it changes only the
-card marker's optional `completed="true"` or `completed="false"` attribute.
-Moving or editing the card preserves that state. Older native cards without a
-completion attribute keep their checkbox-free presentation. In read mode,
+Migrated cards keep their state in the card marker's optional `completed`
+attribute, and done cards are struck through without a checkbox. A `[ ]` or
+`[x]` at the start of the title takes priority over that attribute, and its
+checkbox changes only the title. In read mode,
 details can expand for reading without opening an editor.
 
 Board view is limited to 4 MiB of source, 128 columns, 5,000 cards, and 64 KiB
@@ -1263,6 +1272,10 @@ snapshot; later note changes send only changed or removed paths. Adding or
 removing a note can resolve links already present in unchanged notes without
 reparsing their Markdown. Autosaves and external-file refreshes feed the same
 incremental path.
+
+Notes in folders that start with a dot, such as `.git` and `.obsidian`, and notes
+whose own name starts with a dot are never part of the graph. This cannot be
+changed, even when search includes them.
 
 Input is limited to 5,000 UTF-8 Markdown notes, 256 KiB per note, and 8 MiB in
 total. Indexing sends at most 256 notes and 512 KiB to the worker at once.

@@ -1,4 +1,5 @@
 import type { DocumentBatch, FileNode, SearchDocument } from "../types";
+import { isDotEntry, isHiddenPath } from "./fileVisibility";
 import { sameSearchContent } from "./search";
 
 export const MAX_VAULT_SEARCH_BYTES = 64 * 1024 * 1024;
@@ -17,13 +18,50 @@ export function pathInRegions(path: string, regions: readonly string[]): boolean
   return regions.some((region) => path === region || path.startsWith(`${region}/`));
 }
 
+function searchableFiles(tree: readonly FileNode[], includeHidden: boolean) {
+  const files = { notes: [] as FileNode[], other: [] as FileNode[], hidden: [] as FileNode[] };
+  const stack = [...tree].reverse().map((node) => ({ node, hidden: isDotEntry(node.name) }));
+  while (stack.length) {
+    const { node, hidden } = stack.pop()!;
+    if (node.kind === "pdf" || (hidden && (!includeHidden || node.name.toLowerCase() === ".git"))) continue;
+    if (node.kind === "folder") {
+      for (let index = node.children.length - 1; index >= 0; index -= 1) {
+        const child = node.children[index];
+        stack.push({ node: child, hidden: hidden || isDotEntry(child.name) });
+      }
+      continue;
+    }
+    (hidden ? files.hidden : node.kind === "markdown" ? files.notes : files.other).push(node);
+  }
+  return files;
+}
+
+/** The visible notes that plugins may project, without other search content. */
+export function visibleNoteBatch(batch: DocumentBatch): DocumentBatch {
+  const documents = batch.documents.filter((document) =>
+    document.kind === "markdown" && !isHiddenPath(document.path));
+  const skippedPaths = batch.skippedPaths ?? [];
+  const visibleSkipped = skippedPaths.filter((path) =>
+    /\.(?:md|markdown|mdx)$/i.test(path) && !isHiddenPath(path));
+  return {
+    documents,
+    skippedPaths: visibleSkipped,
+    skippedCount: Math.max(0, batch.skippedCount - skippedPaths.length) + visibleSkipped.length,
+    truncated: batch.notesTruncated ?? batch.truncated,
+  };
+}
+
+/** Reads notes first so other files cannot use up the byte limit before them. */
 export async function readSearchSnapshot(
   tree: readonly FileNode[],
   read: (paths: string[], maxBytes: number) => Promise<DocumentBatch>,
   current: () => boolean,
+  includeHidden = false,
 ): Promise<DocumentBatch> {
-  const result: DocumentBatch = { documents: [], skippedCount: 0, skippedPaths: [], truncated: false };
-  const stack = [...tree].reverse();
+  const result: DocumentBatch = {
+    documents: [], skippedCount: 0, skippedPaths: [], truncated: false, notesTruncated: false,
+  };
+  const { notes, other, hidden } = searchableFiles(tree, includeHidden);
   let paths: string[] = [];
   let estimate = 0;
   let bytes = 0;
@@ -42,22 +80,21 @@ export async function readSearchSnapshot(
     paths = [];
     estimate = 0;
   };
-  while (stack.length) {
-    const node = stack.pop()!;
-    if (node.kind === "folder") {
-      for (let index = node.children.length - 1; index >= 0; index -= 1) stack.push(node.children[index]);
-      continue;
-    }
-    if (node.kind === "pdf") continue;
+  const files = [...notes, ...other, ...hidden];
+  for (const [index, node] of files.entries()) {
     const size = Math.max(0, node.size ?? 0) * 4 / 3;
-    if (paths.length && (paths.length >= 128 || estimate + size > 512 * 1024)) {
+    if (paths.length && (paths.length >= 128 || estimate + size > 512 * 1024 || index === notes.length)) {
       await flush();
-      if (result.truncated) return result;
+      if (result.truncated) {
+        result.notesTruncated = index <= notes.length;
+        return result;
+      }
     }
     paths.push(node.path);
     estimate += size;
   }
   if (paths.length) await flush();
+  result.notesTruncated = result.truncated && files.length === notes.length;
   return result;
 }
 
@@ -73,6 +110,7 @@ export class VaultSearchDocuments {
   private skipped = new Set<string>();
   private unknownSkipped = 0;
   private truncated = false;
+  private notesTruncated = false;
   private changes = 0;
   private removed = new Map<string, number>();
   private opened = new Map<string, string | null>();
@@ -95,7 +133,8 @@ export class VaultSearchDocuments {
     const filtered = { ...batch, documents: batch.documents.filter((document) =>
       !pathInRegions(document.path, concurrent.map(([path]) => path))) };
     const result = this.install(new Map(), filtered, new Set(batch.skippedPaths),
-      Math.max(0, batch.skippedCount - (batch.skippedPaths?.length ?? 0)), batch.truncated);
+      Math.max(0, batch.skippedCount - (batch.skippedPaths?.length ?? 0)), batch.truncated,
+      batch.notesTruncated ?? batch.truncated);
     this.removed = new Map(concurrent);
     return result;
   }
@@ -113,7 +152,8 @@ export class VaultSearchDocuments {
     const filtered = { ...batch, documents: batch.documents.filter((document) => !pathInRegions(document.path, concurrent)) };
     return this.install(documents, filtered, skipped,
       Math.max(this.unknownSkipped, batch.skippedCount - (batch.skippedPaths?.length ?? 0)),
-      this.truncated || batch.truncated);
+      this.truncated || batch.truncated,
+      this.notesTruncated || (batch.notesTruncated ?? batch.truncated));
   }
 
   recordOpen(path: string, lastOpenedAt: string | null): DocumentBatch {
@@ -142,7 +182,7 @@ export class VaultSearchDocuments {
 
   private install(
     documents: Map<string, SearchDocument>, batch: DocumentBatch, skipped: Set<string>,
-    unknownSkipped: number, truncated: boolean,
+    unknownSkipped: number, truncated: boolean, notesTruncated: boolean,
   ): DocumentBatch {
     for (const incoming of batch.documents) {
       const document = this.opened.has(incoming.path)
@@ -157,6 +197,7 @@ export class VaultSearchDocuments {
     this.skipped = skipped;
     this.unknownSkipped = unknownSkipped;
     this.truncated = truncated;
+    this.notesTruncated = notesTruncated;
     this.publish();
     return this.current;
   }
@@ -166,7 +207,9 @@ export class VaultSearchDocuments {
     const skippedCount = this.unknownSkipped + this.skipped.size;
     if (documents.length === this.current.documents.length &&
       documents.every((document, index) => document === this.current.documents[index]) &&
-      skippedCount === this.current.skippedCount && this.truncated === this.current.truncated) return;
-    this.current = { documents, skippedPaths: [...this.skipped], skippedCount, truncated: this.truncated };
+      skippedCount === this.current.skippedCount && this.truncated === this.current.truncated &&
+      this.notesTruncated === (this.current.notesTruncated ?? false)) return;
+    this.current = { documents, skippedPaths: [...this.skipped], skippedCount, truncated: this.truncated,
+      notesTruncated: this.notesTruncated };
   }
 }

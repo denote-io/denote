@@ -63,12 +63,13 @@ more detail and examples.
 - Expand every folder except `.git` and `node_modules` unless opened directly,
   or collapse the complete file tree.
 - Expand or collapse one folder from its context menu.
-- Persistently hide or show dotfiles and complete dot-folder subtrees in the
-  local file-tree presentation without changing vault data or open tabs.
+- Hide or show dotfiles and complete dot-folder subtrees in the file tree, for
+  every vault or one vault. Code projects always show them.
 - Keep `.gitignore` matches visible and interactive with reduced emphasis and an
   accessible ignored indicator. Rules come from the closest code project and do
   not remove files from Denote, search, or project data.
-- Update relative Markdown links automatically after file/folder rename or move,
+- Update relative Markdown links after file/folder rename or move, asking first
+  by default,
   with explicit reporting for skipped or conflicting files.
 
 ## Projects and workspaces

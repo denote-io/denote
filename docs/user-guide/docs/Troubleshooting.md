@@ -76,6 +76,12 @@ When another application changes an open file, Denote reports a conflict
 instead of overwriting either version. Compare both versions and keep the one
 you want. Use **History** to restore one of the last ten saved versions.
 
+## A note opens as source only
+
+Denote shows the reason and line above the source, for example **Source only:
+a footnote on line 12**. Rich view would lose or change that syntax, so the note
+stays editable as Markdown. Remove or rewrite the named syntax to use Rich view.
+
 ## Sync reports a problem
 
 | Symptom | What to do |
@@ -99,7 +105,7 @@ An interrupted encryption or decryption resumes after the next unlock. See
 ## Report a problem
 
 Choose **Report a bug** in **About Denote**. Denote opens an editable draft
-with redacted diagnostics and no note contents or vault paths. Add the steps
+with redacted diagnostics and no note contents, paths, or file names from your vault. Add the steps
 that reproduce the problem and any plugin ID and version. Describe the problem
 with an invented example; never attach real notes, credentials, or recovery
 codes.
