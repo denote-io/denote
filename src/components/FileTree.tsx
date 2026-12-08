@@ -71,6 +71,7 @@ interface FileTreeProps {
   onMarkWorkspace?: (path: string) => void;
   onUnmarkWorkspace?: (projectWorkspace: ProjectWorkspace) => void;
   showDotfiles?: boolean;
+  projectPaths?: readonly string[];
   ignoredPaths?: ReadonlySet<string>;
 }
 
@@ -103,6 +104,7 @@ export function FileTree({
   onMarkWorkspace,
   onUnmarkWorkspace,
   showDotfiles = true,
+  projectPaths,
   ignoredPaths = EMPTY_IGNORED_PATHS,
 }: FileTreeProps) {
   const navRef = useRef<HTMLElement>(null);
@@ -134,8 +136,8 @@ export function FileTree({
   const [draggedPath, setDraggedPath] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<FileTreeDropTarget | null>(null);
   const rows = useMemo(
-    () => visibleWorkspaceRows(nodes, expandedPaths, showDotfiles),
-    [expandedPaths, nodes, showDotfiles],
+    () => visibleWorkspaceRows(nodes, expandedPaths, showDotfiles, projectPaths),
+    [expandedPaths, nodes, projectPaths, showDotfiles],
   );
   const rowIndexByPath = useMemo(
     () => new Map(rows.map(({ node }, index) => [node.path, index])),

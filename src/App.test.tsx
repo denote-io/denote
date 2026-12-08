@@ -1518,6 +1518,24 @@ describe("App initial file-tree expansion", () => {
     expect(mockApi.listSearchDocuments).toHaveBeenCalledTimes(searchLoadCount);
   });
 
+  it("changes a vault's own dotfile choice without touching the global one", async () => {
+    const snapshot = workspaceSnapshot([fileNode("note.txt", "text")]);
+    mockApi.getLastVault.mockResolvedValue(snapshot);
+    localStorage.setItem(
+      "denote-vault-dotfiles", JSON.stringify({ [snapshot.vaultPath]: false }),
+    );
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByTestId("file-tree-dotfiles")).toHaveTextContent("false"));
+    fireEvent.click(screen.getByRole("button", { name: "Show dotfiles and folders" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("file-tree-dotfiles")).toHaveTextContent("true"));
+    expect(JSON.parse(localStorage.getItem("denote-vault-dotfiles")!)).toEqual({
+      [snapshot.vaultPath]: true,
+    });
+    expect(localStorage.getItem("denote-show-dotfiles")).toBeNull();
+  });
+
   it("clears a selection that becomes hidden with dotfiles", async () => {
     mockApi.getLastVault.mockResolvedValue(
       workspaceSnapshot([fileNode(".settings", "folder")]),
@@ -1642,6 +1660,7 @@ describe("App initial file-tree expansion", () => {
       );
       await screen.findByLabelText("Content of Edit note.txt");
       await submitSyntheticEntryMutation(operation);
+      if (updatedCount > 0) await answerLinkUpdate("Update links");
 
       await waitFor(() => {
         expectAppStatus(`${fixture.verb} drafts${suffix}`);
@@ -1678,6 +1697,35 @@ describe("App initial file-tree expansion", () => {
           "drafts/note.txt-hash",
         );
       }, AUTOSAVE_WAIT);
+    });
+
+    it.each([
+      { mode: "ask", saved: false, suffix: "; kept old links in 1 file" },
+      { mode: "never", saved: false, suffix: "" },
+      { mode: "always", saved: true, suffix: " and updated 1 linked file" },
+    ])("follows the $mode link update choice", async ({ mode, saved, suffix }) => {
+      if (mode !== "ask") localStorage.setItem("denote-link-updates", mode);
+      const fixture = setupSyntheticEntryMutation(operation);
+      mockApi.listLinkRewriteDocuments.mockResolvedValue({
+        documents: [linkRewriteDocument("index.md")],
+        availablePaths: ["index.md", `${fixture.newPath}/note.txt`],
+        skippedCount: 0,
+        truncated: false,
+      });
+      mockComputeLinkRewriteUpdates.mockResolvedValue([
+        { path: "index.md", content: `[Note](${fixture.newPath}/note.txt)` },
+      ]);
+      render(<App />);
+      await screen.findByRole("button", { name: "Open note.txt" });
+      await submitSyntheticEntryMutation(operation);
+      if (mode === "ask") {
+        await screen.findByRole("dialog", { name: "Update links?" });
+        expect(mockApi.saveNote).not.toHaveBeenCalled();
+        await answerLinkUpdate("Keep old links");
+      }
+      await waitFor(() => expectAppStatus(`${fixture.verb} drafts${suffix}`));
+      expect(mockApi.saveNote).toHaveBeenCalledTimes(saved ? 1 : 0);
+      expect(mockApi.finishLinkRewrite).toHaveBeenCalledExactlyOnceWith(fixture.rewriteToken);
     });
 
     it("saves pending edits before changing paths and preserves the new save hash", async () => {
@@ -1749,6 +1797,7 @@ describe("App initial file-tree expansion", () => {
         );
         await screen.findByLabelText("Content of Edit note.txt");
         await submitSyntheticEntryMutation(operation);
+        await answerLinkUpdate("Update links");
 
         await waitFor(() => {
           expect(screen.getByRole("alert")).toHaveTextContent(
@@ -4679,6 +4728,12 @@ function setupSyntheticEntryMutation(operation: "rename" | "move") {
 
 function syntheticTextNode(path: string): FileNode {
   return { ...fileNode(path, "text"), name: path.split("/").slice(-1)[0] ?? path };
+}
+
+async function answerLinkUpdate(answer: "Update links" | "Keep old links") {
+  const dialog = await screen.findByRole("dialog", { name: "Update links?" });
+  const buttons = within(dialog).getAllByRole("button", { name: answer });
+  fireEvent.click(buttons[buttons.length - 1]);
 }
 
 async function submitSyntheticEntryMutation(operation: "rename" | "move") {

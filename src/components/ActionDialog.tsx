@@ -8,6 +8,7 @@ interface ActionDialogProps {
   message: string;
   initialValue: string;
   confirmLabel: string;
+  cancelLabel?: string;
   dangerous: boolean;
   onConfirm: (value: string) => void;
   onCancel: () => void;
@@ -20,6 +21,7 @@ export function ActionDialog({
   message,
   initialValue,
   confirmLabel,
+  cancelLabel = "Cancel",
   dangerous,
   onConfirm,
   onCancel,
@@ -77,7 +79,7 @@ export function ActionDialog({
           <button
             type="button"
             className="icon-button"
-            aria-label="Cancel"
+            aria-label={cancelLabel}
             onClick={onCancel}
           >
             <X aria-hidden="true" size={18} />
@@ -99,7 +101,7 @@ export function ActionDialog({
         </div>
         <footer className="action-dialog__actions">
           <button type="button" className="secondary-button" onClick={onCancel}>
-            Cancel
+            {cancelLabel}
           </button>
           <button
             type="submit"

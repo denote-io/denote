@@ -28,11 +28,23 @@ const pluginProps = {
   onPluginError: vi.fn(),
 };
 
+const fileSettings = {
+  showDotfiles: true,
+  vaultShowDotfiles: null,
+  onShowDotfilesChange: vi.fn(),
+  onVaultShowDotfilesChange: vi.fn(),
+  linkUpdateMode: "ask" as const,
+  onLinkUpdateModeChange: vi.fn(),
+  kanbanCardLimit: 5,
+  onKanbanCardLimitChange: vi.fn(),
+};
+
 describe("EditorSettingsDialog", () => {
   it("ignores a delayed native close event after Settings has already reopened", () => {
     const onClose = vi.fn();
     const view = (open: boolean) => (
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open={open}
         disabled={false}
@@ -60,7 +72,7 @@ describe("EditorSettingsDialog", () => {
 
   it("opens app lock in the Security section without exposing plugin controls", async () => {
     const user = userEvent.setup();
-    render(<EditorSettingsDialog {...pluginProps} open disabled={false}
+    render(<EditorSettingsDialog {...fileSettings} {...pluginProps} open disabled={false}
       settings={DEFAULT_EDITOR_DISPLAY_SETTINGS} restoreTabs externalDomains={[]} allowAllExternalDomains={false}
       onChange={vi.fn()} onRestoreTabsChange={vi.fn()} onRemoveExternalDomain={vi.fn()}
       onClearExternalDomains={vi.fn()} onClose={vi.fn()}
@@ -80,6 +92,7 @@ describe("EditorSettingsDialog", () => {
   it("keeps a closed settings dialog out of layout", () => {
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open={false}
         disabled={false}
@@ -105,6 +118,7 @@ describe("EditorSettingsDialog", () => {
     const onThemePreferenceChange = vi.fn();
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled={false}
@@ -132,6 +146,7 @@ describe("EditorSettingsDialog", () => {
 
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled={false}
@@ -162,6 +177,7 @@ describe("EditorSettingsDialog", () => {
     const onRestoreTabsChange = vi.fn();
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled={false}
@@ -189,6 +205,7 @@ describe("EditorSettingsDialog", () => {
     const onChange = vi.fn();
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled={false}
@@ -219,6 +236,7 @@ describe("EditorSettingsDialog", () => {
     const onChange = vi.fn();
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled={false}
@@ -246,6 +264,7 @@ describe("EditorSettingsDialog", () => {
     const onRestoreTabsChange = vi.fn();
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled
@@ -274,6 +293,7 @@ describe("EditorSettingsDialog", () => {
     const onRemoveExternalDomain = vi.fn();
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled={false}
@@ -302,6 +322,7 @@ describe("EditorSettingsDialog", () => {
     const user = userEvent.setup();
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         disabled={false}
@@ -328,6 +349,7 @@ describe("EditorSettingsDialog", () => {
   it("opens directly on the plugin manager when the Sync panel asks for it", () => {
     render(
       <EditorSettingsDialog
+        {...fileSettings}
         {...pluginProps}
         open
         requestedSection="plugins"
@@ -346,5 +368,35 @@ describe("EditorSettingsDialog", () => {
 
     expect(screen.getByRole("button", { name: "Plugins" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("heading", { name: "Plugins" })).toBeInTheDocument();
+  });
+
+  it("changes dotfile, link update, and Kanban preferences", async () => {
+    const user = userEvent.setup();
+    render(
+      <EditorSettingsDialog
+        {...fileSettings}
+        {...pluginProps}
+        open
+        disabled={false}
+        settings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
+        restoreTabs
+        externalDomains={[]}
+        allowAllExternalDomains={false}
+        onChange={vi.fn()}
+        onRestoreTabsChange={vi.fn()}
+        onRemoveExternalDomain={vi.fn()}
+        onClearExternalDomains={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("checkbox", { name: /Show dotfiles and folders/ }));
+    expect(fileSettings.onShowDotfilesChange).toHaveBeenCalledWith(false);
+    await user.click(screen.getByRole("radio", { name: "Hide" }));
+    expect(fileSettings.onVaultShowDotfilesChange).toHaveBeenCalledWith(false);
+    expect(screen.getByRole("radio", { name: "Ask" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Always" }));
+    expect(fileSettings.onLinkUpdateModeChange).toHaveBeenCalledWith("always");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Cards shown per column" }), "8");
+    expect(fileSettings.onKanbanCardLimitChange).toHaveBeenCalledWith(8);
   });
 });

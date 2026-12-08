@@ -300,6 +300,8 @@ export interface DocumentBatch {
   skippedCount: number;
   skippedPaths?: string[];
   truncated: boolean;
+  /** True when the byte limit left visible Markdown notes out, not only other files. */
+  notesTruncated?: boolean;
 }
 
 export interface LinkRewriteBatch extends DocumentBatch {

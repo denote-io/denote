@@ -1801,12 +1801,7 @@ pub fn list_known_vault_files(
             .max_depth(65)
             .into_iter()
             .filter_entry(|entry| {
-                entry.depth() == 0
-                    || !entry.file_type().is_dir()
-                    || !entry
-                        .file_name()
-                        .to_string_lossy()
-                        .eq_ignore_ascii_case(".denote")
+                entry.depth() == 0 || !HiddenEntries::Skip.skips(entry.file_name())
             });
         for entry in walker {
             if files.len() >= MAX_GLOBAL_FILE_ENTRIES {
@@ -1878,9 +1873,39 @@ pub fn list_known_vault_files(
     })
 }
 
+/// Which dot entries a scan reads. `.denote` and Git metadata are never read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HiddenEntries {
+    Skip,
+    /// Moved-note links can live in folders such as `.github`, but not in
+    /// Obsidian's own configuration and plugin files.
+    SkipObsidian,
+    Include,
+}
+
+impl HiddenEntries {
+    fn skips(self, name: &std::ffi::OsStr) -> bool {
+        let name = name.to_string_lossy();
+        name.eq_ignore_ascii_case(".denote")
+            || name.eq_ignore_ascii_case(".git")
+            || match self {
+                Self::Skip => name.starts_with('.'),
+                Self::SkipObsidian => name.eq_ignore_ascii_case(".obsidian"),
+                Self::Include => false,
+            }
+    }
+
+    fn skips_path(self, relative: &str) -> bool {
+        relative
+            .split('/')
+            .any(|component| self.skips(std::ffi::OsStr::new(component)))
+    }
+}
+
 pub fn list_search_documents(
     db_path: &Path,
     vault_path: &str,
+    include_hidden: bool,
     vault_key: Option<&[u8; 32]>,
 ) -> AppResult<DocumentBatch> {
     list_documents(
@@ -1890,10 +1915,19 @@ pub fn list_search_documents(
         MAX_SEARCH_AGGREGATE_BYTES,
         false,
         true,
+        search_hidden_entries(include_hidden),
         vault_key,
         None,
     )
     .map(|(batch, _)| batch)
+}
+
+fn search_hidden_entries(include_hidden: bool) -> HiddenEntries {
+    if include_hidden {
+        HiddenEntries::Include
+    } else {
+        HiddenEntries::Skip
+    }
 }
 
 pub fn list_search_documents_at_paths(
@@ -1901,6 +1935,7 @@ pub fn list_search_documents_at_paths(
     vault_path: &str,
     paths: &[String],
     max_bytes: usize,
+    include_hidden: bool,
     vault_key: Option<&[u8; 32]>,
 ) -> AppResult<DocumentBatch> {
     if paths.len() > 256 || max_bytes > MAX_SEARCH_AGGREGATE_BYTES {
@@ -1915,6 +1950,7 @@ pub fn list_search_documents_at_paths(
         max_bytes,
         false,
         true,
+        search_hidden_entries(include_hidden),
         vault_key,
         Some(paths),
     )
@@ -1933,6 +1969,7 @@ pub fn list_editable_documents(
         MAX_EDITABLE_AGGREGATE_BYTES,
         false,
         true,
+        HiddenEntries::Skip,
         vault_key,
         None,
     )
@@ -1951,6 +1988,7 @@ pub fn list_link_rewrite_documents(
         MAX_LINK_REWRITE_AGGREGATE_BYTES,
         true,
         false,
+        HiddenEntries::SkipObsidian,
         vault_key,
         None,
     )?;
@@ -1969,6 +2007,7 @@ fn list_documents(
     max_aggregate_bytes: usize,
     markdown_only: bool,
     skip_pdf: bool,
+    hidden: HiddenEntries,
     vault_key: Option<&[u8; 32]>,
     selected_paths: Option<&[String]>,
 ) -> AppResult<(DocumentBatch, Vec<String>)> {
@@ -2017,14 +2056,7 @@ fn list_documents(
         WalkDir::new(scan_root)
             .follow_links(false)
             .into_iter()
-            .filter_entry(|entry| {
-                entry.depth() == 0
-                    || !entry.file_type().is_dir()
-                    || !entry
-                        .file_name()
-                        .to_string_lossy()
-                        .eq_ignore_ascii_case(".denote")
-            })
+            .filter_entry(move |entry| entry.depth() == 0 || !hidden.skips(entry.file_name()))
     });
     for entry in walker {
         let entry = match entry {
@@ -2052,7 +2084,7 @@ fn list_documents(
                 continue;
             }
         };
-        if is_internal_relative_path(&relative) {
+        if is_internal_relative_path(&relative) || hidden.skips_path(&relative) {
             continue;
         }
         let symlink_metadata = match fs::symlink_metadata(entry.path()) {
@@ -4066,7 +4098,8 @@ mod tests {
             None,
         )
         .unwrap();
-        let batch = super::list_search_documents(&database, root.to_str().unwrap(), None).unwrap();
+        let batch =
+            super::list_search_documents(&database, root.to_str().unwrap(), false, None).unwrap();
         let document = serde_json::to_value(&batch.documents[0]).unwrap();
         assert_eq!(document["createdAt"], serde_json::json!(original));
         assert!(document["modifiedAt"].as_i64().unwrap() > 1_700_000_000_000);
@@ -4093,7 +4126,8 @@ mod tests {
             None,
         )
         .unwrap();
-        let batch = super::list_search_documents(&database, root.to_str().unwrap(), None).unwrap();
+        let batch =
+            super::list_search_documents(&database, root.to_str().unwrap(), false, None).unwrap();
         assert_eq!(
             serde_json::to_value(&batch.documents[0]).unwrap()["createdAt"],
             serde_json::json!(original)
@@ -4116,7 +4150,8 @@ mod tests {
         encrypt_vault_contents(&database, root.to_str().unwrap(), &key).unwrap();
         assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
         let batch =
-            super::list_search_documents(&database, root.to_str().unwrap(), Some(&key)).unwrap();
+            super::list_search_documents(&database, root.to_str().unwrap(), false, Some(&key))
+                .unwrap();
         assert_eq!(
             serde_json::to_value(&batch.documents[0]).unwrap()["createdAt"],
             serde_json::json!(original)
@@ -4546,7 +4581,7 @@ mod tests {
     }
 
     fn list_search_documents(db_path: &Path, vault_path: &str) -> AppResult<DocumentBatch> {
-        super::list_search_documents(db_path, vault_path, None)
+        super::list_search_documents(db_path, vault_path, false, None)
     }
 
     fn list_editable_documents(db_path: &Path, vault_path: &str) -> AppResult<DocumentBatch> {
@@ -6769,6 +6804,7 @@ mod tests {
                 "missing.md".to_string(),
             ],
             MAX_SEARCH_AGGREGATE_BYTES,
+            false,
             None,
         )
         .unwrap();
@@ -6782,6 +6818,7 @@ mod tests {
                 root.to_str().unwrap(),
                 &["../outside.md".to_string()],
                 MAX_SEARCH_AGGREGATE_BYTES,
+                false,
                 None,
             )
             .is_err()
@@ -6792,6 +6829,7 @@ mod tests {
                 root.to_str().unwrap(),
                 &[".denote/private.md".to_string()],
                 MAX_SEARCH_AGGREGATE_BYTES,
+                false,
                 None,
             )
             .is_err()
@@ -6801,11 +6839,107 @@ mod tests {
             root.to_str().unwrap(),
             &["notes".to_string()],
             1,
+            false,
             None,
         )
         .unwrap();
         assert!(bounded.documents.is_empty());
         assert!(bounded.truncated);
+    }
+
+    #[test]
+    fn scans_skip_dot_entries_unless_search_asks_for_them() {
+        let directory = tempdir().expect("temp directory");
+        let vault_path = directory.path().join("vault");
+        for (path, content) in [
+            ("visible.md", "visible"),
+            (".hidden.md", "hidden file"),
+            (".github/guide.md", "project guide"),
+            (".obsidian/plugins/example/README.md", "plugin readme"),
+            (".git/description.md", "git metadata"),
+            ("project/.git/notes.md", "nested git metadata"),
+            ("project/readme.md", "project"),
+        ] {
+            let target = vault_path.join(path);
+            fs::create_dir_all(target.parent().unwrap()).expect("parent folder");
+            fs::write(target, content).expect("note");
+        }
+        let db_path = directory.path().join("denote.sqlite3");
+        db::initialize(&db_path).expect("database initialized");
+        let vault = vault_path.to_str().unwrap();
+        let paths = |batch: DocumentBatch| {
+            let mut paths = batch
+                .documents
+                .into_iter()
+                .map(|document| document.path)
+                .collect::<Vec<_>>();
+            paths.sort();
+            paths
+        };
+
+        let visible = vec!["project/readme.md", "visible.md"];
+        assert_eq!(
+            paths(super::list_search_documents(&db_path, vault, false, None).unwrap()),
+            visible
+        );
+        assert_eq!(
+            paths(super::list_editable_documents(&db_path, vault, None).unwrap()),
+            visible
+        );
+        let with_hidden = vec![
+            ".github/guide.md",
+            ".hidden.md",
+            ".obsidian/plugins/example/README.md",
+            "project/readme.md",
+            "visible.md",
+        ];
+        assert_eq!(
+            paths(super::list_search_documents(&db_path, vault, true, None).unwrap()),
+            with_hidden
+        );
+        let requested = [".obsidian", ".git", ".github/guide.md", "project"].map(String::from);
+        let scoped = |include_hidden| {
+            paths(
+                super::list_search_documents_at_paths(
+                    &db_path,
+                    vault,
+                    &requested,
+                    MAX_SEARCH_AGGREGATE_BYTES,
+                    include_hidden,
+                    None,
+                )
+                .unwrap(),
+            )
+        };
+        assert_eq!(scoped(false), vec!["project/readme.md"]);
+        assert_eq!(
+            scoped(true),
+            vec![
+                ".github/guide.md",
+                ".obsidian/plugins/example/README.md",
+                "project/readme.md"
+            ]
+        );
+        let rewrite = super::list_link_rewrite_documents(&db_path, vault, None).unwrap();
+        assert!(
+            rewrite
+                .documents
+                .iter()
+                .any(|document| document.path == ".github/guide.md")
+        );
+        assert!(
+            !rewrite
+                .available_paths
+                .iter()
+                .any(|path| path.contains(".git/") || path.starts_with(".obsidian/"))
+        );
+        let known = list_known_vault_files(&db_path, Some(&vault_path)).unwrap();
+        assert!(
+            known
+                .files
+                .iter()
+                .all(|file| !file.path.contains("/.") && !file.path.starts_with('.'))
+        );
     }
 
     #[test]

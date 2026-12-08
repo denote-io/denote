@@ -1,4 +1,5 @@
 import {
+  ChevronsRightLeft,
   GripVertical,
   Plus,
   Trash2,
@@ -18,6 +19,10 @@ import type {
   PluginKanbanEditRequest,
   PluginKanbanEditResult,
 } from "@denote/plugin-sdk";
+import {
+  getCollapsedKanbanColumns,
+  saveCollapsedKanbanColumns,
+} from "../lib/kanbanSettings";
 
 type DraggedItem =
   | {
@@ -52,7 +57,8 @@ interface PointerDragSession {
   active: boolean;
 }
 
-export const KANBAN_CARD_PREVIEW_LINES = 5;
+/** Title, details, and tags together never take more lines than this. */
+export const KANBAN_CARD_PREVIEW_LINES = 3;
 
 type EditorState =
   | {
@@ -104,6 +110,9 @@ interface KanbanBoardEditorProps {
   title: string;
   path: string;
   source: string;
+  /** Identifies the board when remembering its collapsed columns. */
+  boardKey: string;
+  cardLimit: number;
   readOnly: boolean;
   parse: (
     request: PluginKanbanBoardRequest,
@@ -120,6 +129,8 @@ export function KanbanBoardEditor({
   title,
   path,
   source,
+  boardKey,
+  cardLimit,
   readOnly,
   parse,
   edit,
@@ -137,6 +148,10 @@ export function KanbanBoardEditor({
     null,
   );
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [collapsedColumns, setCollapsedColumns] = useState(() =>
+    getCollapsedKanbanColumns(boardKey),
+  );
+  const [fullColumns, setFullColumns] = useState<ReadonlySet<string>>(new Set());
   const [initializeTitle, setInitializeTitle] = useState(() =>
     defaultBoardTitle(path),
   );
@@ -238,6 +253,47 @@ export function KanbanBoardEditor({
       }
     };
 
+  const requestFocus = (key: string) => {
+    focusAfterUpdate.current = key;
+    setFocusRequest((current) => current + 1);
+  };
+
+  const setColumnFull = (columnId: string, full: boolean) =>
+    setFullColumns((current) => withMembership(current, columnId, full));
+
+  const setColumnCollapsed = (columnId: string, collapsed: boolean) => {
+    const next = withMembership(collapsedColumns, columnId, collapsed);
+    setCollapsedColumns(next);
+    if (!collapsed) {
+      setColumnFull(columnId, true);
+    }
+    requestFocus(
+      collapsed ? `column:${columnId}` : `column-collapse:${columnId}`,
+    );
+    try {
+      saveCollapsedKanbanColumns(boardKey, next);
+    } catch (error) {
+      onErrorRef.current(error);
+    }
+  };
+
+  /** Shows a card that the column limit hides, or falls back to its collapsed column. */
+  const revealFocusTarget = (next: PluginKanbanBoardModel, key: string) => {
+    const column = next.columns.find((candidate) =>
+      candidate.cards.some((card) => key === `card:${card.id}`),
+    );
+    if (!column) {
+      return key;
+    }
+    if (collapsedColumns.has(column.id)) {
+      return `column:${column.id}`;
+    }
+    if (column.cards.findIndex((card) => key === `card:${card.id}`) >= cardLimit) {
+      setColumnFull(column.id, true);
+    }
+    return key;
+  };
+
   const performEdit = async (
     operation: PluginKanbanEdit,
     message: string,
@@ -290,8 +346,7 @@ export function KanbanBoardEditor({
       const nextFocus =
         typeof focusKey === "function" ? focusKey(result.model) : focusKey;
       if (nextFocus) {
-        focusAfterUpdate.current = nextFocus;
-        setFocusRequest((current) => current + 1);
+        requestFocus(revealFocusTarget(result.model, nextFocus));
       }
       onChangeRef.current(result.source);
     } catch (error) {
@@ -568,7 +623,7 @@ export function KanbanBoardEditor({
     const item: DraggedItem = { kind: "card", id: card.id };
     if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
-      toggleKeyboardGrab(item, `card ${card.title}`);
+      toggleKeyboardGrab(item, `card ${cardHeading(card).text}`);
       return;
     }
     const grabbed =
@@ -579,7 +634,7 @@ export function KanbanBoardEditor({
     if (event.key === "Escape") {
       event.preventDefault();
       setGrabbedItem(null);
-      setAnnouncement(`Cancelled moving card ${card.title}`);
+      setAnnouncement(`Cancelled moving card ${cardHeading(card).text}`);
     } else if (event.key === "ArrowUp" && cardIndex > 0) {
       event.preventDefault();
       moveCard(card.id, column.id, cardIndex - 1);
@@ -589,17 +644,18 @@ export function KanbanBoardEditor({
     ) {
       event.preventDefault();
       moveCard(card.id, column.id, cardIndex + 1);
-    } else if (event.key === "ArrowLeft" && columnIndex > 0) {
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
-      const previous = model.columns[columnIndex - 1];
-      moveCard(card.id, previous.id, previous.cards.length);
-    } else if (
-      event.key === "ArrowRight" &&
-      columnIndex < model.columns.length - 1
-    ) {
-      event.preventDefault();
-      const next = model.columns[columnIndex + 1];
-      moveCard(card.id, next.id, next.cards.length);
+      const candidates =
+        event.key === "ArrowLeft"
+          ? model.columns.slice(0, columnIndex).reverse()
+          : model.columns.slice(columnIndex + 1);
+      const target = candidates.find(
+        (candidate) => !collapsedColumns.has(candidate.id),
+      );
+      if (target) {
+        moveCard(card.id, target.id, target.cards.length);
+      }
     } else if (event.key === "Home" && cardIndex > 0) {
       event.preventDefault();
       moveCard(card.id, column.id, 0);
@@ -916,7 +972,40 @@ export function KanbanBoardEditor({
       </header>
 
       <ol className="kanban-board-editor__columns" aria-label="Board columns">
-        {model.columns.map((column, columnIndex) => (
+        {model.columns.map((column, columnIndex) => {
+          const full = fullColumns.has(column.id);
+          const visibleCards = full ? column.cards : column.cards.slice(0, cardLimit);
+          const hiddenCount = column.cards.length - visibleCards.length;
+          if (collapsedColumns.has(column.id)) {
+            return (
+              <Fragment key={column.id}>
+                <li
+                  className="kanban-column-drop-zone"
+                  data-active={dropTarget === `column-slot:${column.id}`}
+                  aria-hidden="true"
+                />
+                <li
+                  className="kanban-column kanban-column--collapsed"
+                  data-kanban-column-id={column.id}
+                  data-kanban-next-card-id={column.cards[0]?.id}
+                  data-active={dropTarget === `card-slot:${column.id}:end`}
+                >
+                  <button
+                    ref={registerFocusTarget(`column:${column.id}`)}
+                    type="button"
+                    className="kanban-column__expand"
+                    title={`Expand ${column.title}`}
+                    aria-label={`Expand ${column.title}, ${cardCountLabel(column.cards.length)}`}
+                    aria-expanded={false}
+                    onClick={() => setColumnCollapsed(column.id, false)}
+                  >
+                    <span>{column.title}</span>
+                  </button>
+                </li>
+              </Fragment>
+            );
+          }
+          return (
           <Fragment key={column.id}>
             <li
               className="kanban-column-drop-zone"
@@ -925,7 +1014,9 @@ export function KanbanBoardEditor({
             />
             <li
               className="kanban-column"
+              data-full={full}
               data-kanban-column-id={column.id}
+              data-kanban-next-card-id={column.cards[visibleCards.length]?.id}
               data-grabbed={
                 grabbedItem?.kind === "column" &&
                 grabbedItem.id === column.id
@@ -1032,11 +1123,21 @@ export function KanbanBoardEditor({
                         </button>
                       </h2>
                       <span>
-                        {column.cards.length}{" "}
-                        {column.cards.length === 1 ? "card" : "cards"}
+                        {cardCountLabel(column.cards.length)}
                       </span>
                     </div>
                     <div className="kanban-item-actions">
+                      <button
+                        ref={registerFocusTarget(`column-collapse:${column.id}`)}
+                        type="button"
+                        className="icon-button"
+                        title={`Collapse ${column.title}`}
+                        aria-label={`Collapse ${column.title}`}
+                        aria-expanded
+                        onClick={() => setColumnCollapsed(column.id, true)}
+                      >
+                        <ChevronsRightLeft aria-hidden="true" size={14} />
+                      </button>
                       <button
                         type="button"
                         className="icon-button"
@@ -1066,9 +1167,7 @@ export function KanbanBoardEditor({
                   focusRef={(element) => {
                     editorFocus.current = element;
                   }}
-                  message={`Delete ${editor.title} and ${editor.cardCount} ${
-                    editor.cardCount === 1 ? "card" : "cards"
-                  }?`}
+                  message={`Delete ${editor.title} and ${cardCountLabel(editor.cardCount)}?`}
                   onCancel={closeEditor}
                   onDelete={() => {
                     const next =
@@ -1087,11 +1186,70 @@ export function KanbanBoardEditor({
                 />
               ) : null}
 
+              {editor?.kind === "add-card" &&
+              editor.columnId === column.id ? (
+                <CardForm
+                  editor={editor}
+                  busy={busy}
+                  focusRef={(element) => {
+                    editorFocus.current = element;
+                  }}
+                  onChange={setEditor}
+                  onCancel={closeEditor}
+                  onSubmit={() => {
+                    const previousIds = new Set(
+                      model.columns.flatMap((candidate) =>
+                        candidate.cards.map((card) => card.id),
+                      ),
+                    );
+                    void performEdit(
+                      {
+                        type: "add-card",
+                        columnId: column.id,
+                        title: editor.title,
+                        body: editor.body,
+                        beforeCardId: column.cards[0]?.id ?? null,
+                      },
+                      `Added card ${editor.title} to ${column.title}`,
+                      (next) => {
+                        const added = next.columns
+                          .flatMap((candidate) => candidate.cards)
+                          .find((card) => !previousIds.has(card.id));
+                        return added
+                          ? `card:${added.id}`
+                          : `column-add:${column.id}`;
+                      },
+                    );
+                  }}
+                />
+              ) : (
+                <button
+                  ref={registerFocusTarget(`column-add:${column.id}`)}
+                  type="button"
+                  className="kanban-column__add-card"
+                  aria-label={`Add card to ${column.title}`}
+                  disabled={editingDisabled}
+                  onClick={(event) => {
+                    rememberTrigger(event.currentTarget);
+                    setEditor({
+                      kind: "add-card",
+                      columnId: column.id,
+                      title: "",
+                      body: "",
+                      focus: "title",
+                    });
+                  }}
+                >
+                  <Plus aria-hidden="true" size={15} />
+                  Add card
+                </button>
+              )}
+
               <ol
                 className="kanban-column__cards"
                 aria-label={`${column.title} cards`}
               >
-                {column.cards.map((card, cardIndex) => (
+                {visibleCards.map((card, cardIndex) => (
                   <Fragment key={card.id}>
                     <li
                       className="kanban-drop-zone"
@@ -1137,13 +1295,17 @@ export function KanbanBoardEditor({
                         }
                       />
                     ) : (
-                      <article>
-                        <header className="kanban-card__header">
+                      <CardView
+                        card={card}
+                        busy={busy}
+                        readOnly={readOnly || legacy}
+                        registerCompletion={registerFocusTarget(`card-completed:${card.id}`)}
+                        handle={
                           <button
                             ref={registerFocusTarget(`card:${card.id}`)}
                             type="button"
                             className="kanban-drag-handle"
-                            aria-label={`Reorder card ${card.title}`}
+                            aria-label={`Reorder card ${cardHeading(card).text}`}
                             aria-pressed={
                               grabbedItem?.kind === "card" &&
                               grabbedItem.id === card.id
@@ -1170,88 +1332,41 @@ export function KanbanBoardEditor({
                           >
                             <GripVertical aria-hidden="true" size={14} />
                           </button>
-                          {card.completed !== undefined ? (
-                            <input
-                              ref={registerFocusTarget(`card-completed:${card.id}`)}
-                              type="checkbox"
-                              className="kanban-card__completion"
-                              aria-label={`Complete ${card.title}`}
-                              checked={card.completed}
-                              disabled={editingDisabled}
-                              onChange={(event) => {
-                                const completed = event.currentTarget.checked;
-                                void performEdit(
-                                  { type: "set-card-completed", cardId: card.id, completed },
-                                  `Marked ${card.title} ${completed ? "complete" : "incomplete"}`,
-                                  `card-completed:${card.id}`,
-                                );
-                              }}
-                            />
-                          ) : null}
-                          <h3>
-                            <button
-                              type="button"
-                              className="kanban-title-button"
-                              title={`Rename ${card.title}`}
-                              disabled={editingDisabled}
-                              onClick={(event) => {
-                                rememberTrigger(event.currentTarget);
-                                setEditor({
-                                  kind: "edit-card",
-                                  columnId: column.id,
-                                  cardId: card.id,
-                                  title: card.title,
-                                  body: card.body,
-                                  focus: "title",
-                                });
-                              }}
-                            >
-                              {card.title}
-                            </button>
-                          </h3>
-                        </header>
-                        <CardBody
-                          card={card}
-                          disabled={busy}
-                          readOnly={readOnly || legacy}
-                          onOpen={(trigger) => {
-                            rememberTrigger(trigger);
-                            setEditor({
-                              kind: "edit-card",
-                              columnId: column.id,
+                        }
+                        onEdit={(trigger, focus) => {
+                          rememberTrigger(trigger);
+                          setEditor({
+                            kind: "edit-card",
+                            columnId: column.id,
+                            cardId: card.id,
+                            title: card.title,
+                            body: card.body,
+                            focus,
+                          });
+                        }}
+                        onComplete={(completed) =>
+                          void performEdit(
+                            {
+                              type: "edit-card",
                               cardId: card.id,
-                              title: card.title,
+                              title: `[${completed ? "x" : " "}] ${cardHeading(card).text}`,
                               body: card.body,
-                              focus: "body",
-                            });
-                          }}
-                          onLinkOpen={onLinkOpen}
-                        />
-                        <CardTags card={card} />
-                        <div
-                          className="kanban-item-actions kanban-card__actions"
-                          aria-label={`Actions for ${card.title}`}
-                        >
-                          <button
-                            type="button"
-                            className="icon-button"
-                            title={`Delete ${card.title}`}
-                            aria-label={`Delete ${card.title}`}
-                            disabled={editingDisabled}
-                            onClick={(event) => {
-                              rememberTrigger(event.currentTarget);
-                              setEditor({
-                                kind: "delete-card",
-                                columnId: column.id,
-                                cardId: card.id,
-                                title: card.title,
-                              });
-                            }}
-                          >
-                            <Trash2 aria-hidden="true" size={14} />
-                          </button>
-                        </div>
-                      </article>
+                            },
+                            `Marked ${cardHeading(card).text} ${completed ? "complete" : "incomplete"}`,
+                            `card-completed:${card.id}`,
+                          )
+                        }
+                        onDelete={(trigger) => {
+                          rememberTrigger(trigger);
+                          setEditor({
+                            kind: "delete-card",
+                            columnId: column.id,
+                            cardId: card.id,
+                            title: cardHeading(card).text,
+                          });
+                        }}
+                        onLinkOpen={onLinkOpen}
+                      />
                     )}
                     {editor?.kind === "delete-card" &&
                     editor.cardId === card.id ? (
@@ -1267,7 +1382,7 @@ export function KanbanBoardEditor({
                             column.cards[cardIndex - 1];
                           void performEdit(
                             { type: "delete-card", cardId: card.id },
-                            `Deleted card ${card.title}`,
+                            `Deleted card ${cardHeading(card).text}`,
                             next
                               ? `card:${next.id}`
                               : `column-add:${column.id}`,
@@ -1287,69 +1402,26 @@ export function KanbanBoardEditor({
                   aria-hidden="true"
                 />
               </ol>
-
-              {editor?.kind === "add-card" &&
-              editor.columnId === column.id ? (
-                <CardForm
-                  editor={editor}
-                  busy={busy}
-                  focusRef={(element) => {
-                    editorFocus.current = element;
-                  }}
-                  onChange={setEditor}
-                  onCancel={closeEditor}
-                  onSubmit={() => {
-                    const previousIds = new Set(
-                      model.columns.flatMap((candidate) =>
-                        candidate.cards.map((card) => card.id),
-                      ),
-                    );
-                    void performEdit(
-                      {
-                        type: "add-card",
-                        columnId: column.id,
-                        title: editor.title,
-                        body: editor.body,
-                        beforeCardId: null,
-                      },
-                      `Added card ${editor.title} to ${column.title}`,
-                      (next) => {
-                        const added = next.columns
-                          .flatMap((candidate) => candidate.cards)
-                          .find((card) => !previousIds.has(card.id));
-                        return added
-                          ? `card:${added.id}`
-                          : `column-add:${column.id}`;
-                      },
-                    );
-                  }}
-                />
-              ) : (
+              {column.cards.length > cardLimit ? (
                 <button
-                  ref={registerFocusTarget(`column-add:${column.id}`)}
                   type="button"
-                  className="kanban-column__add-card"
-                  aria-label={`Add card to ${column.title}`}
-                  disabled={editingDisabled}
-                  onClick={(event) => {
-                    rememberTrigger(event.currentTarget);
-                    setEditor({
-                      kind: "add-card",
-                      columnId: column.id,
-                      title: "",
-                      body: "",
-                      focus: "title",
-                    });
-                  }}
+                  className="kanban-column__more"
+                  aria-expanded={full}
+                  aria-label={
+                    full
+                      ? `Show fewer cards in ${column.title}`
+                      : `Show ${hiddenCount} more in ${column.title}`
+                  }
+                  onClick={() => setColumnFull(column.id, !full)}
                 >
-                  <Plus aria-hidden="true" size={15} />
-                  Add card
+                  {full ? "Show less" : `Show ${hiddenCount} more`}
                 </button>
-              )}
+              ) : null}
             </section>
             </li>
           </Fragment>
-        ))}
+          );
+        })}
         <li
           className="kanban-column-drop-zone"
           data-active={dropTarget === "column-slot:end"}
@@ -1477,112 +1549,158 @@ const DeleteConfirmation = ({
   </div>
 );
 
-function CardBody({
+function CardView({
   card,
-  disabled,
+  busy,
   readOnly,
-  onOpen,
+  handle,
+  registerCompletion,
+  onEdit,
+  onComplete,
+  onDelete,
   onLinkOpen,
 }: {
   card: PluginKanbanCard;
-  disabled: boolean;
+  busy: boolean;
   readOnly: boolean;
-  onOpen: (trigger: HTMLButtonElement) => void;
+  handle: React.ReactNode;
+  registerCompletion: (element: HTMLElement | null) => void;
+  onEdit: (trigger: HTMLButtonElement, focus: "title" | "body") => void;
+  onComplete: (completed: boolean) => void;
+  onDelete: (trigger: HTMLButtonElement) => void;
   onLinkOpen: (href: string, label: string) => void;
 }) {
-  const contentRef = useRef<HTMLDivElement | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const { text: title, checkbox, completed } = cardHeading(card);
   const detailsExpanded = readOnly && expanded;
+  const preview = cardPreview(card, title);
+  const titleLines =
+    KANBAN_CARD_PREVIEW_LINES - (preview ? 1 : 0) - (card.tags.length > 0 ? 1 : 0);
   const label = readOnly
-    ? `${detailsExpanded ? "Hide" : "Show"} full details for ${card.title}`
-    : `Open and edit details for ${card.title}`;
-  const [overflowing, setOverflowing] = useState(() =>
-    hasExplicitCardOverflow(card.body),
-  );
-
-  useLayoutEffect(() => {
-    const content = contentRef.current;
-    if (!content) {
-      return;
-    }
-    const measure = () => {
-      setOverflowing(
-        hasExplicitCardOverflow(card.body) ||
-          (content.clientHeight > 0 &&
-            content.scrollHeight > content.clientHeight + 1),
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") {
-      return;
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [card.body]);
+    ? `${detailsExpanded ? "Hide" : "Show"} full details for ${title}`
+    : `Open and edit details for ${title}`;
+  const editingDisabled = readOnly || busy;
 
   return (
-    <div
-      className={
-        card.body
-          ? "kanban-card__body-shell"
-          : "kanban-card__body-shell kanban-card__empty"
-      }
-      data-overflowing={overflowing}
-      data-expanded={detailsExpanded}
-    >
+    <article data-completed={completed}>
+      {handle}
+      {checkbox ? (
+        <input
+          ref={registerCompletion}
+          type="checkbox"
+          className="kanban-card__completion"
+          aria-label={`Complete ${title}`}
+          checked={completed}
+          disabled={editingDisabled}
+          onChange={(event) => onComplete(event.currentTarget.checked)}
+        />
+      ) : null}
+      <div className="kanban-card__content">
+        <h3>
+          <button
+            type="button"
+            className="kanban-title-button"
+            title={title}
+            disabled={editingDisabled}
+            onClick={(event) => onEdit(event.currentTarget, "title")}
+          >
+            <span style={{ WebkitLineClamp: detailsExpanded ? "unset" : titleLines }}>
+              {title}
+            </span>
+          </button>
+          {completed && !checkbox ? <span className="sr-only">Done</span> : null}
+        </h3>
+        {preview ? (
+          <div className="kanban-card__body-shell">
+            <button
+              type="button"
+              className="kanban-card__body-open"
+              title={label}
+              aria-label={label}
+              aria-expanded={readOnly ? detailsExpanded : undefined}
+              disabled={busy}
+              onClick={(event) => {
+                if (readOnly) {
+                  setExpanded((current) => !current);
+                } else {
+                  onEdit(event.currentTarget, "body");
+                }
+              }}
+            />
+            <div className="kanban-card__body" data-expanded={detailsExpanded}>
+              {renderCardBody(card, detailsExpanded ? card.body : preview, onLinkOpen)}
+            </div>
+          </div>
+        ) : null}
+        {card.tags.length > 0 ? (
+          <ul className="kanban-card__tags" aria-label={`Tags for ${title}`}>
+            {card.tags.map((tag) => (
+              <li key={tag}>#{tag}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
       <button
         type="button"
-        className="kanban-card__body-open"
-        title={label}
-        aria-label={`${label}${
-          overflowing && !detailsExpanded ? "; more text available" : ""
-        }`}
-        aria-expanded={readOnly ? detailsExpanded : undefined}
-        disabled={disabled}
-        onClick={(event) => {
-          if (readOnly) {
-            setExpanded((current) => !current);
-          } else {
-            onOpen(event.currentTarget);
-          }
-        }}
-      />
-      <div
-        ref={contentRef}
-        className="kanban-card__body"
-        style={{
-          WebkitLineClamp: detailsExpanded ? "unset" : KANBAN_CARD_PREVIEW_LINES,
-        }}
+        className="icon-button kanban-card__delete"
+        title={`Delete ${title}`}
+        aria-label={`Delete ${title}`}
+        disabled={editingDisabled}
+        onClick={(event) => onDelete(event.currentTarget)}
       >
-        {card.body
-          ? renderCardBody(card, onLinkOpen)
-          : "No details"}
-      </div>
-      {overflowing && !detailsExpanded ? (
-        <span className="kanban-card__more" aria-hidden="true">
-          More…
-        </span>
-      ) : null}
-    </div>
+        <Trash2 aria-hidden="true" size={13} />
+      </button>
+    </article>
   );
 }
 
-function CardTags({ card }: { card: PluginKanbanCard }) {
-  if (card.tags.length === 0) {
-    return null;
-  }
-  return (
-    <ul className="kanban-card__tags" aria-label={`Tags for ${card.title}`}>
-      {card.tags.map((tag) => (
-        <li key={tag}>#{tag}</li>
-      ))}
-    </ul>
+/** A checkbox shows only for a title written as `[ ] Title` or `[x] Title`. */
+function cardHeading(card: PluginKanbanCard): {
+  text: string;
+  checkbox: boolean;
+  completed: boolean;
+} {
+  const match = /^\[([ xX])\]\s+(\S.*)$/u.exec(card.title);
+  return match
+    ? { text: match[2], checkbox: true, completed: match[1] !== " " }
+    : { text: card.title, checkbox: false, completed: card.completed === true };
+}
+
+/** Card details without the tags shown below them or a repeated title. */
+function cardPreview(card: PluginKanbanCard, title: string): string {
+  const [firstLine, ...rest] = card.body.trim().split(/\r\n?|\n/);
+  const repeated = [title, card.title].includes(
+    firstLine.replace(/^#{1,6}\s+/, "").trim(),
   );
+  const tags = new Set(card.tags.map((tag) => tag.toLowerCase()));
+  return (repeated ? rest.join("\n") : card.body)
+    .replace(/(^|\s)#([^\s#]+)(?=\s|$)/gu, (match, space: string, tag: string) =>
+      tags.has(tag.toLowerCase()) ? space : match,
+    )
+    .trim();
+}
+
+function cardCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "card" : "cards"}`;
+}
+
+function withMembership(
+  current: ReadonlySet<string>,
+  id: string,
+  member: boolean,
+): ReadonlySet<string> {
+  const next = new Set(current);
+  if (member) {
+    next.add(id);
+  } else {
+    next.delete(id);
+  }
+  return next;
 }
 
 function renderCardBody(
   card: PluginKanbanCard,
+  body: string,
   onLinkOpen: (href: string, label: string) => void,
 ): React.ReactNode[] {
   const links = new Set(
@@ -1592,10 +1710,10 @@ function renderCardBody(
     /(?<!!)\[([^\]\r\n]{1,160})\]\(([^)\r\n]{1,1024})\)/g;
   const content: React.ReactNode[] = [];
   let offset = 0;
-  for (const match of card.body.matchAll(pattern)) {
+  for (const match of body.matchAll(pattern)) {
     const start = match.index ?? 0;
     if (start > offset) {
-      content.push(card.body.slice(offset, start));
+      content.push(body.slice(offset, start));
     }
     const label = match[1].trim();
     const href = match[2].trim();
@@ -1615,14 +1733,10 @@ function renderCardBody(
     }
     offset = start + match[0].length;
   }
-  if (offset < card.body.length) {
-    content.push(card.body.slice(offset));
+  if (offset < body.length) {
+    content.push(body.slice(offset));
   }
   return content;
-}
-
-function hasExplicitCardOverflow(body: string): boolean {
-  return body.split(/\r\n?|\n/).length > KANBAN_CARD_PREVIEW_LINES;
 }
 
 function columnTitle(model: PluginKanbanBoardModel, columnId: string): string {
@@ -1635,7 +1749,7 @@ function cardTitle(model: PluginKanbanBoardModel, cardId: string): string {
   for (const column of model.columns) {
     const card = column.cards.find((candidate) => candidate.id === cardId);
     if (card) {
-      return card.title;
+      return cardHeading(card).text;
     }
   }
   return "card";
@@ -1758,7 +1872,7 @@ function pointerTarget(
   return {
     kind: "card",
     columnId,
-    beforeCardId: before,
+    beforeCardId: before ?? targetColumn.dataset.kanbanNextCardId ?? null,
     position: beforeIndex >= 0 ? beforeIndex + 1 : cards.length + 1,
     key: before
       ? `card-slot:${columnId}:${before}`

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   PluginKanbanBoardModel,
   PluginKanbanEditRequest,
@@ -68,6 +68,8 @@ function renderBoard(options: {
     }));
   const rendered = render(
     <KanbanBoardEditor
+      boardKey="vault-alpha"
+      cardLimit={5}
       title="Kanban boards"
       path="Release.kanban.md"
       source="synthetic source"
@@ -82,7 +84,130 @@ function renderBoard(options: {
   return { ...rendered, edit, onChange, onLinkOpen, onError, parse };
 }
 
+function boardWithCards(count: number): PluginKanbanBoardModel {
+  return {
+    ...model,
+    columns: [
+      {
+        ...model.columns[0],
+        cards: Array.from({ length: count }, (_, index) => ({
+          id: `card-${index + 1}`,
+          title: `Task ${index + 1}`,
+          body: "",
+          tags: [],
+          links: [],
+        })),
+      },
+      model.columns[1],
+    ],
+  };
+}
+
 describe("KanbanBoardEditor", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("shows more cards only when a column has more than its limit", async () => {
+    const user = userEvent.setup();
+    const exact = renderBoard({ initialModel: boardWithCards(5) });
+    const cards = await screen.findByRole("list", { name: "Backlog cards" });
+    expect(within(cards).getAllByRole("article")).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /^Show 1 more/ })).not.toBeInTheDocument();
+    exact.unmount();
+
+    renderBoard({ initialModel: boardWithCards(6) });
+    const limited = await screen.findByRole("list", { name: "Backlog cards" });
+    expect(within(limited).getAllByRole("article")).toHaveLength(5);
+    const column = limited.closest(".kanban-column");
+    expect(column).toHaveAttribute("data-full", "false");
+    await user.click(screen.getByRole("button", { name: "Show 1 more in Backlog" }));
+    expect(within(limited).getAllByRole("article")).toHaveLength(6);
+    expect(column).toHaveAttribute("data-full", "true");
+    await user.click(screen.getByRole("button", { name: "Show fewer cards in Backlog" }));
+    expect(within(limited).getAllByRole("article")).toHaveLength(5);
+  });
+
+  it("collapses a column to its title, remembers it, and opens it with every card", async () => {
+    const user = userEvent.setup();
+    const first = renderBoard({ initialModel: boardWithCards(7) });
+    await user.click(await screen.findByRole("button", { name: "Collapse Backlog" }));
+    const expand = screen.getByRole("button", { name: "Expand Backlog, 7 cards" });
+    expect(expand).toHaveFocus();
+    expect(expand).toHaveTextContent(/^Backlog$/);
+    expect(screen.queryByRole("list", { name: "Backlog cards" })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderBoard({ initialModel: boardWithCards(7) });
+    await user.click(await screen.findByRole("button", { name: "Expand Backlog, 7 cards" }));
+    expect(screen.getByRole("button", { name: "Collapse Backlog" })).toHaveFocus();
+    expect(within(screen.getByRole("list", { name: "Backlog cards" })).getAllByRole("article"))
+      .toHaveLength(7);
+  });
+
+  it("reveals a card that a keyboard move puts past the column limit", async () => {
+    const before = boardWithCards(6);
+    const [one, two, three, four, five, six] = before.columns[0].cards;
+    const edit = vi.fn(async () => ({
+      source: "moved source",
+      model: {
+        ...before,
+        columns: [
+          { ...before.columns[0], cards: [one, two, three, four, six, five] },
+          before.columns[1],
+        ],
+      },
+    }));
+    renderBoard({ initialModel: before, edit });
+    const handle = await screen.findByRole("button", { name: "Reorder card Task 5" });
+    fireEvent.keyDown(handle, { key: " " });
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Reorder card Task 5" })).toHaveFocus(),
+    );
+    expect(screen.getByRole("button", { name: "Show fewer cards in Backlog" }))
+      .toBeInTheDocument();
+  });
+
+  it("drops a card below the last visible one before the hidden cards", async () => {
+    const before = boardWithCards(6);
+    const { container, edit } = renderBoard({ initialModel: before });
+    const handle = await screen.findByRole("button", { name: "Reorder card Task 1" });
+    mockRect(container.querySelector<HTMLElement>(".kanban-board-editor__columns")!, 0, 0, 800, 600);
+    const columns = container.querySelectorAll<HTMLElement>(".kanban-column");
+    mockRect(columns[0], 20, 20, 280, 520);
+    mockRect(columns[1], 320, 20, 280, 520);
+    container.querySelectorAll<HTMLElement>(".kanban-card").forEach((card, index) =>
+      mockRect(card, 40, 60 + index * 50, 240, 40));
+    fireEvent.pointerDown(handle, { pointerId: 4, button: 0, clientX: 60, clientY: 80 });
+    fireEvent.pointerMove(handle, { pointerId: 4, clientX: 60, clientY: 500 });
+    fireEvent.pointerUp(handle, { pointerId: 4, clientX: 60, clientY: 500 });
+    await act(async () => {});
+    expect(edit).toHaveBeenCalledWith(expect.objectContaining({
+      edit: {
+        type: "move-card",
+        cardId: "card-1",
+        targetColumnId: "column-backlog",
+        beforeCardId: "card-6",
+      },
+    }));
+  });
+
+  it("does not repeat a title or tags that the details start with", async () => {
+    const card = model.columns[0].cards[0];
+    renderBoard({
+      initialModel: {
+        ...model,
+        columns: [{
+          ...model.columns[0],
+          cards: [{ ...card, body: `${card.title}\n#planning`, links: [] }],
+        }],
+      },
+    });
+    await screen.findByRole("heading", { name: card.title });
+    expect(screen.getAllByText(card.title)).toHaveLength(1);
+    expect(screen.getAllByText("#planning")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Open and edit details/ })).not.toBeInTheDocument();
+  });
+
   it("shows legacy boards read-only while keeping full details and note links available", async () => {
     const user = userEvent.setup();
     const legacy: PluginKanbanBoardModel = {
@@ -162,50 +287,49 @@ describe("KanbanBoardEditor", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Migrated board to native");
   });
 
-  it("shows imported completion state and edits it only in native mode", async () => {
+  it("shows a checkbox only for a title that starts with one", async () => {
     const user = userEvent.setup();
-    const completed: PluginKanbanBoardModel = {
+    const withTitle = (title: string, completed?: boolean): PluginKanbanBoardModel => ({
       ...model,
       sourceFormat: "denote-kanban-v1",
       columns: [{
         ...model.columns[0],
-        cards: [{ ...model.columns[0].cards[0], completed: true }],
+        cards: [{ ...model.columns[0].cards[0], title, completed }],
       }],
-    };
+    });
+    const imported = renderBoard({ initialModel: withTitle("Write specification", true) });
+    expect(await screen.findByText("Done")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    imported.unmount();
+
     const edit = vi.fn(async () => ({
-      source: "synthetic unchecked source",
-      model: {
-        ...completed,
-        columns: [{
-          ...completed.columns[0],
-          cards: [{ ...completed.columns[0].cards[0], completed: false }],
-        }],
-      },
+      source: "synthetic checked source",
+      model: withTitle("[x] Write specification"),
     }));
-    const native = renderBoard({ initialModel: completed, edit });
+    const native = renderBoard({ initialModel: withTitle("[ ] Write specification"), edit });
     const checkbox = await screen.findByRole("checkbox", {
       name: "Complete Write specification",
     });
-    expect(checkbox).toBeChecked();
+    expect(checkbox).not.toBeChecked();
+    expect(screen.queryByText(/\[ \]/)).not.toBeInTheDocument();
     await user.click(checkbox);
     expect(edit).toHaveBeenCalledWith(expect.objectContaining({
-      edit: { type: "set-card-completed", cardId: "card-spec", completed: false },
+      edit: {
+        type: "edit-card",
+        cardId: "card-spec",
+        title: "[x] Write specification",
+        body: model.columns[0].cards[0].body,
+      },
     }));
-    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toBeChecked();
     expect(checkbox).toHaveFocus();
     native.unmount();
 
-    const legacy = renderBoard({
-      initialModel: { ...completed, sourceFormat: "obsidian-kanban" },
+    renderBoard({
+      initialModel: { ...withTitle("[x] Write specification"), sourceFormat: "obsidian-kanban" },
     });
-    const legacyCheckbox = await screen.findByRole("checkbox", {
-      name: "Complete Write specification",
-    });
-    expect(legacyCheckbox).toBeChecked();
-    expect(legacyCheckbox).toBeDisabled();
-    await user.click(legacyCheckbox);
-    expect(legacy.edit).not.toHaveBeenCalled();
-    expect(legacy.onChange).not.toHaveBeenCalled();
+    expect(await screen.findByRole("checkbox", { name: "Complete Write specification" }))
+      .toBeDisabled();
   });
 
   it("keeps the legacy source when a migration does not return a native board", async () => {
@@ -236,6 +360,8 @@ describe("KanbanBoardEditor", () => {
       (resolve) => { finish = resolve; },
     );
     const props = {
+      boardKey: "vault-alpha",
+      cardLimit: 5,
       title: "Kanban boards",
       path: "Example.md",
       source: "synthetic source",
@@ -393,7 +519,7 @@ describe("KanbanBoardEditor", () => {
     expect(container.querySelector(".lucide-pencil")).not.toBeInTheDocument();
   });
 
-  it("shows five body lines until the card is opened", async () => {
+  it("keeps a card within three lines until it is opened", async () => {
     const user = userEvent.setup();
     const body = Array.from(
       { length: 8 },
@@ -420,15 +546,9 @@ describe("KanbanBoardEditor", () => {
     const preview = await screen.findByRole("button", {
       name: /Open and edit details for Write specification/,
     });
-    expect(
-      preview.parentElement?.querySelector(".kanban-card__body"),
-    ).toHaveStyle({
-      WebkitLineClamp: String(KANBAN_CARD_PREVIEW_LINES),
-    });
-    expect(screen.getByText("More…")).toBeInTheDocument();
-    expect(preview).toHaveAccessibleName(
-      /more text available/,
-    );
+    expect(KANBAN_CARD_PREVIEW_LINES).toBe(3);
+    // One line goes to the details and one to the tags.
+    expect(screen.getByText("Write specification")).toHaveStyle({ WebkitLineClamp: "1" });
     await user.click(preview);
     expect(
       screen.getByRole("textbox", {
@@ -544,7 +664,7 @@ describe("KanbanBoardEditor", () => {
           columnId: "column-backlog",
           title: "Publish notes",
           body: "[Release notes](Release.md) #release",
-          beforeCardId: null,
+          beforeCardId: "card-spec",
         },
       }),
     );
@@ -775,6 +895,8 @@ describe("KanbanBoardEditor", () => {
     const parse = vi.fn(async () => model);
     const rendered = render(
       <KanbanBoardEditor
+        boardKey="vault-alpha"
+        cardLimit={5}
         title="Kanban boards"
         path="Release.kanban.md"
         source="first source"
@@ -794,6 +916,8 @@ describe("KanbanBoardEditor", () => {
 
     rendered.rerender(
       <KanbanBoardEditor
+        boardKey="vault-alpha"
+        cardLimit={5}
         title="Kanban boards"
         path="Release.kanban.md"
         source="second source"

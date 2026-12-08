@@ -11,7 +11,7 @@ const document: SearchDocument = {
 };
 const parse = async (_plugin: string, _id: string, request: PluginAuthoringRequest): Promise<PluginAuthoringResult> => ({
   feature: "text-styling", action: "parse",
-  spans: request.source.startsWith("=red=") ? [{
+  spans: /^=red=[^=]+=red=$/.test(request.source) ? [{
     from: 0, to: request.source.length, text: request.source.slice(5, -5), style: "highlight", color: "red",
   }] : [], notices: [],
 });
@@ -28,19 +28,22 @@ describe("incremental highlight excerpts", () => {
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     expect(request).toHaveBeenCalledTimes(1);
     view.rerender({ batch: { ...initial, documents: [{ ...document, content: "Plain note", contentHash: "source-2" }] } });
-    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(view.result.current.matches).toEqual([]));
+    expect(request).toHaveBeenCalledTimes(1);
   });
 
   it("reports bounds and releases metadata when the provider is withdrawn", async () => {
     const request = vi.fn(parse);
-    const batch = { documents: [document, { ...document, path: "Large.md", content: "x".repeat(256 * 1024 + 1) }],
+    const batch = { documents: [document, 
+      { ...document, path: "Long.md", content: `=red=${"x".repeat(512 * 1024)}` },
+      { ...document, path: "Control.md", content: "=red=a\u202eb=red=" },
+      { ...document, path: "Large.md", content: `=red=${"x".repeat(4 * 1024 * 1024)}` }],
       skippedCount: 0, truncated: false };
     const view = renderHook(({ enabled }) => useHighlightIndex("vault-alpha", enabled ? provider : null, request, batch),
       { initialProps: { enabled: true } });
     await waitFor(() => expect(view.result.current.loading).toBe(false));
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(view.result.current.notice).toMatch(/skipped 1/i);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(view.result.current.notice).toMatch(/skipped 2 notes larger than 4 MiB/i);
     view.rerender({ enabled: false });
     expect(view.result.current.matches).toEqual([]);
   });

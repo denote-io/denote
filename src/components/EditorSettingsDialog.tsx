@@ -7,6 +7,11 @@ import {
   normalizeEditorFontSize,
   type EditorDisplaySettings,
 } from "../lib/editorDisplay";
+import {
+  MAX_KANBAN_CARD_LIMIT,
+  MIN_KANBAN_CARD_LIMIT,
+} from "../lib/kanbanSettings";
+import { LINK_UPDATE_MODES, type LinkUpdateMode } from "../lib/linkUpdates";
 import type {
   PluginBundleMetadata,
   PluginToolStatus,
@@ -28,6 +33,15 @@ interface EditorSettingsDialogProps {
   themePreference: ThemePreference;
   restoreTabs: boolean;
   restoreTabsAvailable?: boolean;
+  showDotfiles: boolean;
+  /** The open vault's own choice, null when it follows the global one, undefined without a vault. */
+  vaultShowDotfiles?: boolean | null;
+  onShowDotfilesChange: (show: boolean) => void;
+  onVaultShowDotfilesChange: (show: boolean | null) => void;
+  linkUpdateMode: LinkUpdateMode;
+  onLinkUpdateModeChange: (mode: LinkUpdateMode) => void;
+  kanbanCardLimit: number;
+  onKanbanCardLimitChange: (limit: number) => void;
   externalDomains: string[];
   allowAllExternalDomains: boolean;
   remoteImagesAllowed: boolean;
@@ -85,6 +99,14 @@ export function EditorSettingsDialog({
   themePreference,
   restoreTabs,
   restoreTabsAvailable = true,
+  showDotfiles,
+  vaultShowDotfiles,
+  onShowDotfilesChange,
+  onVaultShowDotfilesChange,
+  linkUpdateMode,
+  onLinkUpdateModeChange,
+  kanbanCardLimit,
+  onKanbanCardLimitChange,
   externalDomains,
   allowAllExternalDomains,
   remoteImagesAllowed,
@@ -348,6 +370,79 @@ export function EditorSettingsDialog({
             onChange={onRestoreTabsChange}
           />
         </div>
+          <section className="external-domain-settings" aria-labelledby="file-settings-title">
+            <div>
+              <h3 id="file-settings-title">Files and links</h3>
+              <p>
+                Code projects always show dotfiles. Search leaves them out
+                unless its dotfile filter is on.
+              </p>
+            </div>
+            <SettingCheckbox
+              checked={showDotfiles}
+              label="Show dotfiles and folders"
+              description="Applies to every vault without its own choice."
+              disabled={disabled}
+              onChange={onShowDotfilesChange}
+            />
+            <fieldset
+              className="editor-tab-setting"
+              disabled={disabled || vaultShowDotfiles === undefined}
+            >
+              <legend>Dotfiles in this vault</legend>
+              <div>
+                {([[null, "Same as above"], [true, "Show"], [false, "Hide"]] as const).map(
+                  ([value, label]) => (
+                    <label key={label}>
+                      <input
+                        type="radio"
+                        name="vault-dotfiles"
+                        checked={vaultShowDotfiles === value}
+                        onChange={() => onVaultShowDotfilesChange(value)}
+                      />
+                      {label}
+                    </label>
+                  ),
+                )}
+              </div>
+            </fieldset>
+            <fieldset className="editor-tab-setting" disabled={disabled}>
+              <legend>Update links after a move or rename</legend>
+              <div>
+                {LINK_UPDATE_MODES.map((mode) => (
+                  <label key={mode}>
+                    <input
+                      type="radio"
+                      name="link-updates"
+                      value={mode}
+                      checked={linkUpdateMode === mode}
+                      onChange={() => onLinkUpdateModeChange(mode)}
+                    />
+                    {mode[0].toUpperCase() + mode.slice(1)}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset className="editor-tab-setting" disabled={disabled}>
+              <legend>Kanban boards</legend>
+              <label>
+                Cards shown per column
+                <select
+                  value={kanbanCardLimit}
+                  onChange={(event) =>
+                    onKanbanCardLimitChange(Number(event.currentTarget.value))
+                  }
+                >
+                  {Array.from(
+                    { length: MAX_KANBAN_CARD_LIMIT - MIN_KANBAN_CARD_LIMIT + 1 },
+                    (_, index) => MIN_KANBAN_CARD_LIMIT + index,
+                  ).map((limit) => (
+                    <option key={limit} value={limit}>{limit}</option>
+                  ))}
+                </select>
+              </label>
+            </fieldset>
+          </section>
           <section className="external-domain-settings" aria-labelledby="remote-image-privacy-title">
             <div>
               <h3 id="remote-image-privacy-title">Remote images</h3>

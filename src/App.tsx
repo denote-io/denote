@@ -206,7 +206,7 @@ import {
   type SearchRequest,
 } from "./lib/search";
 import { VaultSearchWorker } from "./lib/searchWorker";
-import { readSearchSnapshot, VaultSearchDocuments } from "./lib/searchDocuments";
+import { readSearchSnapshot, VaultSearchDocuments, visibleNoteBatch } from "./lib/searchDocuments";
 import {
   resolveSourceLanguage,
   type SourceLanguageOverride,
@@ -217,9 +217,15 @@ import {
 } from "./lib/outlineStability";
 import { buildProjectCommands } from "./lib/projectCommands";
 import { welcomePageTarget } from "./lib/welcomePage";
+import { getKanbanCardLimit, saveKanbanCardLimit } from "./lib/kanbanSettings";
+import { getLinkUpdateMode, saveLinkUpdateMode, type LinkUpdateMode } from "./lib/linkUpdates";
 import {
   getShowDotfiles,
+  getVaultDotfileSettings,
+  isDotEntryVisible,
+  isHiddenPath,
   saveShowDotfiles,
+  saveVaultDotfileSetting,
 } from "./lib/fileVisibility";
 import {
   applyGitignoreStatusUpdate,
@@ -288,7 +294,6 @@ import {
   closestAvailableProjectRoot,
   initialWorkspaceFolderPaths,
   insertWorkspaceNode,
-  isDotEntry,
   projectConfigurationFields,
   projectRootLabel,
   removeProjectConfigurationAtOrBelow,
@@ -452,6 +457,7 @@ interface ActionDialogState {
   message: string;
   initialValue: string;
   confirmLabel: string;
+  cancelLabel?: string;
   dangerous: boolean;
 }
 
@@ -473,9 +479,28 @@ interface LinkRewriteResult {
   skippedCount: number;
   truncated: boolean;
   failedCount: number;
+  declinedCount: number;
 }
 
 type EntryMoveAction = "Renamed" | "Moved";
+
+function privateWorkspaceNames(workspace: WorkspaceSnapshot | null): string[] {
+  if (!workspace) return [];
+  const names = [workspace.vaultPath, workspace.vaultPath.split(/[\\/]/).pop() ?? ""];
+  const pending = [...workspace.tree];
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    names.push(node.path, node.name, node.name.replace(/\.[^.]+$/, ""));
+    for (const child of node.children) pending.push(child);
+  }
+  return names;
+}
+
+function codeProjectPaths(configuration: Pick<WorkspaceSnapshot, "projectRoots" | "projectWorkspaces">): string[] {
+  return [...configuration.projectRoots, ...configuration.projectWorkspaces]
+    .filter((project) => project.available)
+    .map((project) => project.rootPath);
+}
 
 function entryMoveStatus(
   action: EntryMoveAction,
@@ -489,6 +514,9 @@ function entryMoveStatus(
       : ""
   }`;
   const limitations: string[] = [];
+  if (result.declinedCount > 0) {
+    return `${summary}; kept old links in ${result.declinedCount} file${result.declinedCount === 1 ? "" : "s"}`;
+  }
   if (result.skippedCount > 0) {
     limitations.push(
       `skipped ${result.skippedCount} file${result.skippedCount === 1 ? "" : "s"}`,
@@ -973,8 +1001,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   }, []);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
-  const [showDotfiles, setShowDotfiles] = useState(() => getShowDotfiles());
-  const showDotfilesRef = useRef(showDotfiles);
+  const [globalShowDotfiles, setGlobalShowDotfiles] = useState(() => getShowDotfiles());
+  const [vaultDotfileSettings, setVaultDotfileSettings] = useState(() => getVaultDotfileSettings());
+  const [kanbanCardLimit, setKanbanCardLimit] = useState(() => getKanbanCardLimit());
+  const [linkUpdateMode, setLinkUpdateMode] = useState(() => getLinkUpdateMode());
   const [paneState, setPaneState] = useState<PaneWorkspaceState>(() =>
     createPaneWorkspace(),
   );
@@ -1076,6 +1106,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   } | null>(null);
   const searchIndex = useRef(new VaultSearchWorker((error) => showError(error)));
   const searchDocuments = useRef(new VaultSearchDocuments());
+  const includeHiddenSearch = useRef(false);
   const previousCalendarSnapshot = useRef<{
     key: string; value: ReturnType<typeof createCalendarSnapshot>;
   } | null>(null);
@@ -1149,6 +1180,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     workspace?.vaultPath ?? null,
   );
   workspaceVaultPathRef.current = workspace?.vaultPath ?? null;
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
   const closingWindow = useRef(false);
   const appLockOperation = useRef<Promise<void> | null>(null);
   const workspaceLockedRef = useRef(false);
@@ -1433,12 +1466,18 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     () => (workspace ? flattenNodes(workspace.tree) : []),
     [workspace],
   );
+  const vaultShowDotfiles = workspace ? vaultDotfileSettings[workspace.vaultPath] : undefined;
+  const showDotfiles = vaultShowDotfiles ?? globalShowDotfiles;
+  const projectPaths = useMemo(
+    () => (workspace ? codeProjectPaths(workspace) : []),
+    [workspace?.projectRoots, workspace?.projectWorkspaces],
+  );
   const folderExpansion = useMemo(
     () =>
       workspace
-        ? workspaceBulkExpansion(workspace.tree, showDotfiles)
+        ? workspaceBulkExpansion(workspace.tree, showDotfiles, projectPaths)
         : { folderPaths: [], excludedRootPaths: [], hiddenRootPaths: [] },
-    [showDotfiles, workspace],
+    [projectPaths, showDotfiles, workspace],
   );
   const folderBulkAction = useMemo(
     () => workspaceBulkActionState(folderExpansion, expandedPaths),
@@ -1656,9 +1695,16 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     [editorDisplaySettings],
   );
 
+  const recordDiagnostic = useCallback((event: DiagnosticEvent) => {
+    recentDiagnostics.current = appendDiagnostic(
+      recentDiagnostics.current,
+      event,
+      privateWorkspaceNames(workspaceRef.current),
+    );
+  }, []);
   const showError = useCallback((value: unknown) => {
     const message = errorMessage(value);
-    recentDiagnostics.current = appendDiagnostic(recentDiagnostics.current, {
+    recordDiagnostic({
       code: "APPLICATION_ERROR",
       summary: message,
     });
@@ -1692,22 +1738,49 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   const toggleTheme = useCallback(() => {
     updateThemePreference(theme === "dark" ? "light" : "dark");
   }, [theme, updateThemePreference]);
-  const toggleDotfileVisibility = useCallback(() => {
-    const next = !showDotfilesRef.current;
+  useEffect(() => {
+    if (
+      selectedPath &&
+      isHiddenPath(selectedPath) &&
+      !isDotEntryVisible(selectedPath, showDotfiles, projectPaths)
+    ) {
+      setSelectedPath(null);
+    }
+  }, [projectPaths, selectedPath, showDotfiles]);
+  const updateGlobalDotfiles = useCallback((show: boolean) => {
     try {
-      saveShowDotfiles(next);
-      showDotfilesRef.current = next;
-      setShowDotfiles(next);
-      if (
-        !next &&
-        selectedPath?.split("/").some((segment) => isDotEntry(segment))
-      ) {
-        setSelectedPath(null);
-      }
+      setGlobalShowDotfiles(saveShowDotfiles(show));
     } catch (caught) {
       showError(caught);
     }
-  }, [selectedPath, showError]);
+  }, [showError]);
+  const updateVaultDotfiles = useCallback((show: boolean | null) => {
+    if (!workspace) return;
+    try {
+      setVaultDotfileSettings(saveVaultDotfileSetting(workspace.vaultPath, show));
+    } catch (caught) {
+      showError(caught);
+    }
+  }, [showError, workspace?.vaultPath]);
+  const toggleDotfileVisibility = useCallback(() => {
+    if (vaultShowDotfiles === undefined) updateGlobalDotfiles(!showDotfiles);
+    else updateVaultDotfiles(!showDotfiles);
+  }, [showDotfiles, updateGlobalDotfiles, updateVaultDotfiles, vaultShowDotfiles]);
+  const updateKanbanCardLimit = useCallback((limit: number) => {
+    try {
+      setKanbanCardLimit(saveKanbanCardLimit(limit));
+    } catch (caught) {
+      showError(caught);
+    }
+  }, [showError]);
+  const updateLinkUpdateMode = useCallback((mode: LinkUpdateMode) => {
+    try {
+      saveLinkUpdateMode(mode);
+      setLinkUpdateMode(mode);
+    } catch (caught) {
+      showError(caught);
+    }
+  }, [showError]);
   const pluginProjectContext = useMemo(
     () =>
       activeProject
@@ -1830,11 +1903,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     onApplied: (event, changed) => {
       if (changed.includes(THEME_STORAGE_KEY)) setThemePreference(getThemePreference());
       if (changed.includes("denote-editor-display")) setEditorDisplaySettings(getEditorDisplaySettings());
-      if (changed.includes("denote-show-dotfiles")) {
-        const next = getShowDotfiles();
-        showDotfilesRef.current = next;
-        setShowDotfiles(next);
-      }
+      if (changed.includes("denote-show-dotfiles")) setGlobalShowDotfiles(getShowDotfiles());
       if (changed.includes("denote.speech-shortcut.v1")) {
         try { setSpeechShortcutSettings({ value: loadSpeechShortcut(navigator.platform), error: null }); }
         catch { showError("The synced dictation shortcut is invalid. The previous shortcut stays active."); }
@@ -2141,18 +2210,23 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       ),
     [reminderScheduler, reminders],
   );
+  const noteBatch = useMemo(
+    () => searchDocumentBatch?.generation === vaultGeneration.current
+      ? visibleNoteBatch(searchDocumentBatch.batch) : null,
+    [searchDocumentBatch],
+  );
   const buildCalendarSnapshot = useCallback(
     () => {
       const key = `${workspace?.vaultPath}\u0000${vaultGeneration.current}`;
       const value = createCalendarSnapshot(
-        allFiles.filter((file) => file.kind === "markdown"),
-        searchDocumentBatch?.generation === vaultGeneration.current ? searchDocumentBatch.batch : null,
+        allFiles.filter((file) => file.kind === "markdown" && !isHiddenPath(file.path)),
+        noteBatch,
         previousCalendarSnapshot.current?.key === key ? previousCalendarSnapshot.current.value : null,
       );
       previousCalendarSnapshot.current = { key, value };
       return value;
     },
-    [allFiles, searchDocumentBatch, workspace?.vaultPath],
+    [allFiles, noteBatch, workspace?.vaultPath],
   );
   const calendarSnapshot = useMemo(
     () => workspace && activeCalendar ? buildCalendarSnapshot() : null,
@@ -2212,18 +2286,17 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       (activeNoteGraph || noteGraphSurfaceState.openTabCount > 0)
         ? createNoteGraphSnapshot(
             `${workspace.vaultPath}\u0000${searchDocumentBatch?.generation ?? -1}`,
-            searchDocumentBatch?.generation === vaultGeneration.current
-              ? searchDocumentBatch.batch
-              : null,
+            noteBatch,
             noteGraphPriorityPaths,
           )
         : null,
     [
       activeNoteGraph,
+      noteBatch,
       noteGraphPriorityPaths,
       noteGraphs.length,
       noteGraphSurfaceState.openTabCount,
-      searchDocumentBatch,
+      searchDocumentBatch?.generation,
       workspace?.vaultPath,
     ],
   );
@@ -2232,9 +2305,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       workspace && taskLists.length > 0 && activeTaskList
         ? createTaskListSnapshot(
             `${workspace.vaultPath}\u0000${searchDocumentBatch?.generation ?? -1}`,
-            searchDocumentBatch?.generation === vaultGeneration.current
-              ? searchDocumentBatch.batch
-              : null,
+            noteBatch,
             activeFileTab?.kind === "markdown" ? activeFileTab.path : null,
           )
         : null,
@@ -2242,7 +2313,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       activeFileTab?.kind,
       activeFileTab?.path,
       activeTaskList,
-      searchDocumentBatch,
+      noteBatch,
+      searchDocumentBatch?.generation,
       taskLists.length,
       workspace?.vaultPath,
     ],
@@ -2475,7 +2547,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
 
   const showLinkError = useCallback((value: unknown) => {
     const message = errorMessage(value);
-    recentDiagnostics.current = appendDiagnostic(recentDiagnostics.current, {
+    recordDiagnostic({
       code: "EXTERNAL_LINK_ERROR",
       summary: message,
     });
@@ -2496,7 +2568,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         return;
       }
       const location = diagnostic.location ?? undefined;
-      recentDiagnostics.current = appendDiagnostic(recentDiagnostics.current, {
+      recordDiagnostic({
         code: "MARKDOWN_PARSE_ERROR",
         summary: location
           ? `Line ${location.line}, column ${location.column}: ${diagnostic.message}`
@@ -2723,7 +2795,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             for (let start = 0; start < paths.length; start += 256) {
               const roots = paths.slice(start, start + 256);
               const startedAt = documents.revision;
-              const batch = await api.listSearchDocuments(roots, documents.availableBytes(roots));
+              const batch = await api.listSearchDocuments(
+                roots, documents.availableBytes(roots), includeHiddenSearch.current,
+              );
               if (generation !== vaultGeneration.current || index !== searchIndex.current) return;
               documents.update(roots, batch, startedAt);
             }
@@ -2731,8 +2805,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             const startedAt = documents.revision;
             const inventory = tree ?? indexTree.current;
             if (!inventory) throw new Error("The vault file listing is unavailable for indexing.");
-            const batch = await readSearchSnapshot(inventory, api.listSearchDocuments, () =>
-              appMounted.current && generation === vaultGeneration.current && index === searchIndex.current);
+            const includeHidden = includeHiddenSearch.current;
+            const batch = await readSearchSnapshot(
+              inventory,
+              (batchPaths, maxBytes) => api.listSearchDocuments(batchPaths, maxBytes, includeHidden),
+              () => appMounted.current && generation === vaultGeneration.current && index === searchIndex.current,
+              includeHidden,
+            );
             if (generation !== vaultGeneration.current || index !== searchIndex.current) return;
             documents.replace(batch, startedAt);
           }
@@ -2768,6 +2847,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     },
     [showError],
   );
+
+  useEffect(() => {
+    const includeHidden = searchFilters.hidden ?? false;
+    if (includeHiddenSearch.current === includeHidden) return;
+    includeHiddenSearch.current = includeHidden;
+    if (indexTree.current) void rebuildSearchIndex();
+  }, [rebuildSearchIndex, searchFilters.hidden]);
 
   const refreshCachedWorkspace = useCallback(
     async (generation: number) => {
@@ -2885,7 +2971,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           initialWorkspaceFolderPaths(
             snapshot.tree,
             8,
-            showDotfilesRef.current,
+            getVaultDotfileSettings()[snapshot.vaultPath] ?? getShowDotfiles(),
+            codeProjectPaths(snapshot),
           ),
         ),
       );
@@ -4314,13 +4401,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         return update;
       } catch (caught) {
         const message = errorMessage(caught);
-        recentDiagnostics.current = appendDiagnostic(
-          recentDiagnostics.current,
-          {
-            code: "UPDATE_CHECK_ERROR",
-            summary: message,
-          },
-        );
+        recordDiagnostic({ code: "UPDATE_CHECK_ERROR", summary: message });
         setUpdateState({ status: "error", message });
         return null;
       }
@@ -4360,13 +4441,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         setAboutOpen(true);
       } catch (caught) {
         const message = errorMessage(caught);
-        recentDiagnostics.current = appendDiagnostic(
-          recentDiagnostics.current,
-          {
-            code: "UPDATE_DOWNLOAD_ERROR",
-            summary: message,
-          },
-        );
+        recordDiagnostic({ code: "UPDATE_DOWNLOAD_ERROR", summary: message });
         void api.discardPreparedUpdate().catch((discardError) => {
           console.error("Unable to discard prepared update:", discardError);
         });
@@ -4398,13 +4473,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         await api.installPreparedUpdate(update.version);
       } catch (caught) {
         const message = errorMessage(caught);
-        recentDiagnostics.current = appendDiagnostic(
-          recentDiagnostics.current,
-          {
-            code: "UPDATE_INSTALL_ERROR",
-            summary: message,
-          },
-        );
+        recordDiagnostic({ code: "UPDATE_INSTALL_ERROR", summary: message });
         void api.discardPreparedUpdate().catch((discardError) => {
           console.error("Unable to discard prepared update:", discardError);
         });
@@ -6818,7 +6887,11 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   });
 
   const rewriteLinksForMove = useCallback(
-    async (oldPath: string, newPath: string): Promise<LinkRewriteResult> => {
+    async (oldPath: string, newPath: string, name: string): Promise<LinkRewriteResult> => {
+      const unchanged: LinkRewriteResult = {
+        updates: new Map(), skippedCount: 0, truncated: false, failedCount: 0, declinedCount: 0,
+      };
+      if (linkUpdateMode === "never") return unchanged;
       const batch = await api.listLinkRewriteDocuments();
       const updates = new Map<string, LinkRewriteSave>();
       const failures: string[] = [];
@@ -6828,6 +6901,21 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         newPath,
         batch.availablePaths,
       );
+      if (
+        linkUpdateMode === "ask" &&
+        rewrites.length > 0 &&
+        !(await requestConfirmation({
+          title: "Update links?",
+          message: `${rewrites.length} ${
+            rewrites.length === 1 ? "file has" : "files have"
+          } links affected by moving or renaming “${name}”. Without an update, those links may stop working.`,
+          confirmLabel: "Update links",
+          cancelLabel: "Keep old links",
+          dangerous: false,
+        }))
+      ) {
+        return { ...unchanged, declinedCount: rewrites.length };
+      }
       const documentsByPath = new Map(
         batch.documents.map((document) => [document.path, document]),
       );
@@ -6865,9 +6953,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         skippedCount: batch.skippedCount,
         truncated: batch.truncated,
         failedCount: failures.length,
+        declinedCount: 0,
       };
     },
-    [],
+    [linkUpdateMode, requestConfirmation],
   );
 
   const rewriteMovedEntryLinks = useCallback(
@@ -6881,7 +6970,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       let result: LinkRewriteResult | null = null;
       const completedAction = `${action} ${name}`;
       try {
-        result = await rewriteLinksForMove(oldPath, newPath);
+        result = await rewriteLinksForMove(oldPath, newPath, name);
         if (result.failedCount > 0) {
           showError(
             `${completedAction}, but links in ${result.failedCount} file${
@@ -8613,6 +8702,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           runtimeInfo: updateRuntimeInfo,
           currentError,
           diagnostics: recentDiagnostics.current,
+          privateNames: privateWorkspaceNames(workspace),
         });
         void openWebLinksWithPolicy([url], externalDomainPolicy);
       } catch (caught) {
@@ -10338,6 +10428,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       onChange={updateEditorDisplaySettings}
       onThemePreferenceChange={updateThemePreference}
       onRestoreTabsChange={updateRestoreTabs}
+      showDotfiles={globalShowDotfiles}
+      vaultShowDotfiles={workspace ? (vaultShowDotfiles ?? null) : undefined}
+      onShowDotfilesChange={updateGlobalDotfiles}
+      onVaultShowDotfilesChange={updateVaultDotfiles}
+      kanbanCardLimit={kanbanCardLimit}
+      onKanbanCardLimitChange={updateKanbanCardLimit}
+      linkUpdateMode={linkUpdateMode}
+      onLinkUpdateModeChange={updateLinkUpdateMode}
       onRemoveExternalDomain={removeExternalDomain}
       onClearExternalDomains={clearExternalDomains}
       onEnablePlugin={pluginController.enable}
@@ -10617,6 +10715,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             title={paneKanbanBoard.title}
             path={paneTab.path}
             source={paneTab.content}
+            boardKey={`${workspace?.vaultPath ?? ""}\u0000${paneTab.path}`}
+            cardLimit={kanbanCardLimit}
             readOnly={paneReadOnly}
             parse={(request) =>
               pluginController.parseKanbanBoard(
@@ -11280,15 +11380,18 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                 type="button"
                 className="icon-button"
                 title={
-                  showDotfiles
-                    ? "Hide dotfiles and folders"
-                    : "Show dotfiles and folders"
+                  projectPaths.includes("")
+                    ? "Code projects always show dotfiles and folders"
+                    : showDotfiles
+                      ? "Hide dotfiles and folders"
+                      : "Show dotfiles and folders"
                 }
                 aria-label="Show dotfiles and folders"
-                aria-pressed={showDotfiles}
+                aria-pressed={showDotfiles || projectPaths.includes("")}
+                disabled={projectPaths.includes("")}
                 onClick={toggleDotfileVisibility}
               >
-                {showDotfiles ? (
+                {showDotfiles || projectPaths.includes("") ? (
                   <Eye aria-hidden="true" size={16} />
                 ) : (
                   <EyeOff aria-hidden="true" size={16} />
@@ -11382,6 +11485,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               selectedPath={selectedPath}
               expandedPaths={expandedPaths}
               showDotfiles={showDotfiles}
+              projectPaths={projectPaths}
               ignoredPaths={ignoredPaths}
               onSelect={(node) => {
                 setSelectedPath(node.path);
@@ -12088,6 +12192,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         message={actionDialog?.message ?? ""}
         initialValue={actionDialog?.initialValue ?? ""}
         confirmLabel={actionDialog?.confirmLabel ?? "Continue"}
+        cancelLabel={actionDialog?.cancelLabel}
         dangerous={actionDialog?.dangerous ?? false}
         onConfirm={(value) => finishActionDialog(value)}
         onCancel={() => finishActionDialog(null)}
