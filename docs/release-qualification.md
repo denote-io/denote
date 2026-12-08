@@ -156,7 +156,7 @@ redaction in `bugReport.test.ts`, and the Content-Security-Policy assertion in
 
 | Area | Evidence |
 | --- | --- |
-| Large vault | `benchmarks/indexes.perf.ts` indexes 20,004 synthetic notes with typing p95 below 250 ms and single-file updates; graph, task, and calendar projections reuse unchanged items below 200 ms |
+| Large vault | `benchmarks/indexes.perf.ts` indexes 20,005 synthetic notes with typing p95 below 250 ms and single-file updates; graph, task, and calendar projections reuse unchanged items below 200 ms |
 | Repeated enable/disable | `repeated enable and disable cycles release workers, ports, closures, listeners and DOM nodes` runs six representative plugins through one warm-up and five measured cycles. On 2026-11-22 it retained zero workers, message ports, functions, maps, promises, listeners, and DOM nodes. Heap grew about 1.5 MB, which heap snapshots attribute to V8 compiled code and bounded browser performance-entry buffers rather than retained objects |
 | Catalog-wide lifecycle | Browser journey enables and disables every catalog worker; staged native lifecycle repeats enable, disable, update, rollback, and retry for every archive on each platform |
 | Long-running processes | Terminal job-group shutdown, Git cancellation, and code-intelligence cancellation tests; hours-long sessions are a manual row |
