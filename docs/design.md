@@ -485,7 +485,9 @@ Group headers are compact disclosure buttons; grouping never changes plugin
 runtime order or permission.
 Pinned tree entries use a compact pin marker and remain above ordinary siblings.
 The file-tree toolbar includes a compact eye control that persistently hides or
-shows dotfiles and dot folders locally. Hidden dot folders remove their complete
+shows dotfiles and dot folders. It changes the vault's own choice when one is
+set in Settings and the global choice otherwise. It is disabled with an
+explanation when the whole vault is a code project. Hidden dot folders remove their complete
 subtree from the tree presentation only. Git-ignored rows remain in place with
 slightly reduced opacity plus explicit screen-reader text; hover, selection, and
 keyboard focus restore full legibility.
@@ -744,7 +746,17 @@ Columns use flat sidebar-toned surfaces with one-pixel borders. Cards use the
 raised panel tone and tight four-pixel corners; they remain compact work items,
 not decorative dashboard cards. Board and column titles stay visually stronger
 than metadata. Card Markdown is shown as wrapped plain text, with note links as
-text buttons and hashtags as compact semantic pills.
+text buttons and hashtags as compact semantic pills. Columns share the available
+width and text never clips sideways; the board scrolls horizontally only when
+its columns reach their minimum width.
+
+**Add card** sits above the cards and adds to the top. A column shows the
+configured number of cards, five by default. **Show N more** appears only when
+cards are hidden; it shows all of them and lets the column scroll. Collapsing a
+column leaves a narrow button with its vertical title. Opening it shows every
+card. Collapsed columns are remembered per board on the device, and both
+controls work in read mode. Moving a card past the limit reveals it, keyboard
+moves skip collapsed columns, and a drop on a collapsed column goes to its top.
 
 Each visually muted grip is a named native button and the pointer drag target.
 Space picks up the column or card; arrow keys move it, Home/End reach the first
@@ -759,9 +771,11 @@ icon is shown. Add and delete flows use native controls in document order.
 Deletion requires an inline confirmation and moves focus to the nearest
 surviving item.
 
-Collapsed card details are clamped to five wrapped lines. A compact **More…**
-label overlays the trailing edge only when content continues and the card-open
-control announces the same state. Markdown links render inline above the
+A closed card takes at most three text lines: the title fills what one line of
+details and one line of tags leave free. Clamped text ends in an ellipsis.
+Details that repeat the title and tags already shown as pills are left out, and
+an empty card shows no placeholder. The delete control appears on hover or focus
+and stays visible on touch devices. Markdown links render inline above the
 full-area card-open control, so a link click navigates while any non-link body
 space opens the full untruncated Markdown editor.
 
@@ -779,9 +793,10 @@ recovery block. Cancel receives focus; Escape cancels and restores the trigger.
 Confirmation restores focus to the now-editable board title and announces the
 result. Read mode disables migration.
 
-Imported completion uses a labeled native checkbox, disabled in legacy or read
-mode. Native completion edits restore focus to that checkbox. Other native cards
-retain their existing checkbox-free presentation.
+A title written as `[ ] Title` or `[x] Title` shows a labeled native checkbox
+instead of the brackets, disabled in legacy or read mode. Toggling edits the
+title and restores focus to the checkbox. Other cards have none; imported
+completed cards use struck-through text plus a screen-reader label.
 
 ### Optional calendar and daily notes
 

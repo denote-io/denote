@@ -287,14 +287,19 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
 - A folder's context menu exposes **Find in folder** plus **Expand folder** or
   **Collapse folder** for that single subtree, with the same keyboard-operable
   menu behavior.
-- A persistent local file-tree control can hide entries whose basename starts
-  with `.`, including complete dot-folder subtrees, without changing vault data,
-  search results, project metadata, or open tabs.
+- Entries whose basename starts with `.`, including complete dot-folder
+  subtrees, can be hidden from the file tree globally or for one vault. Folders
+  marked as code projects or workspaces always show them. Visibility never
+  changes vault data, project metadata, or open tabs.
+- Search, vault-wide replace, cross-vault filename search, and plugin note
+  indexes leave out dot entries. Search includes them only while **Filters →
+  Include dotfiles and folders** is on, and never reads `.git`.
 - Files matched by the closest code project's `.gitignore` rules remain visible
   and interactive in the file tree with an accessible, reduced-emphasis ignored
   state; ignore rules never remove files from Denote.
-- Renaming or moving a file/folder updates relative inline links, images, and
-  reference definitions in eligible Markdown files; skipped or conflicting
+- Renaming or moving a file/folder offers to update relative inline links,
+  images, and reference definitions in eligible Markdown files. Denote asks
+  first by default; a setting can always or never update them; skipped or conflicting
   rewrites are surfaced.
 - No-protocol links first resolve relative to the current file inside the vault.
   Existing vault paths and explicit `/`, `./`, `../`, or `#` targets stay
@@ -377,7 +382,8 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
 - About Denote and persistent error banners can open an editable GitHub bug
   draft through the existing external-domain approval flow. The draft includes
   build/platform metadata, a stable error code, and a bounded redacted
-  diagnostic excerpt, never note contents, vault paths, credentials, tokens, or
+  diagnostic excerpt, never note contents, absolute or vault-relative paths,
+  file and folder names from the open vault, credentials, tokens, or
   arbitrary logs.
 - After startup vault restoration, Denote automatically checks the stable update
   channel once and downloads and verifies a newer release. Denote then prompts
@@ -520,6 +526,7 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   Explicit formatting preserves unrelated Markdown and rejects code, metadata,
   nesting, and ambiguous ranges. Highlight search filters saved notes and opens
   exact hash-bound excerpts without retokenizing unchanged search documents.
+  It covers every indexed note up to 4 MiB.
 - Comments create, edit, resolve/reopen, delete, and manually reattach whole-note
   or exact-range annotations without changing Markdown. Unique quotes re-anchor;
   duplicate counts and exact context disambiguate repeated text. Missing or
@@ -646,8 +653,12 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   the 4 MiB source limit including recovery content.
 - Kanban columns and cards can be created, renamed, edited, deleted, and
   reordered. Titles and card details enter editing when clicked, without a
-  separate edit icon or focus jumping between fields. Collapsed cards show at
-  most five wrapped detail lines and visibly mark overflow. Markdown links
+  separate edit icon or focus jumping between fields. A closed card wraps its text and
+  takes at most three lines for its title, details, and tags together. Details
+  that only repeat the title are not shown. A checkbox appears only for titles
+  written as `[ ] Title` or `[x] Title`. New cards go to the top of a column.
+  Columns collapse to a vertical title and show five cards by default, with
+  **Show more** for the rest. Markdown links
   render inline and take click priority over the card-open surface; other body
   space or the title opens the complete Markdown. The grip supports pointer
   drag-and-drop plus keyboard pickup with Space, arrow/Home/End movement, Space
