@@ -2393,6 +2393,7 @@ button:disabled {
   display: grid;
   min-width: 0;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
@@ -2402,10 +2403,25 @@ button:disabled {
   line-height: 18px;
 }
 
+/* WebKit sizes a button to its unclamped text, so the button is capped as well. */
+.kanban-card h3 .kanban-title-button {
+  max-height: calc(var(--kanban-title-lines) * 18px);
+  overflow: hidden;
+  vertical-align: top;
+}
+
 .kanban-card h3 .kanban-title-button > span {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--kanban-title-lines);
+}
+
+/* One line is cut where it ends, so a long word never leaves it half empty. */
+.kanban-card h3 .kanban-title-button[data-lines="1"] > span {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kanban-card > article[data-completed="true"] h3 {
@@ -2470,35 +2486,29 @@ button:disabled {
 .kanban-card__body {
   position: relative;
   z-index: 2;
-  display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
   pointer-events: none;
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 18px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kanban-card__body[data-expanded="true"] {
-  display: block;
   white-space: pre-wrap;
 }
 
 .kanban-card__inline-link {
   position: relative;
   z-index: 3;
-  display: inline;
-  padding: 0;
   pointer-events: auto;
   color: var(--accent-strong);
-  font: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
-  background: transparent;
-  border: 0;
   border-radius: 2px;
+  cursor: pointer;
 }
 
 .kanban-card__inline-link:hover {
