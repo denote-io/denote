@@ -1518,6 +1518,7 @@ otherwise retain an older overridden transitive version.
 The npm `@tauri-apps/*` packages and Cargo Tauri, Tao, Wry, WebView2, and
 URLPattern families remain manual updates under **Re-evaluate the Windows
 runtime pin** below. Do not accept a partial npm or Cargo runtime upgrade.
+GTK, GLib, and WebKitGTK bindings follow that family through Cargo.
 These automation boundaries do not replace the JavaScript and source-aware
 Rust audits; any security fix crossing them still requires the documented
 compatibility or plugin-release procedure.
@@ -1542,14 +1543,14 @@ the macOS DMG handoff as usual.
 
 ## Rust dependency audits and Linux backports
 
-Run `node scripts/audit-rust-dependencies.mjs`. Windows releases temporarily pin
-Tauri 2.11.6, tauri-build/codegen/macros 2.6.3, runtime 2.11.3,
-runtime-wry 2.11.4, Tao 0.35.3, and Wry 0.55.1. The npm Tauri API 2.11.1 and
-CLI 2.11.5 use the matching runtime minor. Tauri 2.12, including
-`tauri-utils` 2.10, opens a blank Windows webview and leaves the process alive
-after its last window closes. Do not float this runtime family until the
-packaged Windows renderer smoke gate passes. Desktop packaging rejects a
-mismatched API minor. No vulnerability advisory is ignored.
+Run `node scripts/audit-rust-dependencies.mjs`. Releases pin one coordinated
+runtime family: Tauri 2.13.0, tauri-build/codegen/macros 2.8.0, runtime and
+runtime-wry 2.13.0, `tauri-utils` 2.11.0, Tao 0.38.0, Wry 0.58.2, and WebView2
+0.39.1. The npm Tauri API and CLI are 2.13.0, the matching minor. Tauri 2.12,
+including `tauri-utils` 2.10, opened a blank Windows webview and left the
+process alive after its last window closed. Do not float this runtime family:
+every change to it must pass the packaged Windows renderer smoke gate. Desktop
+packaging rejects a mismatched API minor. No vulnerability advisory is ignored.
 
 The 2026-10-24 security refresh updates ctutils, Quinn, Rustls,
 rustls-webpki, webpki-root-certs, and Tokio to compatible patched releases, and
@@ -1632,86 +1633,53 @@ The audit ignores that one advisory only after `cargo tree --workspace
 workspace compiles `chrono`, and it prints the exception. If anything compiles
 `chrono` again, the advisory stays denied.
 
-Seven source packages in `src-tauri/vendor/` carry narrowly scoped compatibility
+Three source packages in `src-tauri/vendor/` carry narrowly scoped compatibility
 backports through `[patch.crates-io]`; their original package names and versions
 remain unchanged. The application workspace excludes `vendor`, and its only
 members are the application and `speech-worker`. The source-aware audit
 rejects a backport listed as an application workspace member. The workspace
-defaults to the application only, so ordinary
-desktop builds do not acquire a macOS or Windows GTK build requirement. Its
-`target` tree is excluded so staged bundled Git source remains an independent
-Cargo package. Do not list `.` in `workspace.members`: Cargo includes the root
-package automatically, and an explicit root member overrides descendant
-exclusions. The separate `speech-worker` member is built explicitly by its
-preparation hook, not added to the default application test/build selection.
-The source-aware audit permits only its exact reviewed local `0.1.0` manifest
-alongside the application and named backports; it rejects a helper from a
-registry, Git URL, different path/version, or duplicate package.
+defaults to the application only. Its `target` tree is excluded so staged
+bundled Git source remains an independent Cargo package. Do not list `.` in
+`workspace.members`: Cargo includes the root package automatically, and an
+explicit root member overrides descendant exclusions. The separate
+`speech-worker` member is built explicitly by its preparation hook, not added
+to the default application test/build selection. The source-aware audit permits
+only its exact reviewed local `0.1.0` manifest alongside the application and
+named backports; it rejects a helper from a registry, Git URL, different
+path/version, or duplicate package.
 
 `src-tauri/Cargo.lock` is authoritative for the application.
 `src-tauri/vendor/Cargo.toml` is a separate test-only workspace whose members
-are exactly the seven backports, with the same patches and its own reviewed
+are exactly the three backports, with the same patches and its own reviewed
 `src-tauri/vendor/Cargo.lock`. Cargo resolves dev-dependencies only for
-workspace members, so that lockfile owns the regression-test graph, such as
-`criterion` and `trybuild`, which never ships in the application. It was seeded
-from the application lockfile, and every shared package keeps the application's
-version. Run backport tests through the test workspace:
-
-```bash
-cargo test --manifest-path src-tauri/vendor/Cargo.toml --target-dir src-tauri/target --locked --package urlpattern
-node scripts/test-gtk-backports.mjs
-```
+workspace members, so that lockfile owns the regression-test graph, such as the
+zbus `service` feature for synthetic D-Bus peers, which never ships in the
+application. It is seeded from the application lockfile, and every shared
+package keeps the application's version. To reseed it after a runtime-family
+change, copy `src-tauri/Cargo.lock` over it and run `cargo metadata
+--manifest-path src-tauri/vendor/Cargo.toml` so Cargo prunes it.
 
 The source-aware audit verifies the test workspace members and registry
 sources, requires its Tauri, Tao, Wry, and WebView2 records to match versions
-the application ships, and audits its lockfile too. When the Windows runtime
-pin changes, move the same family in both lockfiles. Redundant lockfiles from
+the application ships, and audits its lockfile too. When the runtime pin
+changes, move the same family in both lockfiles. Redundant lockfiles from
 the original Tauri plugin archives stay omitted because they retain unrelated,
 stale dependency graphs. The audit rejects reintroducing a per-crate vendor
 lockfile and continues to audit every resolved vendor package's original
 registry identity.
 
 Keep the vendored manifests on their reviewed dependency API lines. In
-particular, GLib/GTK macros use Syn 2, and the opener build script uses
-`schemars` 0.8 because pinned `tauri-plugin` 2.6.3 accepts its `RootSchema`,
-not the incompatible `Schema` returned by `schemars` 1. Updating these
-dependencies independently of their vendored source is not a compatibility
-backport.
+particular, the opener build script uses `schemars` 0.8 because `tauri-plugin`
+2.8.0 accepts its `RootSchema`, not the incompatible `Schema` returned by
+`schemars` 1. Updating these dependencies independently of their vendored
+source is not a compatibility backport.
 
-These backports and the maintained credential-store replacement remove all
-nine unmaintained dependencies from the GTK, URLPattern, and D-Bus graph.
-The published GLib version-based warning remains visible below.
+The registry GTK 0.19 / GLib 0.22 and URLPattern 0.6 releases, these three
+backports, and the maintained credential-store replacement keep all nine
+unmaintained dependencies out of the resolved graph: `proc-macro-error`, the
+five `unic-*` crates, and the standalone `zvariant`, `zvariant_derive`, and
+`zbus_names`.
 
-The GLib and GLib-macro regression suites use maintained `trybuild` 1.0.122
-instead of `trybuild2`, whose TOML parser is unmaintained
-([RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374)).
-The same 29 invalid clone expressions and four unit-return forms remain covered
-by checked-in compiler-diagnostic fixtures; the unit-return fixture denies
-warnings. This is a test-tool migration only, not a change to the GLib runtime.
-CI uses current stable Rust, so a new compiler release can change diagnostic
-text. Rust 1.100 required re-blessing the three GLib subclass Send/Sync
-fixtures with `TRYBUILD=overwrite`; the E0277 errors and primary call sites
-are unchanged, and only rustc's supporting note spans moved.
-- GLib 0.18.5 applies the two-line
-  [upstream iterator fix](https://github.com/gtk-rs/gtk-rs-core/pull/1343):
-  the variadic C out-argument is a mutable pointer passed through `&mut p`,
-  not an immutable reference. Optimized iterator tests cover `next`, `nth`,
-  `last`, `next_back`, and `nth_back`, including mixed-direction iteration,
-  empty strings, and synthetic Unicode.
-- GLib macros 0.18.5 and GTK3 macros 0.18.2 use the maintained
-  [`proc-macro-error3` 3.1.1](https://github.com/gamma0987/proc-macro-error3)
-  implementation with explicit Syn 2 support. Both the original crate and
-  `proc-macro-error2` are unmaintained; do not replace one with the other.
-  This removes `proc-macro-error` and
-  [RUSTSEC-2024-0370](https://rustsec.org/advisories/RUSTSEC-2024-0370)
-  from the resolved dependency graph without changing macro interfaces.
-- URLPattern 0.3.0 backports the upstream
-  [ICU identifier-property replacement](https://github.com/denoland/rust-urlpattern/pull/67).
-  It uses Unicode `ID_Start` and `ID_Continue`, not the different Rust
-  `XID_*` properties, and preserves URLPattern's `$`, `_`, and joiner rules.
-  This removes all five unmaintained `unic-*` crates. Tests cover the current
-  Unicode middle-dot continuation rule, invalid identifier characters, and
-  the package's existing URLPattern conformance cases.
 - Tauri opener 2.5.5 and single-instance 2.4.5 migrate only their Linux D-Bus
   adapters to maintained [zbus 6.0.0](https://github.com/z-galaxy/zbus/releases/tag/zbus-6.0.0).
   Its wire types, derives, and names replace the unmaintained standalone
@@ -1748,36 +1716,31 @@ the original source, not the additional Denote changes.
 
 | Package | Original archive SHA-256 |
 | --- | --- |
-| `glib` 0.18.5 | `233daaf6e83ae6a12a52055f568f9d7cf4671dabb78ff9560ab6da230ce00ee5` |
-| `glib-macros` 0.18.5 | `0bb0228f477c0900c880fd78c8759b95c7636dbd7842707f49e132378aa2acdc` |
-| `gtk3-macros` 0.18.2 | `52ff3c5b21f14f0736fed6dcfc0bfb4225ebf5725f3c0209edeec181e4d73e9d` |
 | `tauri-plugin-notification` 2.4.0 | `ad2fd40946aef810c4be9fd33a2d1b9b397cb79042b2d21c81a0a8f204354fd1` |
 | `tauri-plugin-opener` 2.5.5 | `60d60366174b745b4ef5824b8bbc1c457fd08f0ce101ff643c0a49181a9f4e91` |
 | `tauri-plugin-single-instance` 2.4.5 | `db817fe9295e19b7d8357e900af31edb93703dd9fb6de524b007b47b6afc63b0` |
-| `urlpattern` 0.3.0 | `70acd30e3aa1450bc2eece896ce2ad0d178e9c079493819301573dae3c37ba6d` |
 
 Raw `cargo audit --file src-tauri/Cargo.lock` skips local path packages.
 The source-aware audit script verifies that the resolver uses exactly these
-seven local names, versions, and manifest paths, with only Denote selected by
+three local names, versions, and manifest paths, with only Denote selected by
 default. It rejects unreviewed non-registry dependency sources, audits the
 actual registry graph, then audits a standard-input projection containing the
 backports' original registry identities and archive checksums. It never edits
 `Cargo.lock`. This prevents vendoring from silently hiding an advisory.
 Both passes fetch the advisory database and crates.io registry metadata. The
 published-baseline pass must not use `--no-fetch`: in `cargo-audit` 0.22.2 that
-also prevents downloading missing index records for the seven local packages.
+also prevents downloading missing index records for the local packages.
 Yanked versions and unmaintained crates fail either pass.
 
 `cargo-audit` 0.22.2 can print failed index downloads or missing crate/version
 lookups but still exit zero. The wrapper preserves its diagnostics and also
 fails on error or non-summary warning output, process-launch failures,
-termination, or timeout. The ordinary allowed-advisory summary remains visible;
-the GLib warning below is not ignored. A cold Cargo index must fetch the
-published metadata successfully rather than relying on an already warm cache.
-Synthetic success/failure coverage runs with
+termination, or timeout. The ordinary allowed-advisory summary remains visible.
+A cold Cargo index must fetch the published metadata successfully rather than
+relying on an already warm cache. Synthetic success/failure coverage runs with
 `npx vitest run scripts/audit-rust-dependencies.test.mjs`, including zero-exit
-registry errors, unavailable metadata, yanked-version rejection, and the retained
-GLib advisory.
+registry errors, unavailable metadata, yanked-version rejection, and a visible
+allowed warning.
 
 The 2026-11-10 advisory refresh reported
 [RUSTSEC-2026-0474](https://rustsec.org/advisories/RUSTSEC-2026-0474),
@@ -1786,85 +1749,50 @@ The 2026-11-10 advisory refresh reported
 against the locked OpenSSL 0.10.78 binding. The lockfile now uses
 [OpenSSL 0.10.82](https://github.com/rust-openssl/rust-openssl/blob/openssl-v0.10.82/openssl/CHANGELOG.md)
 and its required `openssl-sys` 0.9.118. This compatible patch retains the
-upstream UTF-8 validation and key-wrap buffer fixes without changing the Tauri
-runtime family, application version, or local backports. Both audit passes
-must remain clean apart from the explicitly retained GLib baseline below.
+upstream UTF-8 validation and key-wrap buffer fixes. All audit passes must
+remain clean.
 
-The published-baseline scan still reports
-[RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429) because
-its version-based rule marks GLib 0.18.5 affected even with the source fix.
-This warning remains visible: it is not ignored, renamed, or hidden with a
-fabricated version. A successful audit exit alone is not proof that this bug
-is fixed. The release-mode regression tests must pass. The audit includes all
-platforms in the lockfile, so macOS and Windows also report this Linux dependency.
-CI rejects any unmaintained-crate or yanked-version warning in every scan,
-apart from the guarded lockfile-only `chrono` exception above.
+[RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429) no longer
+appears in any pass. The resolved GLib is the registry 0.22.11 release, which
+contains the [upstream iterator fix](https://github.com/gtk-rs/gtk-rs-core/pull/1343);
+the advisory was never ignored, renamed, or hidden. CI rejects any
+unmaintained-crate or yanked-version warning in every scan, apart from the
+guarded lockfile-only `chrono` exception above.
 
 Run the backport checks with:
 
 ```bash
-node scripts/test-gtk-backports.mjs
-cargo test --manifest-path src-tauri/vendor/Cargo.toml --target-dir src-tauri/target --locked --package urlpattern
 DENOTE_TEST_DBUS=1 dbus-run-session -- cargo test --manifest-path src-tauri/vendor/Cargo.toml \
   --target-dir src-tauri/target --locked \
   --package tauri-plugin-opener --package tauri-plugin-single-instance \
   --package tauri-plugin-notification --lib linux_backport
 ```
 
-The GTK checks require native GLib development libraries. D-Bus tests require
-Linux and `dbus-run-session`; they use synthetic services on a private bus, never
-a user's desktop bus or real credentials. These checks run in Linux CI and
-release validation alongside the ordinary all-platform desktop tests and
-Windows renderer smoke. Historical tags without backports retain their
-original release checks.
+D-Bus tests require Linux and `dbus-run-session`; they use synthetic services
+on a private bus, never a user's desktop bus or real credentials. These checks
+run in Linux CI and release validation alongside the ordinary all-platform
+desktop tests and Windows renderer smoke. Historical tags that still carry the
+GLib, macro, or URLPattern backports retain their original release checks.
 
-The complete GLib library unit suite runs unfiltered in debug mode. The separate
-optimized gate retains all iterator safety tests and the `IntoStrV` fixture.
-That fixture checks the null terminator through the underlying allocation
-pointer, not
-`slice.get_unchecked(slice.len())`: the callback's Rust slice intentionally
-excludes the allocated terminator. This follows the
-[upstream GLib 0.22.10 fixture](https://github.com/gtk-rs/gtk-rs-core/blob/0.22.10/glib/src/collections/strv.rs)
-without changing production code or the pinned 0.18.5 identity. Coverage includes
-empty, short, and stack/heap-boundary inputs for slices, vectors, owned `StrV`,
-`String`, and `GString`, plus the fixed-array adapter. The owned-string cases
-exercise their actual vectors rather than accidentally reusing the string-slice
-array. Length, null termination, and every returned string remain asserted.
-
-The local GLib source explicitly spells its previously elided return lifetimes
-and removes unnecessary trait-object type parentheses without changing borrowing
-semantics or upstream package identity. CI and release validation compile that
-library with `unused_parens` and `mismatched_lifetime_syntaxes` denied.
-`scripts/test-gtk-backports.mjs` also denies compiler warnings across the GLib
-and macro suites and checks the original GTK3 macro library. Numeric fixtures
-use `MAX`; extension-trait getters put `must_use` on trait declarations, not
-trait implementations; the subclass fixture exercises its extension method;
-and unused GTK3 parser fields are removed without changing error spans.
-
-The driver copies the exact two GLib source packages into an excluded temporary
-workspace under `src-tauri/target/`, with only their two required patches.
-It seeds that workspace from the authoritative lockfile, resolves offline, and
-rejects any local identity or registry dependency version absent from the
-reviewed application graph before running tests with the derived lock frozen.
-Nested `trybuild` projects therefore do not inherit unrelated GTK3, Tauri, or
-URLPattern patches. Production keeps all seven patches and its original
-resolver; no Cargo or compiler diagnostics are filtered. Generated source
-copies are cleaned up, while a dedicated GTK target cache remains reusable.
-Source copies stay outside that cache so `trybuild` retains the original
-relative diagnostic paths and unchanged golden files.
-These checks preserve the full debug suite, macro fixtures, subclass
-compile-fail/pass fixtures, and optimized iterator/string-vector regressions.
-The full library suite also keeps ownership of the synthetic main context
-while its cross-thread `spawn_from_within` fixture runs, retains the caller's
-context reference, and joins the worker before teardown. It asserts that a
-non-`Send` future executes on the context-owning thread. This prevents a
-detached worker from creating or dropping thread-local futures on the wrong
-thread; no production executor code changes. The
-[GLib 0.22.10 fixture](https://github.com/gtk-rs/gtk-rs-core/blob/0.22.10/glib/src/main_context_futures.rs#L789-L808)
-likewise joins its worker and exercises a non-`Send` value.
 Keep backports limited to the documented fixes, retain upstream attribution,
 and remove them only when compatible upstream releases replace the patched
 sources. Do not replace source fixes with advisory suppression.
+
+### Retired backports
+
+The move to the Tauri 2.13 family on 2026-12-12 replaced four backports with
+registry releases. Vendored packages went from seven to three, vendored files
+from 293 to 113, and 69,054 vendored lines were removed.
+
+| Retired package | Local change it carried | Registry replacement |
+| --- | --- | --- |
+| `glib` 0.18.5 | [Iterator out-argument fix](https://github.com/gtk-rs/gtk-rs-core/pull/1343) | `glib` 0.22.11 |
+| `glib-macros` 0.18.5 | `proc-macro-error3` instead of `proc-macro-error` | `glib-macros` 0.22.11, which has [no macro-error dependency](https://github.com/gtk-rs/gtk-rs-core/pull/1288) |
+| `gtk3-macros` 0.18.2 | The same macro-error replacement | `gtk3-macros` 0.19.0 |
+| `urlpattern` 0.3.0 | [ICU identifier properties](https://github.com/denoland/rust-urlpattern/pull/67) instead of `unic-*` | `urlpattern` 0.6.0 |
+
+Do not vendor these again to work around a newer problem; fix the runtime
+family instead.
 
 ### Vendored-library availability check
 
@@ -1875,298 +1803,58 @@ only the packages above. Check official crate releases, upstream release
 notes and issue/PR trackers, and RustSec for each package. Record the date,
 versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
+Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-08**.
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-fixing rendering, search, link, and Kanban problems. The official sparse-registry
-records still list GLib and GLib macros 0.22.11, GTK3 macros 0.19.0, URLPattern
-0.6.0, notification 2.8.1, opener 2.7.3, single-instance 2.5.5, Tauri 2.13.0,
-`tauri-utils` 2.11.0, Wry 0.58.2, Tao 0.38.0, and notify-rust 4.19.0. The stable
-plugins still require Tauri `^2.12` and zbus 5. The
-[single-instance](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[notification](https://github.com/tauri-apps/plugins-workspace/pull/3792), and
-[opener](https://github.com/tauri-apps/plugins-workspace/pull/3725) migrations
-and the [shared issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/c12b32d91533e8987f841fbe08cb8b77da0058fb/crates)
-still lists RUSTSEC-2024-0429 for GLib and RUSTSEC-2024-0419 for GTK3 macros. No
-compatible upstream fix replaces any backport.
-
-Earlier vendored-library check: **2026-11-29** (afternoon).
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-repairing the Dependabot frontend bundle budget. The official sparse-registry
-records list the same local/current stable pairs as the morning check, and
-Tauri 2.11.6 / 2.13.0, `tauri-utils` 2.9.3 / 2.11.0, Wry 0.55.1 / 0.58.2, Tao
-0.35.3 / 0.38.0, and notify-rust 4.18.2 / 4.19.0 are unchanged. The stable
-plugins still require Tauri `^2.12` and zbus 5; the
-[single-instance](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[notification](https://github.com/tauri-apps/plugins-workspace/pull/3792), and
-[opener](https://github.com/tauri-apps/plugins-workspace/pull/3725) migrations
-and the [shared issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open. [Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0)
-is still the newest release. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/3eebb903ba6c43f60c57dc0e15fa61eef06231d1/crates)
-is unchanged and still lists GLib's RUSTSEC-2024-0429. No compatible upstream
-fix replaces any backport.
-
-Earlier vendored-library check: **2026-11-29** (morning).
-Rechecked all seven vendor directories and `[patch.crates-io]` entries. The
-official sparse-registry stable versions remain GLib 0.18.5 / 0.22.11, GLib
-macros 0.18.5 / 0.22.11, GTK3 macros 0.18.2 / 0.19.0, URLPattern 0.3.0 /
-0.6.0, notification 2.4.0 / 2.8.1, opener 2.5.5 / 2.7.3, and single-instance
-2.4.5 / 2.5.5. The newly published
-[Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0),
+Last vendored-library check: **2026-12-12**.
+Rechecked all seven vendor directories and `[patch.crates-io]` entries for
+[issue #125](https://github.com/denote-io/denote/issues/125). **A compatible
+fix was found for four of them and adopted.** The crates.io records list GLib
+and GLib macros 0.22.11, GTK3 macros 0.19.0, URLPattern 0.6.0, Tauri 2.13.0,
+`tauri-utils` 2.11.0, Wry 0.58.2, Tao 0.38.0, WebKitGTK 3.1.0, `rfd` 0.18.0,
+and dialog 2.9.0. [Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0),
 [Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2), and
-[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0)
-family now uses GTK 0.19 / GLib 0.22; `tauri-utils` 2.11.0 requires URLPattern
-`^0.6`. These are published replacement candidates for the GLib, GLib-macros,
-GTK3-macros, and URLPattern backports only as a coordinated runtime migration.
-The current pinned Tauri 2.11 graph still uses GTK 0.18 and `tauri-utils` 2.9.3,
-which requires URLPattern `^0.3`; no backport was removed. The candidate family
-has not passed Denote's packaged Windows renderer and shutdown smoke gate.
+[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0) use
+GTK 0.19 / GLib 0.22, and `tauri-utils` 2.11.0 requires URLPattern `^0.6`, so
+moving the whole runtime family retires the GLib, GLib-macros, GTK3-macros, and
+URLPattern backports. See [Retired backports](#retired-backports).
 
-The current stable Tauri plugins remain incompatible with the pinned graph:
-notification 2.8.1, opener 2.7.3, and single-instance 2.5.5 require Tauri
-`^2.12` and still use zbus 5. Their
-[single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[notification migration](https://github.com/tauri-apps/plugins-workspace/pull/3792),
-[opener migration](https://github.com/tauri-apps/plugins-workspace/pull/3725),
-and [shared migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open and unreleased. Compatible
-[notify-rust 4.19.0](https://github.com/hoodie/notify-rust/releases/tag/v4.19.0)
-remains a candidate for the notification backend, subject to source-aware,
-optimized regression, and all-platform validation.
-
-The [current RustSec snapshot](https://github.com/RustSec/advisory-db/tree/3eebb903ba6c43f60c57dc0e15fa61eef06231d1/crates)
-still reports GLib's RUSTSEC-2024-0429 for the pinned 0.18.5 (the advisory
-affects 0.15 through versions before 0.20); GTK3 macros' RUSTSEC-2024-0419 is
-withdrawn. The current advisory database also retains
-RUSTSEC-2024-0370 for `proc-macro-error`, RUSTSEC-2026-0370 for `zvariant`,
-RUSTSEC-2026-0371 for `zbus_names`, and RUSTSEC-2026-0372 for
-`zvariant_derive`. No replacement was adopted without the required
-source-aware audit, optimized regression tests, and all-platform checks.
-
-Earlier vendored-library check: **2026-11-21** (evening).
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-documenting the plugin and SDK workflow across repositories. The official
-sparse-registry records still list GLib 0.18.5 / 0.22.11, GLib macros
-0.18.5 / 0.22.11, GTK3 macros 0.18.2 / 0.19.0, URLPattern 0.3.0 / 0.6.0,
-notification 2.4.0 / 2.8.1, opener 2.5.5 / 2.7.3, single-instance
-2.4.5 / 2.5.5, and notify-rust 4.18.2 / 4.19.0 as the local/current stable
-pairs; the plugins' 3.0.0 alpha releases are not stable candidates. The
-[single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[notification zbus 6 update](https://github.com/tauri-apps/plugins-workspace/pull/3792),
-and [migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open and unreleased. No opener zbus 6 migration exists; the open
+The three D-Bus plugin backports remain. The same records list notification
+2.8.1, opener 2.7.3, single-instance 2.5.5, notify-rust 4.19.0, and zbus 6.6.0.
+The stable plugins still depend on zbus 5 directly (`^5.9`, notification `^5`),
+and the `v2` branch of
+[plugins-workspace](https://github.com/tauri-apps/plugins-workspace/blob/v2/Cargo.toml)
+still sets `zbus = "5.9"`. The
+[single-instance](https://github.com/tauri-apps/plugins-workspace/pull/3759) and
+[notification](https://github.com/tauri-apps/plugins-workspace/pull/3792)
+zbus 6 migrations and the
+[shared issue](https://github.com/tauri-apps/plugins-workspace/issues/3716) are
+open and unreleased. The opener zbus 6 port exists only as a contributor
+branch, not a pull request; the open
 [opener change](https://github.com/tauri-apps/plugins-workspace/pull/3725)
-keeps zbus 5.9. The plugins' `v2` branch still requires Tauri 2.12,
-`tauri-utils` 2.10, and zbus 5.9. The
-[0.18 branch](https://github.com/gtk-rs/gtk-rs-core/commits/0.18) is still at
-its 2023-12-30 head, and every `tauri-utils` 2.9 release still requires
-URLPattern `^0.3`. Tauri 2.12.7, Wry 0.57.3, and Tao 0.37.3 still require GTK
-0.18; the [Tao GTK 0.19 migration](https://github.com/tauri-apps/tao/pull/1332)
-is merged but unreleased, and the [Wry change](https://github.com/tauri-apps/wry/pull/1843)
-and [Tauri change](https://github.com/tauri-apps/tauri/pull/16170) are open
-drafts. The [RustSec snapshot](https://github.com/RustSec/advisory-db/tree/55e1c3dfbd834237a05bbbf7b50ba3b5be27b662/crates)
-adds only an unrelated advisory; GLib's RUSTSEC-2024-0429 and GTK3 macros'
-RUSTSEC-2024-0419 are unchanged. No compatible upstream fix replaces any
-backport; notify-rust 4.19.0 remains the only compatible candidate.
+keeps zbus 5.9. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
+candidates. The
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/9af89d8dc6de67777f9d58b78106c8add835ea2b/crates)
+still marks standalone `zvariant`
+([RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370)),
+`zbus_names` ([RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371)),
+and `zvariant_derive`
+([RUSTSEC-2026-0372](https://rustsec.org/advisories/RUSTSEC-2026-0372))
+unmaintained, so adopting the published plugins would bring those advisories
+back. [notify-rust 4.19.0](https://github.com/hoodie/notify-rust/releases/tag/v4.19.0)
+uses zbus 6 and satisfies notification 2.4.0's `^4.11` requirement, but
+upstream notification 2.8.1 still names zbus 5 itself; the libdbus backend
+stays selected locally.
 
-Earlier vendored-library check: **2026-11-21**.
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-migrating the plugins and the plugin SDK to the denote-io organization; the
-vendor root also holds only the test-only workspace `Cargo.toml` and
-`Cargo.lock`. The official sparse-registry records for every vendored crate and
-notify-rust publish nothing since 2026-11-15, so GLib 0.18.5 / 0.22.11, GLib
-macros 0.18.5 / 0.22.11, GTK3 macros 0.18.2 / 0.19.0, URLPattern 0.3.0 / 0.6.0,
-notification 2.4.0 / 2.8.1, opener 2.5.5 / 2.7.3, single-instance
-2.4.5 / 2.5.5, and notify-rust 4.18.2 / 4.19.0 remain the local/current stable
-pairs; notify-rust 4.19.0 remains the only compatible candidate. The
-[single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[notification zbus 6 update](https://github.com/tauri-apps/plugins-workspace/pull/3792),
-and [migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open and unreleased; the single-instance request now reports that it
-drops `unixexec:` session-bus support, the opener migration is not yet opened,
-and the plugins' `v2` branch still requires Tauri 2.12. The
-[0.18 branch](https://github.com/gtk-rs/gtk-rs-core/commits/0.18) is still at
-its 2023-12-30 head, and Tauri utils 2.9.3 still requires URLPattern `^0.3`.
-The [Tao GTK 0.19 migration](https://github.com/tauri-apps/tao/pull/1332)
-merged after Tao 0.37.3 and is unreleased; Tao 0.37.3, Wry 0.57.3, and Tauri
-2.12.7 still require GTK 0.18, and the matching
-[Wry change](https://github.com/tauri-apps/wry/pull/1843) and
-[Tauri change](https://github.com/tauri-apps/tauri/pull/16170) are open drafts.
-The [RustSec snapshot](https://github.com/RustSec/advisory-db/tree/f291af9b1cc0d21dfcea1709d6b037963cef262b/crates)
-is unchanged since the previous check. No compatible upstream fix replaces any
-backport.
+What retires each remaining backport:
 
-Earlier vendored-library check: **2026-11-20** (afternoon).
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-consolidating the Dependabot npm and Cargo updates. The official sparse-registry
-records for every vendored crate and notify-rust publish nothing after the
-local/current stable pairs below; notify-rust 4.19.0 remains the only compatible
-candidate. The [single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716),
-and new [notification zbus 6 update](https://github.com/tauri-apps/plugins-workspace/pull/3792)
-are open and unreleased; the plugins' `v2` branch still requires Tauri 2.12.
-The [0.18 branch](https://github.com/gtk-rs/gtk-rs-core/commits/0.18) is still
-at its 2023-12-30 head. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/f291af9b1cc0d21dfcea1709d6b037963cef262b/crates)
-adds only unrelated advisories since the morning check. Tauri 2.12.7, Wry
-0.57.3, and Tao 0.37.3 still require GTK 0.18; the
-[Tao GTK 0.19 migration](https://github.com/tauri-apps/tao/pull/1332) is merged
-but unreleased, and the matching Wry and Tauri changes are open drafts. No
-compatible upstream fix replaces any backport.
-
-Earlier vendored-library check: **2026-11-20** (morning).
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-repairing Dependabot's Cargo workspace. The official sparse-registry records
-for every vendored crate and notify-rust are unchanged since 2026-11-17, so
-the reviewed local/current stable pairs below still apply. The
-[GLib 0.22.11 release](https://github.com/gtk-rs/gtk-rs-core/releases/tag/0.22.11)
-is still the newest, the
-[0.18 branch](https://github.com/gtk-rs/gtk-rs-core/commits/0.18) is still at
-its 2023-12-30 head, and the
-[single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759)
-and [migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/074ea9a7ed619f511b5b7374c7a97e98d1e98be4/crates)
-adds no advisory for a vendored crate or its reviewed macro-error, Unicode, or
-D-Bus dependencies. It marks the application's direct `chrono` dependency
-unmaintained in
-[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543), which
-the same change removes. No compatible upstream fix replaces any backport; the
-notify-rust 4.19.0 candidate below is unchanged.
-
-Previous vendored-library check: **2026-11-17**.
-Rechecked all seven vendor directories and `[patch.crates-io]` entries before
-listing every catalog plugin on the public website. Fresh official
-sparse-registry records confirm GLib 0.18.5 / 0.22.11, GLib macros
-0.18.5 / 0.22.11, GTK3 macros 0.18.2 / 0.19.0, URLPattern 0.3.0 / 0.6.0,
-notification 2.4.0 / 2.8.1, opener 2.5.5 / 2.7.3, single-instance
-2.4.5 / 2.5.5, and notify-rust 4.18.2 / 4.19.0 as the reviewed local/current
-stable pairs. No upstream release appeared since 2026-11-15: the newest remain
-[GLib 0.22.11 and GLib macros 0.22.11](https://github.com/gtk-rs/gtk-rs-core/releases/tag/0.22.11),
-which require the GLib 0.22 stack, and the
-[0.18 branch](https://github.com/gtk-rs/gtk-rs-core/commits/0.18) is unchanged
-since 2023-12-30. The
-[single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759)
-and [migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-remain open. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/02e2517f457a359fc6d3440ea4560c8ea188fee8/crates)
-adds only an unrelated `actix-http` advisory since the previous check.
-No new compatible upstream fix was found for any vendored library; the
-notify-rust 4.19.0 candidate below is unchanged.
-Official registry records, release notes, the
-linked upstream backport and D-Bus migration requests, and that RustSec
-snapshot confirm the constraints below; it adds no advisory for a vendored crate.
-**A compatible notification-backend candidate
-is now published:** notify-rust 4.19.0 replaces its default zbus 5 backend with
-zbus 6, satisfies notification 2.4.0's `^4.11` requirement, and retains the
-same Rust 1.89 minimum as 4.18.2. Removing the notification backport still
-requires the source-aware audit, Linux delivery regressions, and all-platform
-checks. The notification backport remains in place. The other six backports
-have no compatible published replacement: newer GTK/GLib types do
-not match GTK 0.18, Tauri utils 2.9.3 still requires URLPattern `^0.3`, and
-newer opener/single-instance plugins require Tauri `^2.12` while retaining
-zbus 5. The reviewed
-source fixes, visible GLib advisory, and Windows-safe runtime pins remain
-unchanged.
-The plugin requirements were checked in the official sparse records for
-[notification](https://index.crates.io/ta/ur/tauri-plugin-notification),
-[opener](https://index.crates.io/ta/ur/tauri-plugin-opener), and
-[single-instance](https://index.crates.io/ta/ur/tauri-plugin-single-instance).
-Published versions and dependency requirements were read from the
-[official sparse registry](https://index.crates.io/config.json), including the
-[compatible GLib records](https://index.crates.io/gl/ib/glib),
-[macro records](https://index.crates.io/gl/ib/glib-macros),
-[GTK3 macro records](https://index.crates.io/gt/k3/gtk3-macros), and
-[URLPattern records](https://index.crates.io/ur/lp/urlpattern). Earlier checks
-found that the [crates.io API](https://crates.io/data-access) returned HTTP 403.
-Release notes, linked upstream fixes and backport requests, and
-the [official RustSec advisory sources](https://github.com/RustSec/advisory-db/tree/main/crates)
-were checked directly. Compatible versions are unchanged; current stable
-releases are listed below. RustSec has no direct entries
-for GLib macros, URLPattern, or the three Tauri plugins, so their affected
-macro-error, Unicode, and D-Bus dependencies were checked explicitly against
-the advisories below. The three plugins also publish 3.0.0-alpha.3,
-which requires Tauri 3, so it is not a compatible replacement. The combined
-[zbus 6 plugin update](https://github.com/tauri-apps/plugins-workspace/pull/3722)
-was closed without merging. The
-[single-instance migration](https://github.com/tauri-apps/plugins-workspace/pull/3759)
-remains open and unreleased. The earlier
-[notify-rust update](https://github.com/hoodie/notify-rust/pull/294) was closed;
-the [replacement migration](https://github.com/hoodie/notify-rust/pull/297)
-merged on 2026-11-08 and shipped in
-[notify-rust 4.19.0](https://github.com/hoodie/notify-rust/releases/tag/v4.19.0).
-The latest `trybuild2` 1.3.0 additionally depends on
-unmaintained `basic-toml`
-([RUSTSEC-2026-0374](https://rustsec.org/advisories/RUSTSEC-2026-0374));
-the local regression tooling uses maintained `trybuild` instead, with equivalent
-positive and negative fixtures rather than a warning suppression.
-GLib 0.22.10 also provides the worker-join/non-`Send` fixture pattern linked
-above; the local test retains explicit context ownership and teardown ordering
-without changing the pinned GLib runtime.
-
-[GLib 0.18.5](https://crates.io/crates/glib/0.18.5) remains the last
-published compatible GLib release; the
-[0.18 backport request](https://github.com/gtk-rs/gtk-rs-core/pull/2009)
-and [later request](https://github.com/gtk-rs/gtk-rs-core/pull/2022) were closed
-without merging. The current
-[GLib 0.22.11 release](https://github.com/gtk-rs/gtk-rs-core/releases/tag/0.22.11)
-and [GLib macros 0.22.11](https://crates.io/crates/glib-macros/0.22.11) do not
-provide replacements compatible with the GTK 0.18 dependency graph.
-[GLib macros 0.18.5](https://crates.io/crates/glib-macros/0.18.5) and
-[GTK3 macros 0.18.2](https://crates.io/crates/gtk3-macros/0.18.2) still require
-the local macro-error replacement.
-The [upstream macro-error removal](https://github.com/gtk-rs/gtk-rs-core/pull/1288)
-was not backported to those compatible releases. GTK3's own
-[maintenance advisory](https://rustsec.org/advisories/RUSTSEC-2024-0419)
-was withdrawn on 2026-08-14; that does not fix their `proc-macro-error`
-dependency or GLib's retained iterator advisory.
-[GTK3 macros 0.19.0](https://github.com/gtk-rs/gtk3-rs/releases/tag/0.19.0)
-belongs to the GTK 0.19 / GLib 0.22 stack, not the pinned runtime's GTK 0.18
-types. URLPattern 0.4 through the current
-[0.6.0 release](https://github.com/denoland/rust-urlpattern/releases/tag/0.6.0)
-contain the
-[upstream ICU replacement](https://github.com/denoland/rust-urlpattern/pull/67),
-but the verified Tauri utils 2.9.3 graph requires
-[URLPattern 0.3.0](https://crates.io/crates/urlpattern/0.3.0).
-The direct
-[GTK3-macros advisory](https://rustsec.org/advisories/RUSTSEC-2024-0419)
-is withdrawn; the separate
-[macro-error advisory](https://rustsec.org/advisories/RUSTSEC-2024-0370)
-and [Unicode advisory](https://rustsec.org/advisories/RUSTSEC-2025-0100)
-remain applicable to the original dependency graphs. Neither withdrawal nor
-a newer incompatible release removes the need for these local replacements.
-
-Published
-[notification 2.8.1](https://crates.io/crates/tauri-plugin-notification/2.8.1),
-[opener 2.7.3](https://crates.io/crates/tauri-plugin-opener/2.7.3), and
-[single-instance 2.5.5](https://crates.io/crates/tauri-plugin-single-instance/2.5.5)
-require Tauri 2.12. All three still require zbus 5 directly; notification
-also uses notify-rust `^4.18`, which can now resolve the maintained 4.19.0 backend.
-The notification replacement candidate above applies to the compatible 2.4.0
-package, not an upgrade to 2.8.1. The
-[notification release notes](https://github.com/tauri-apps/plugins-workspace/releases/tag/notification-v2.8.1),
-[opener release notes](https://github.com/tauri-apps/plugins-workspace/releases/tag/opener-v2.7.3),
-and [single-instance release notes](https://github.com/tauri-apps/plugins-workspace/releases/tag/single-instance-v2.5.5)
-do not provide compatible releases removing the D-Bus backports. The notification
-and opener patches published on 2026-11-10 fix Android permission completion and
-HTML link targets respectively, not the pinned runtime's dependency constraints.
-The [upstream migration issue](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-is open. [notify-rust 4.18.2](https://crates.io/crates/notify-rust/4.18.2),
-retained in the lockfile, still defaults to zbus 5, whereas the newly published
-[4.19.0 registry record](https://index.crates.io/no/ti/notify-rust) requires
-zbus 6. The existing libdbus backend and maintained Secret Service store above
-remain selected locally until that migration is validated. RustSec still marks
-the latest standalone
-[`zvariant` 5.15.1](https://crates.io/crates/zvariant/5.15.1),
-[`zvariant_derive` 5.15.1](https://crates.io/crates/zvariant_derive/5.15.1), and
-[`zbus_names` 4.3.5](https://crates.io/crates/zbus_names/4.3.5) unmaintained;
-a patch-only bump does not resolve their advisories.
+| Vendored package | Retire when |
+| --- | --- |
+| `tauri-plugin-opener` 2.5.5 | A stable opener release uses zbus 6 on Linux. |
+| `tauri-plugin-single-instance` 2.4.5 | [#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759) or an equivalent ships in a stable release with the same ownership and shutdown guarantees. |
+| `tauri-plugin-notification` 2.4.0 | [#3792](https://github.com/tauri-apps/plugins-workspace/pull/3792) or an equivalent ships in a stable release without zbus 5. |
 
 Keep the reviewed backports until a compatible replacement passes the
-source-aware audit, optimized GTK regressions, and all-platform validation.
+source-aware audit, Linux D-Bus regressions, and all-platform validation.
 Any required runtime-family change must also follow the Windows pin procedure
 below and pass the packaged Windows renderer/shutdown smoke gate. Do not
 silently upgrade, remove source fixes, or suppress an advisory.
@@ -2174,107 +1862,68 @@ silently upgrade, remove source fixes, or suppress an advisory.
 ### Re-evaluate the Windows runtime pin
 
 The exact npm, Cargo manifest, and Cargo lock versions are one coordinated
-workaround. Denote 0.7.2 moved to the Tauri 2.12 family; packaged Windows builds
+family. Denote 0.7.2 moved to the Tauri 2.12 family; packaged Windows builds
 then opened as a uniform black page and kept `denote.exe` alive after the last
-window closed. Restoring the complete 0.7.1 Tauri graph fixed both behaviors.
+window closed. Restoring the complete 0.7.1 Tauri 2.11 graph fixed both
+behaviors, and Denote stayed on it until the 2.13 family passed the gate below.
 Changing only Wry, only `tauri-utils`, or only the top-level Tauri crate is not a
 supported upgrade.
 
-Last upstream check: **2026-11-29**.
+Last upstream check: **2026-12-12**.
 
-The latest stable
+The pinned family is
 [Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0),
 [Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2), and
-[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0)
-release notes and manifests publish the GTK 0.19 migration, but no release
-notes identify a fix for both Denote regressions: a blank Windows renderer and
-a process that remains after the last window closes.
+[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0), with
+`tauri-utils` 2.11.0, tauri-build/codegen/macros 2.8.0, WebView2 0.39.1, and
+npm API and CLI 2.13.0. No upstream release note names a fix for both Denote
+regressions together.
 [Tauri issue #14846](https://github.com/tauri-apps/tauri/issues/14846) and
-[issue #16232](https://github.com/tauri-apps/tauri/issues/16232) remain open
-without evidence that both symptoms are fixed. The closed
-[Wry issue #1871](https://github.com/tauri-apps/wry/issues/1871) concerns a
-Linux WebKitGTK retention issue. Tao's Windows event-loop fixes in 0.38.0 do
-not address the blank renderer and orphaned process together. The new family
-also changes GTK and URLPattern requirements, so it remains only a candidate
-until the complete graph passes Denote's package-equivalent Windows renderer
-and shutdown smoke gate. The npm API 2.11.1, CLI 2.11.5, and complete Cargo
-runtime family therefore stay at their verified versions.
+[issue #16232](https://github.com/tauri-apps/tauri/issues/16232) are still open.
+The Windows changes published since the 2.12 family are narrower: Wry
+[0.57.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.57.2) through
+[0.57.4](https://github.com/tauri-apps/wry/releases/tag/wry-v0.57.4) fix
+subclass detaching, window-class registration, and drop-target teardown, and
+Tao 0.38.0 fixes an event-loop freeze and a `WM_PAINT` re-entrancy panic. The
+evidence for this family is therefore Denote's own gate: the packaged Windows
+renderer smoke in
+[CI run 48896572870](https://github.com/denote-io/denote/actions/runs/48896572870/job/150376512907)
+of [pull request #188](https://github.com/denote-io/denote/pull/188) rendered
+the Denote UI, closed the last window, and saw the process exit.
 
-- The Tauri 2.13.0 family uses GTK 0.19 / GLib 0.22 and
-  `tauri-utils` 2.11.0 with URLPattern `^0.6`; the matching
-  [Tauri manifest](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.0/crates/tauri/Cargo.toml)
-  and [utility manifest](https://github.com/tauri-apps/tauri/blob/tauri-v2.13.0/crates/tauri-utils/Cargo.toml)
-  document that graph.
-- [Tauri issues](https://github.com/tauri-apps/tauri/issues) had no identified
-  Windows blank-webview fix matching this regression.
-- [Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2)
-  release notes cover Android, Linux, and Apple-platform changes, not a fix
-  matching both Windows symptoms.
-- [Tauri's GTK migration issue](https://github.com/tauri-apps/tauri/issues/16264#issuecomment-6131842560)
-  and the merged
-  [Tao](https://github.com/tauri-apps/tao/pull/1332),
-  [Wry](https://github.com/tauri-apps/wry/pull/1843), and
-  [Tauri](https://github.com/tauri-apps/tauri/pull/16170) GTK migrations
-  establish the new GTK 0.19 graph, not a fix for Denote's Windows regressions.
-- Earlier investigations of
-  [Tauri issue #14846](https://github.com/tauri-apps/tauri/issues/14846),
-  [Tauri issue #16232](https://github.com/tauri-apps/tauri/issues/16232), and
-  [Wry issue #1871](https://github.com/tauri-apps/wry/issues/1871) found separate
-  Windows blank-webview or Linux WebKitGTK problems, not a matching fix.
+Tauri 2.13.0 also changes behavior Denote relies on only indirectly:
+
+- macOS and Linux load the app at `tauri://localhost/` instead of
+  `tauri://localhost`. The origin is unchanged, and Denote parses the URL
+  instead of comparing strings.
+- `muda` 0.22 runs the predefined Cut, Copy, Paste, Select All, Undo, and Redo
+  items through GTK and WebKitGTK instead of `libxdo`. Denote does not enable
+  `linux-libxdo`.
+- The minimum Rust version is 1.92.
 
 Any agent or contributor considering an upgrade must:
 
-1. Check those official release notes and issue trackers first. Link the exact
+1. Check the official release notes and issue trackers first. Link the exact
    upstream release, issue, or pull request evaluated and update the last-check
    date above; do not assume that `latest` contains a fix.
 2. Move the family together: `@tauri-apps/api`, `@tauri-apps/cli`, `tauri`,
    `tauri-build`, `tauri-codegen`, `tauri-macros`, `tauri-runtime`,
    `tauri-runtime-wry`, `tauri-utils`, Tao, Wry, and their WebView2 bindings.
    Use npm and Cargo to regenerate lockfiles; never hand-edit resolved versions.
+   Reseed `src-tauri/vendor/Cargo.lock` from the application lockfile.
 3. Run the JavaScript and Rust audits, full build/check suite, and all-platform
    CI. The package-equivalent Windows renderer smoke is mandatory: it must show
    Denote's dark UI, reject blank or browser-error frames, close the last window,
    and observe `denote.exe` exit.
-4. Remove or relax the exact pins only when the upstream evidence is cited and
-   the Windows gate passes. If the candidate fails, restore the known-good graph
-   exactly; never weaken, skip, or delete the smoke check to land an upgrade.
+4. Replace the exact pins only when the Windows gate passes and the evidence is
+   recorded here. If the candidate fails, restore the known-good graph exactly;
+   never weaken, skip, or delete the smoke check to land an upgrade.
 
-The 2026-10-24 migration analysis correctly found that maintained
-[GTK 0.19.0](https://crates.io/crates/gtk/0.19.0) uses GLib 0.22 and cannot be
-added beside a GTK 0.18 runtime because of incompatible transitive types and
-native `links` dependencies. Tauri 2.13.0, Wry 0.58.2, and Tao 0.38.0 now
-publish the coordinated GTK 0.19 family; use it only after the full runtime
-upgrade and the Windows renderer/shutdown gate pass.
-
-[Tauri 3.0.0-alpha.5](https://github.com/tauri-apps/tauri/releases/tag/tauri-v3.0.0-alpha.5)
-requires Rust 1.95, matching version-three runtime/plugins, and native plugin
-hooks that can run concurrently and require `Sync`. Its
-[Wry runtime manifest](https://github.com/tauri-apps/tauri/blob/tauri-v3.0.0-alpha.5/crates/tauri-runtime-wry/Cargo.toml)
-still uses
-GTK 0.18 and WebKitGTK 2.0: moving to that alpha alone does not fix the findings.
-The stable 2.13 family now provides GTK 0.19, so the alpha is not needed for
-that migration. A stable runtime upgrade must still cover Linux menus, dialogs,
-clipboard, deep links, single-instance behavior, updater shutdown, and
-vault/plugin lifecycles across all platforms. Do not relabel crates or suppress
-advisories to bypass this dependency boundary.
-
-[zbus 6](https://github.com/z-galaxy/zbus/issues/2043) merges the deprecated
-wire/name crates into `zbus::wire` and `zbus::names`. A direct dependency bump
-cannot remove the older graph: the released Tauri opener and single-instance
-plugins, notify-rust 4.18.2, secret-service, and zbus-secret-service-keyring-store
-still require zbus 5. The coordinated
-[Tauri plugin migration](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-and [single-instance update](https://github.com/tauri-apps/plugins-workspace/pull/3759)
-remain open. The earlier
-[combined dependency update](https://github.com/tauri-apps/plugins-workspace/pull/3722)
-was closed without merging, as was
-[notify-rust's earlier update](https://github.com/hoodie/notify-rust/pull/294).
-[Its newer migration](https://github.com/hoodie/notify-rust/pull/297) merged and
-shipped in 4.19.0; the compatible notification-backend candidate still needs
-the validation documented above.
-Until compatible published clients or separately reviewed source backports are
-adopted together, keep those warnings visible and preserve the Windows-safe
-runtime family.
+A stable runtime upgrade must still cover Linux menus, dialogs, clipboard, deep
+links, single-instance behavior, updater shutdown, and vault/plugin lifecycles
+across all platforms. Tauri 3 is still alpha and needs version-three plugins;
+it is not a candidate. Do not relabel crates or suppress advisories to bypass
+this dependency boundary.
 
 ## GitHub Actions validation
 

@@ -111,7 +111,7 @@ npm run check:plugin-downloads
 | --- | --- |
 | Gitleaks 8.30.1 history scan (checksum-verified binary) | No leaks in 559 commits |
 | npm audit, high severity | 0 vulnerabilities |
-| Source-aware Rust audit | Passes. The version-based GLib 0.18.5 [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429) warning stays visible; release-mode regression tests verify the [local source fix](development.md#rust-dependency-audits-and-linux-backports) |
+| Source-aware Rust audit | Passes with no warnings as of 2026-12-12. GLib 0.22.11 from the registry resolves [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429); see the [backport policy](development.md#rust-dependency-audits-and-linux-backports) |
 | Catalog, bundles, trusted publisher, release URLs, import boundary | 20 plugins and bundles valid |
 | Every published plugin archive against its size, SHA-256, manifest, and guide | 20 archives verified |
 

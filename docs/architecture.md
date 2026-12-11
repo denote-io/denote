@@ -3,12 +3,12 @@
 Denote is a Tauri v2 desktop application with a React 19 and TypeScript
 frontend plus a Rust native core.
 
-Windows production builds pin the last verified Tauri 2.11 runtime family:
-Tauri 2.11.6, runtime 2.11.3, runtime-wry 2.11.4, Tao 0.35.3, and Wry 0.55.1.
-The matching build/codegen/macro crates stay at 2.6.3 and `tauri-utils` at
-2.9.3. The Tauri 2.12 family, including `tauri-utils` 2.10, can create an
-entirely blank Windows webview and leave the native process alive after its last
-window closes. CI therefore builds the package-equivalent application, captures
+Production builds pin one verified Tauri 2.13 runtime family: Tauri 2.13.0,
+runtime and runtime-wry 2.13.0, Tao 0.38.0, and Wry 0.58.2. The matching
+build/codegen/macro crates stay at 2.8.0 and `tauri-utils` at 2.11.0. The Tauri
+2.12 family, including `tauri-utils` 2.10, created an entirely blank Windows
+webview and left the native process alive after its last window closed. CI
+therefore builds the package-equivalent application, captures
 its client area, requires the dark Denote surface rather than a uniform frame
 or browser error page, then closes the window and requires the process to exit.
 A newer runtime may replace the pin only when that gate passes.
@@ -16,26 +16,20 @@ A newer runtime may replace the pin only when that gate passes.
 procedure; dependency automation or an agent must follow it before changing any
 member of this family.
 
-Seven source-level compatibility backports in `src-tauri/vendor/` preserve that
-runtime graph while fixing GLib's mutable iterator out-argument and replacing
-the unmaintained macro-error, Unicode-property, and split D-Bus dependencies.
+That family uses the maintained GTK 0.19 / GLib 0.22 bindings and URLPattern
+0.6 from the registry. Three source-level compatibility backports remain in
+`src-tauri/vendor/`: the Tauri opener, single-instance, and notification
+plugins, which replace the unmaintained split D-Bus dependencies on Linux.
 Original crate names, versions, licenses, and source provenance remain intact. The
 application reaches them only through `[patch.crates-io]`, so dependency
 automation cannot edit them; their regression tests run in the separate
-`src-tauri/vendor/` test workspace, and GTK-specific tests run optimized on Linux. The source-aware audit also scans the backports'
-original registry identities because RustSec skips path packages. The
-version-based GLib advisory remains visible, and CI rejects unmaintained
-dependencies and yanked versions. Both audit passes fetch registry metadata,
-including the backports' published identities; missing metadata, failed lookups,
-or other incomplete-check diagnostics fail the wrapper even if `cargo-audit`
-returns zero. `docs/development.md` records each
-backport, original archive digest, and validation command.
-
-GTK regression builds use exact source copies in a temporary two-crate
-workspace, derived offline from the reviewed lockfile and checked against the
-application's resolved identities. This keeps application-only patches out of
-nested compile-test graphs without changing production resolution. Compiler
-warnings are denied rather than hidden, and optimized safety coverage remains.
+`src-tauri/vendor/` test workspace. The source-aware audit also scans the
+backports' original registry identities because RustSec skips path packages.
+CI rejects unmaintained dependencies and yanked versions. Both audit passes
+fetch registry metadata, including the backports' published identities; missing
+metadata, failed lookups, or other incomplete-check diagnostics fail the wrapper
+even if `cargo-audit` returns zero. `docs/development.md` records each
+backport, original archive digest, retirement condition, and validation command.
 
 The Linux opener and single-instance adapters use maintained `zbus` 6 on
 Tauri's persistent Tokio runtime. Their synchronous entry points run outside an

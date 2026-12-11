@@ -213,7 +213,7 @@ platform-specific checks, and release packaging.
 Run Rust audits with `node scripts/audit-rust-dependencies.mjs` so local
 compatibility backports remain visible to RustSec. The
 [backport policy](docs/development.md#rust-dependency-audits-and-linux-backports)
-records their provenance, remaining version-based warning, and required checks.
+records their provenance, retirement conditions, and required checks.
 
 - [Built-in user guide](docs/user-guide/Welcome.md)
 - [Complete feature reference](docs/user-guide/docs/Feature%20reference.md)

@@ -16,21 +16,21 @@ Rust. Do not skip this check or assume the previous check is still current.**
 
 Inspect `src-tauri/vendor/` and `[patch.crates-io]` in `src-tauri/Cargo.toml`.
 Check official crate releases, upstream release notes, issues/pull requests, and
-RustSec for **every vendored library**, currently `glib`, `glib-macros`,
-`gtk3-macros`, `urlpattern`, `tauri-plugin-notification`, `tauri-plugin-opener`,
-and `tauri-plugin-single-instance`. Look specifically for a published upstream
-fix or maintained replacement that can remove each local backport.
+RustSec for **every vendored library**, currently `tauri-plugin-notification`,
+`tauri-plugin-opener`, and `tauri-plugin-single-instance`. Look specifically for
+a published upstream fix or maintained replacement that can remove each local
+backport.
 
 Record the check date, versions examined, exact upstream links, and the outcome
 in **Vendored-library availability check** in `docs/development.md`. Explicitly
 report any compatible fix found; otherwise record why the backport remains
 necessary. A newer version alone is not evidence of a compatible fix.
 
-Do not remove a backport until its documented source-aware audit, optimized
-regression tests, and all-platform checks pass. Preserve the Windows-safe Tauri
-family and follow **Re-evaluate the Windows runtime pin** before changing any
-related version. Never hide the remaining GLib advisory, relabel a crate, or
-invent a patched version to make an audit look clean.
+Do not remove a backport until its documented source-aware audit, regression
+tests, and all-platform checks pass. Preserve the Windows-safe Tauri family and
+follow **Re-evaluate the Windows runtime pin** before changing any related
+version. Never hide an advisory, relabel a crate, or invent a patched version to
+make an audit look clean.
 
 ## Interface and copy
 
@@ -55,9 +55,10 @@ patterns instead of inventing a one-off treatment:
 
 ## Windows Tauri runtime pin
 
-Denote pins the complete Windows-safe Tauri 2.11 dependency family. Tauri 2.12,
-including `tauri-utils` 2.10 and Wry 0.57, produced a completely blank Windows
-webview and left `denote.exe` running after its last window closed.
+Denote pins the complete Tauri 2.13 dependency family, which passed the
+packaged Windows renderer smoke gate. Tauri 2.12, including `tauri-utils` 2.10
+and Wry 0.57, produced a completely blank Windows webview and left `denote.exe`
+running after its last window closed.
 
 Before changing any `@tauri-apps/*`, `tauri*`, Tao, Wry, WebView2, URL-pattern,
 or related lockfile version, an agent must first check the current official
