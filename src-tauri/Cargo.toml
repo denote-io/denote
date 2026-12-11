@@ -22,24 +22,20 @@ exclude = ["target", "vendor"]
 resolver = "3"
 
 [patch.crates-io]
-glib = { path = "vendor/glib" }
-glib-macros = { path = "vendor/glib-macros" }
-gtk3-macros = { path = "vendor/gtk3-macros" }
 tauri-plugin-notification = { path = "vendor/tauri-plugin-notification" }
 tauri-plugin-opener = { path = "vendor/tauri-plugin-opener" }
 tauri-plugin-single-instance = { path = "vendor/tauri-plugin-single-instance" }
-urlpattern = { path = "vendor/urlpattern" }
 
 [build-dependencies]
 # Windows workaround: check Tauri/Wry upstream and follow docs/development.md
 # "Re-evaluate the Windows runtime pin" before changing this dependency family.
-tauri-build = { version = "=2.6.3", features = [] }
+tauri-build = { version = "=2.8.0", features = [] }
 sha2 = "0.11.0"
 hex = "0.4.3"
 
 [dependencies]
-tauri = { version = "=2.11.6", features = [] }
-tauri-runtime = "=2.11.3"
+tauri = { version = "=2.13.0", features = [] }
+tauri-runtime = "=2.13.0"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
@@ -85,7 +81,7 @@ tauri-plugin-updater = { version = "2", default-features = false, features = ["r
 tauri-plugin-deep-link = "2"
 
 [dev-dependencies]
-tauri = { version = "=2.11.6", default-features = false, features = ["test"] }
+tauri = { version = "=2.13.0", default-features = false, features = ["test"] }
 
 [target."cfg(unix)".dependencies]
 portable-pty = "0.9.0"
