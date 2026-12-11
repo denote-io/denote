@@ -746,7 +746,7 @@ Columns use flat sidebar-toned surfaces with one-pixel borders. Cards use the
 raised panel tone and tight four-pixel corners; they remain compact work items,
 not decorative dashboard cards. Board and column titles stay visually stronger
 than metadata. Card Markdown is shown as wrapped plain text, with note links as
-text buttons and hashtags as compact semantic pills. Columns share the available
+inline text links and hashtags as compact semantic pills. Columns share the available
 width and text never clips sideways; the board scrolls horizontally only when
 its columns reach their minimum width.
 

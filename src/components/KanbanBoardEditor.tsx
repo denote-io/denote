@@ -1601,12 +1601,12 @@ function CardView({
             type="button"
             className="kanban-title-button"
             title={title}
+            style={detailsExpanded ? undefined : titleClamp(titleLines)}
+            data-lines={detailsExpanded ? undefined : titleLines}
             disabled={editingDisabled}
             onClick={(event) => onEdit(event.currentTarget, "title")}
           >
-            <span style={{ WebkitLineClamp: detailsExpanded ? "unset" : titleLines }}>
-              {title}
-            </span>
+            <span>{title}</span>
           </button>
           {completed && !checkbox ? <span className="sr-only">Done</span> : null}
         </h3>
@@ -1652,6 +1652,11 @@ function CardView({
       </button>
     </article>
   );
+}
+
+/** The title button and its text share one line limit. */
+function titleClamp(lines: number): React.CSSProperties {
+  return { "--kanban-title-lines": lines } as React.CSSProperties;
 }
 
 /** A checkbox shows only for a title written as `[ ] Title` or `[x] Title`. */
@@ -1719,14 +1724,22 @@ function renderCardBody(
     const href = match[2].trim();
     if (links.has(`${label}\u0000${href}`)) {
       content.push(
-        <button
+        // A button is laid out as one box and would leave the line it cannot fit on.
+        <span
           key={`${start}:${label}:${href}`}
-          type="button"
+          role="link"
+          tabIndex={0}
           className="kanban-card__inline-link"
           onClick={() => onLinkOpen(href, label)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onLinkOpen(href, label);
+            }
+          }}
         >
           {label || href}
-        </button>,
+        </span>,
       );
     } else {
       content.push(match[0]);

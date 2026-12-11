@@ -241,7 +241,7 @@ describe("KanbanBoardEditor", () => {
     expect(details).toHaveAttribute("aria-expanded", "true");
     expect(screen.queryByRole("textbox", { name: "Card details (Markdown)" }))
       .not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Specification" }));
+    await user.click(screen.getByRole("link", { name: "Specification" }));
     expect(onLinkOpen).toHaveBeenCalledWith("Specification.md", "Specification");
     expect(edit).not.toHaveBeenCalled();
     expect(onChange).not.toHaveBeenCalled();
@@ -409,7 +409,7 @@ describe("KanbanBoardEditor", () => {
       screen.getByRole("list", { name: "Tags for Write specification" }),
     ).toHaveTextContent("#planning");
 
-    const link = screen.getByRole("button", { name: "Specification" });
+    const link = screen.getByRole("link", { name: "Specification" });
     expect(link.closest(".kanban-card__body")).toBeInTheDocument();
     await user.click(link);
     expect(onLinkOpen).toHaveBeenCalledWith(
@@ -548,7 +548,9 @@ describe("KanbanBoardEditor", () => {
     });
     expect(KANBAN_CARD_PREVIEW_LINES).toBe(3);
     // One line goes to the details and one to the tags.
-    expect(screen.getByText("Write specification")).toHaveStyle({ WebkitLineClamp: "1" });
+    const cardTitle = screen.getByRole("button", { name: "Write specification" });
+    expect(cardTitle.style.getPropertyValue("--kanban-title-lines")).toBe("1");
+    expect(cardTitle).toHaveAttribute("data-lines", "1");
     await user.click(preview);
     expect(
       screen.getByRole("textbox", {
@@ -585,7 +587,7 @@ describe("KanbanBoardEditor", () => {
     });
 
     await user.click(
-      await screen.findByRole("button", { name: "Specification" }),
+      await screen.findByRole("link", { name: "Specification" }),
     );
     expect(onLinkOpen).toHaveBeenCalledWith(
       "Specification.md",
@@ -596,6 +598,10 @@ describe("KanbanBoardEditor", () => {
         name: "Card details (Markdown)",
       }),
     ).not.toBeInTheDocument();
+
+    screen.getByRole("link", { name: "Specification" }).focus();
+    await user.keyboard("{Enter}");
+    expect(onLinkOpen).toHaveBeenCalledTimes(2);
 
     await user.click(
       screen.getByRole("button", {
