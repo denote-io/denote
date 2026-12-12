@@ -1,0 +1,58 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "Denote Linux package Tauri GStreamer plugin 0.0.2",
+  "documentNamespace": "https://github.com/denote-io/denote/sbom/tauri-gstreamer-plugin-0.0.2",
+  "creationInfo": {
+    "created": "2026-12-12T00:00:00Z",
+    "creators": [
+      "Tool: Denote release packaging"
+    ]
+  },
+  "packages": [
+    {
+      "name": "gst-plugin-tauri",
+      "SPDXID": "SPDXRef-Package-GstPluginTauri",
+      "versionInfo": "0.0.2",
+      "downloadLocation": "https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/tag/gst-plugin-tauri-v0.0.2",
+      "filesAnalyzed": false,
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "licenseDeclared": "MIT OR Apache-2.0",
+      "copyrightText": "Copyright (c) 2017 - Present Tauri Apps Contributors",
+      "externalRefs": [
+        {
+          "referenceCategory": "VCS",
+          "referenceType": "vcs",
+          "referenceLocator": "git+https://github.com/tauri-apps/tauri-gstreamer-plugin@17eb91d8402ed0286ed0be6a086acad8e10e6c15"
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "fileName": "libgsttauriasset-x86_64.so",
+      "SPDXID": "SPDXRef-File-LinuxX64",
+      "checksums": [
+        {
+          "algorithm": "SHA256",
+          "checksumValue": "7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8"
+        }
+      ],
+      "licenseConcluded": "MIT OR Apache-2.0",
+      "copyrightText": "Copyright (c) 2017 - Present Tauri Apps Contributors"
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-Package-GstPluginTauri"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-GstPluginTauri",
+      "relationshipType": "GENERATES",
+      "relatedSpdxElement": "SPDXRef-File-LinuxX64"
+    }
+  ]
+}

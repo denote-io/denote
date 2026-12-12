@@ -46,6 +46,34 @@ describe("release workflow", () => {
     ).toHaveLength(1);
   });
 
+  it("verifies the packaged GStreamer plugin in the DEB and RPM after extraction", () => {
+    const buildJob = workflow.slice(
+      workflow.indexOf("\n  build:\n"),
+      workflow.indexOf("\n  publish:\n"),
+    );
+    const debSmoke = buildJob.indexOf("- name: Smoke test installed Linux package");
+    const pluginStart = buildJob.indexOf("- name: Verify packaged GStreamer plugin");
+    const pluginStep = buildJob.slice(
+      pluginStart,
+      buildJob.indexOf("- name: Smoke test installed macOS disk image"),
+    );
+
+    expect(debSmoke).toBeGreaterThan(-1);
+    expect(pluginStart).toBeGreaterThan(debSmoke);
+    expect(pluginStep).toContain(
+      "if: runner.os == 'Linux' && hashFiles('scripts/linux-gstreamer-plugin.mjs') != ''",
+    );
+    expect(pluginStep).toContain(
+      'node scripts/linux-gstreamer-plugin.mjs verify "${RUNNER_TEMP}/denote-deb" "${{ matrix.target }}"',
+    );
+    expect(pluginStep).toContain(
+      'node scripts/linux-gstreamer-plugin.mjs verify "${RUNNER_TEMP}/denote-rpm" "${{ matrix.target }}"',
+    );
+    expect(workflow).toContain(
+      "cp docs/legal/tauri-gstreamer-plugin/* release-assets/",
+    );
+  });
+
   it.each([
     ["LF", "\n"],
     ["CRLF", "\r\n"],

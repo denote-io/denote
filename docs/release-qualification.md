@@ -116,7 +116,12 @@ npm run check:plugin-downloads
 | Every published plugin archive against its size, SHA-256, manifest, and guide | 20 archives verified |
 
 Release builds additionally publish SHA-256 checksum files, SBOMs, and build
-provenance for every package. The vendored-library availability check in
+provenance for every package. Linux DEB and RPM packages contain one prebuilt
+third-party file that the Tauri bundler adds and Denote never loads,
+`libgsttauriasset.so`. Each release build verifies it against a pinned size and
+SHA-256 and publishes its notice and SPDX SBOM; see
+[Packaged GStreamer plugin](development.md#packaged-gstreamer-plugin). The
+plugin first shipped, unverified, in 1.1.4. The vendored-library availability check in
 [development](development.md#vendored-library-availability-check) records why
 each local backport remains.
 

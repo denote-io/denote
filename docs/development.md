@@ -1900,6 +1900,14 @@ Tauri 2.13.0 also changes behavior Denote relies on only indirectly:
   items through GTK and WebKitGTK instead of `libxdo`. Denote does not enable
   `linux-libxdo`.
 - The minimum Rust version is 1.92.
+- The Tauri CLI bundler downloads a prebuilt GStreamer plugin,
+  `libgsttauriasset.so` from
+  [gst-plugin-tauri 0.0.2](https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/tag/gst-plugin-tauri-v0.0.2),
+  into every DEB and RPM at `usr/lib/Denote/gstreamer-1.0/`. The bundler pins
+  its SHA-256 and has no setting to leave it out. Denote never loads it,
+  because Tauri only adds that directory to `GST_PLUGIN_PATH` when the `tauri`
+  crate has the `protocol-asset` feature. See
+  [Packaged GStreamer plugin](#packaged-gstreamer-plugin).
 
 Any agent or contributor considering an upgrade must:
 
@@ -1911,6 +1919,8 @@ Any agent or contributor considering an upgrade must:
    `tauri-runtime-wry`, `tauri-utils`, Tao, Wry, and their WebView2 bindings.
    Use npm and Cargo to regenerate lockfiles; never hand-edit resolved versions.
    Reseed `src-tauri/vendor/Cargo.lock` from the application lockfile.
+   A new `@tauri-apps/cli` also needs the
+   [packaged GStreamer plugin](#packaged-gstreamer-plugin) pin re-checked.
 3. Run the JavaScript and Rust audits, full build/check suite, and all-platform
    CI. The package-equivalent Windows renderer smoke is mandatory: it must show
    Denote's dark UI, reject blank or browser-error frames, close the last window,
@@ -1924,6 +1934,62 @@ links, single-instance behavior, updater shutdown, and vault/plugin lifecycles
 across all platforms. Tauri 3 is still alpha and needs version-three plugins;
 it is not a candidate. Do not relabel crates or suppress advisories to bypass
 this dependency boundary.
+
+### Packaged GStreamer plugin
+
+Since Tauri CLI 2.13.0 the bundler adds one prebuilt third-party file to every
+DEB and RPM: `usr/lib/Denote/gstreamer-1.0/libgsttauriasset.so`, the plugin
+WebKitGTK needs to play media over `asset://`. The bundler downloads it at
+bundle time from the `tauri-apps/tauri-gstreamer-plugin` release it hardcodes,
+checks the SHA-256 it hardcodes, and offers no opt-out for those two formats.
+The AppImage gets it only with `bundleMediaFramework`, which Denote does not
+set. Denote builds `tauri` without `protocol-asset`, so the runtime never puts
+the directory on `GST_PLUGIN_PATH` and the file stays unused.
+
+Denote tracks the file instead of trusting the bundler silently:
+
+- `scripts/linux-gstreamer-plugin.mjs` holds the pin: Tauri CLI version, plugin
+  version, source tag and commit, license, installed path, size, and SHA-256
+  for each Linux release target.
+- The release workflow extracts the built DEB and RPM and runs
+  `node scripts/linux-gstreamer-plugin.mjs verify <extracted-root> <target>`
+  on each. It fails unless the package holds exactly one `gstreamer-1.0`
+  directory, at the pinned path, containing only the pinned file with the
+  pinned size and digest. `rpm2cpio` exits 1 on Tauri-built RPMs even after a
+  complete copy, because the bundler writes no archive size tag, so that step
+  relies on `cpio` and the digest check instead of the `rpm2cpio` status.
+- `docs/legal/tauri-gstreamer-plugin/` holds the notice and SPDX SBOM that
+  every release publishes as `NOTICE-tauri-gstreamer-plugin.md` and
+  `tauri-gstreamer-plugin-<version>.spdx.json`.
+- `scripts/linux-gstreamer-plugin.test.mjs` fails when `@tauri-apps/cli` no
+  longer matches the pinned version, or when the notice or SBOM disagree with
+  the pin.
+
+When that test fails after a Tauri CLI bump:
+
+1. Read `crates/tauri-bundler/src/bundle/linux/gst_plugin.rs` at the new
+   `tauri-cli-v<version>` tag for the release URL, file name, and hashes, and
+   `debian.rs` and `rpm.rs` for the installed path.
+2. Update the pin in `scripts/linux-gstreamer-plugin.mjs`, including
+   `tauriCliVersion`, and resolve the source tag to its commit.
+3. Update the notice, and rename and update the SBOM, to match.
+4. If the bundler gained a way to leave the plugin out, prefer that: disable
+   it, then remove the pin, the verification step, the notice, and the SBOM.
+
+To inspect a published package by hand (the RPM command needs libarchive's
+`tar`: the default `tar` on macOS, `bsdtar` on Linux):
+
+```bash
+ar -p Denote_<version>_amd64.deb data.tar.gz | tar -tvf - | grep gst
+```
+
+```bash
+tar -tvf Denote-<version>-1.x86_64.rpm | grep gst
+```
+
+Enabling the asset protocol later would make Denote load this plugin. Treat
+that as a security-relevant change: the plugin reads requested files itself
+instead of going through the asset protocol handler.
 
 ## GitHub Actions validation
 
@@ -2090,7 +2156,7 @@ tampering and the wrong main-app entitlement. Run the focused checks with:
 ```bash
 npm exec --no -- vitest run scripts/macos-bundle.test.mjs \
   scripts/release-workflow.test.mjs scripts/updater-release.test.mjs \
-  scripts/release-checksums.test.mjs
+  scripts/release-checksums.test.mjs scripts/linux-gstreamer-plugin.test.mjs
 ```
 
 These macOS packaging fixtures require macOS, Clang, and the installed Tauri
@@ -2099,7 +2165,9 @@ signing/notarization and Windows Authenticode remain unconfigured by default.
 Ad-hoc signatures seal bundle contents but are not notarization or a Gatekeeper
 trust guarantee. The jobs
 still prepare and verify on-demand tool assets for each target, assert installed
-packages contain metadata but no tool or plugin archive, generate checksums and
+packages contain metadata but no tool or plugin archive, verify the
+[packaged GStreamer plugin](#packaged-gstreamer-plugin) in the DEB and RPM,
+generate checksums and
 SPDX SBOMs, attest bundles and tool assets, and publish Git's corresponding
 source archive and signature. Checksum generation
 selects only the package formats uploaded for that platform. It keeps every
