@@ -346,6 +346,21 @@ jobs:
           "$extracted/git/bin/git" --version | grep -F "git version 2.55.0"
           "$extracted/gh/bin/gh" version | grep -F "gh version 2.99.0"
 
+      - name: Verify packaged GStreamer plugin
+        if: runner.os == 'Linux' && hashFiles('scripts/linux-gstreamer-plugin.mjs') != ''
+        shell: bash
+        run: |
+          node scripts/linux-gstreamer-plugin.mjs verify "${RUNNER_TEMP}/denote-deb" "${{ matrix.target }}"
+          mkdir "${RUNNER_TEMP}/denote-rpm"
+          # rpm2cpio exits 1 after a complete copy because the Tauri bundler
+          # writes no archive size tag, so cpio and the digest check decide.
+          set +o pipefail
+          rpm2cpio src-tauri/target/${{ matrix.target }}/release/bundle/rpm/*.rpm |
+            (cd "${RUNNER_TEMP}/denote-rpm" &&
+              cpio --extract --make-directories --no-absolute-filenames --quiet)
+          set -o pipefail
+          node scripts/linux-gstreamer-plugin.mjs verify "${RUNNER_TEMP}/denote-rpm" "${{ matrix.target }}"
+
       - name: Smoke test installed macOS disk image
         if: runner.os == 'macOS'
         shell: bash
@@ -572,6 +587,9 @@ jobs:
           echo "8673501946204c38ebfed09603c1f3a041ed8d12b31f0aa06a474d41e359e254  release-assets/git-2.55.0.tar.sign" |
             shasum -a 256 --check
           cp bundled-tools.lock.json docs/legal/bundled-tools/* release-assets/
+          if [[ -d docs/legal/tauri-gstreamer-plugin ]]; then
+            cp docs/legal/tauri-gstreamer-plugin/* release-assets/
+          fi
 
       - name: Create release with all bundles
         env:

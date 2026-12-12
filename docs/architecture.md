@@ -2027,7 +2027,11 @@ SBOM attestations. Release checksums enumerate
 only the package files that publication uploads. The public checksum file uses
 their release-asset filenames, while the attestation input keeps one subject per
 SHA-256 digest because GitHub rejects repeated digests in a single statement. Installed-package
-smoke tests assert that tool archives are absent from the installer. The build
+smoke tests assert that tool archives are absent from the installer. The Tauri
+bundler adds a prebuilt GStreamer plugin for `asset://` media to every DEB and
+RPM; Denote builds without the asset protocol and never loads it, and the Linux
+job verifies the packaged file against the pin in
+`scripts/linux-gstreamer-plugin.mjs` and publishes its notice and SBOM. The build
 checks out this release helper from the workflow commit separately from the
 immutable release source, so a manual retry can repair release infrastructure
 without moving an existing tag. Its explicit SLSA predicate records both the
