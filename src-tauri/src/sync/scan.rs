@@ -3,10 +3,10 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::{ErrorKind, Read},
+    io::{self, ErrorKind, Read},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicBool, Ordering},
-    time::UNIX_EPOCH,
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use unicode_normalization::UnicodeNormalization;
@@ -172,14 +172,18 @@ pub(crate) fn nfc(value: &str) -> String {
 }
 
 pub(crate) fn fingerprint(metadata: &fs::Metadata) -> Fingerprint {
+    fingerprint_of(metadata.len(), metadata.modified())
+}
+
+fn fingerprint_of(size: u64, modified: io::Result<SystemTime>) -> Fingerprint {
     Fingerprint {
-        size: metadata.len(),
-        mtime_ns: modified_ns(metadata),
+        size,
+        mtime_ns: modified_ns(modified),
     }
 }
 
-fn modified_ns(metadata: &fs::Metadata) -> i64 {
-    match metadata.modified() {
+fn modified_ns(modified: io::Result<SystemTime>) -> i64 {
+    match modified {
         Ok(time) => match time.duration_since(UNIX_EPOCH) {
             Ok(duration) => i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX),
             Err(error) => i64::try_from(error.duration().as_nanos())
@@ -190,10 +194,10 @@ fn modified_ns(metadata: &fs::Metadata) -> i64 {
     }
 }
 
-pub(crate) fn file_mode(metadata: &fs::Metadata) -> u32 {
+pub(crate) fn file_mode(metadata: &walkdir::Metadata) -> u32 {
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use walkdir::os::unix::PermissionsExt;
         if metadata.permissions().mode() & 0o111 != 0 {
             return 0o755;
         }
@@ -313,7 +317,7 @@ pub(crate) fn walk_vault(root: &Path, cancel: &AtomicBool) -> AppResult<VaultWal
                 "The vault has more than {MAX_VAULT_FILES} files, which exceeds the sync limit"
             )));
         }
-        let fingerprint = fingerprint(&metadata);
+        let fingerprint = fingerprint_of(metadata.len(), metadata.modified());
         walk.files.insert(
             key,
             LocalFile {
