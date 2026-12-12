@@ -225,13 +225,6 @@ jobs:
         if: runner.os == 'Windows'
         run: npm run tauri build -- --no-bundle
 
-      - name: URL pattern backport tests
-        run: cargo test --manifest-path src-tauri/vendor/Cargo.toml --target-dir src-tauri/target --locked --package urlpattern
-
-      - name: GTK backport tests
-        if: runner.os == 'Linux'
-        run: node scripts/test-gtk-backports.mjs
-
       - name: Linux D-Bus backport tests
         if: runner.os == 'Linux'
         env:

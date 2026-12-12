@@ -6,18 +6,6 @@ import { stripVTControlCharacters } from "node:util";
 
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
 const backports = new Map([
-  ["glib", {
-    version: "0.18.5",
-    checksum: "233daaf6e83ae6a12a52055f568f9d7cf4671dabb78ff9560ab6da230ce00ee5",
-  }],
-  ["glib-macros", {
-    version: "0.18.5",
-    checksum: "0bb0228f477c0900c880fd78c8759b95c7636dbd7842707f49e132378aa2acdc",
-  }],
-  ["gtk3-macros", {
-    version: "0.18.2",
-    checksum: "52ff3c5b21f14f0736fed6dcfc0bfb4225ebf5725f3c0209edeec181e4d73e9d",
-  }],
   ["tauri-plugin-notification", {
     version: "2.4.0",
     checksum: "ad2fd40946aef810c4be9fd33a2d1b9b397cb79042b2d21c81a0a8f204354fd1",
@@ -29,10 +17,6 @@ const backports = new Map([
   ["tauri-plugin-single-instance", {
     version: "2.4.5",
     checksum: "db817fe9295e19b7d8357e900af31edb93703dd9fb6de524b007b47b6afc63b0",
-  }],
-  ["urlpattern", {
-    version: "0.3.0",
-    checksum: "70acd30e3aa1450bc2eece896ce2ad0d178e9c079493819301573dae3c37ba6d",
   }],
 ]);
 
@@ -246,8 +230,8 @@ function audit() {
   runCargoAudit(lockfile, undefined, ignores);
 
   // RustSec skips path sources. Audit their original registry identities too,
-  // without changing Cargo.lock or hiding the version-based GLib advisory.
-  console.log("Auditing published backport baselines; optimized tests verify the GLib source fix.");
+  // without changing Cargo.lock.
+  console.log("Auditing published backport baselines.");
   runCargoAudit("-", projected, ignores);
 
   console.log("Auditing backport test dependencies.");

@@ -19,13 +19,9 @@ vi.mock("node:child_process", async (importOriginal) => ({
 
 const root = resolve("synthetic-native");
 const versions = {
-  glib: "0.18.5",
-  "glib-macros": "0.18.5",
-  "gtk3-macros": "0.18.2",
   "tauri-plugin-notification": "2.4.0",
   "tauri-plugin-opener": "2.5.5",
   "tauri-plugin-single-instance": "2.4.5",
-  urlpattern: "0.3.0",
 };
 
 function metadata(workspace = root) {
@@ -61,14 +57,14 @@ const registry = "registry+https://github.com/rust-lang/crates.io-index";
 function testMetadata() {
   const input = metadata();
   input.packages = input.packages.filter((entry) => entry.name in versions);
-  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.11.6", source: registry });
+  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.13.0", source: registry });
   input.workspace_members = input.packages.filter((entry) => entry.source === null).map((entry) => entry.id);
   return input;
 }
 
 function shippedMetadata() {
   const input = metadata();
-  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.11.6", source: registry });
+  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.13.0", source: registry });
   return input;
 }
 
@@ -108,7 +104,7 @@ describe("Rust source-backport audit", () => {
 
   it("keeps backports patch-only so dependency automation cannot edit their manifests", () => {
     const input = metadata();
-    input.workspace_members.push("synthetic-glib");
+    input.workspace_members.push("synthetic-tauri-plugin-opener");
     expect(() => verifyResolvedBackports(input, root)).toThrow(/patch-only/);
   });
 
@@ -118,9 +114,9 @@ describe("Rust source-backport audit", () => {
     });
 
     it.each([
-      ["a missing member", (input) => { input.workspace_members.shift(); }, /glib/],
+      ["a missing member", (input) => { input.workspace_members.shift(); }, /tauri-plugin-notification/],
       ["an extra member", (input) => { input.workspace_members.push("synthetic-tauri"); }, /only the reviewed/],
-      ["a registry backport", (input) => { input.packages[0].source = registry; }, /glib/],
+      ["a registry backport", (input) => { input.packages[0].source = registry; }, /tauri-plugin-notification/],
       ["a Git dependency", (input) => {
         input.packages.push({ id: "synthetic-git", name: "synthetic-git", source: "git+https://example.invalid/synthetic" });
       }, /Unreviewed/],
@@ -202,8 +198,8 @@ describe("Rust source-backport audit", () => {
       expect(spawnSync.mock.calls[0][1].slice(-2)).toEqual(["--ignore", "RUSTSEC-2026-0543"]);
     });
 
-    it("keeps the version-based unsoundness warning visible without ignoring its advisory", () => {
-      const diagnostic = "Crate: glib\nWarning: unsound\nID: RUSTSEC-2024-0429\n" +
+    it("keeps an allowed informational warning visible without ignoring its advisory", () => {
+      const diagnostic = "Crate: synthetic-crate\nWarning: unsound\nID: RUSTSEC-0000-0000\n" +
         "warning: 1 allowed warning found\n";
       vi.mocked(spawnSync).mockReturnValue(result({ stderr: diagnostic }));
 
@@ -251,7 +247,7 @@ describe("Rust source-backport audit", () => {
   it("rejects inactive vendor lockfiles that can retain an unaudited dependency graph", () => {
     const workspace = mkdtempSync(join(tmpdir(), "denote-synthetic-audit-"));
     try {
-      const vendor = join(workspace, "vendor", "glib");
+      const vendor = join(workspace, "vendor", "tauri-plugin-opener");
       mkdirSync(vendor, { recursive: true });
       writeFileSync(join(vendor, "Cargo.lock"), lockfile());
       expect(() => verifyResolvedBackports(metadata(workspace), workspace))
@@ -270,27 +266,27 @@ describe("Rust source-backport audit", () => {
 
   it.each([
     ["registry source", (entry) => { entry.source = "registry+https://github.com/rust-lang/crates.io-index"; }],
-    ["different version", (entry) => { entry.version = "0.20.0"; }],
+    ["different version", (entry) => { entry.version = "2.7.3"; }],
     ["unapproved path", (entry) => { entry.manifest_path = join(root, "unapproved", "Cargo.toml"); }],
   ])("rejects a backport with %s", (_label, change) => {
     const input = metadata();
-    change(input.packages.find((entry) => entry.name === "glib"));
-    expect(() => verifyResolvedBackports(input, root)).toThrow(/glib/);
+    change(input.packages.find((entry) => entry.name === "tauri-plugin-opener"));
+    expect(() => verifyResolvedBackports(input, root)).toThrow(/tauri-plugin-opener/);
   });
 
   it("rejects missing or duplicate packages rather than auditing a detached test copy", () => {
     const missing = metadata();
-    missing.packages = missing.packages.filter((entry) => entry.name !== "glib");
-    expect(() => verifyResolvedBackports(missing, root)).toThrow(/glib/);
+    missing.packages = missing.packages.filter((entry) => entry.name !== "tauri-plugin-opener");
+    expect(() => verifyResolvedBackports(missing, root)).toThrow(/tauri-plugin-opener/);
 
     const duplicate = metadata();
-    duplicate.packages.push({ ...duplicate.packages.find((entry) => entry.name === "glib") });
-    expect(() => verifyResolvedBackports(duplicate, root)).toThrow(/glib/);
+    duplicate.packages.push({ ...duplicate.packages.find((entry) => entry.name === "tauri-plugin-opener") });
+    expect(() => verifyResolvedBackports(duplicate, root)).toThrow(/tauri-plugin-opener/);
   });
 
-  it("does not make GTK a default macOS or Windows build requirement", () => {
+  it("does not make a backport a default workspace member", () => {
     const input = metadata();
-    input.workspace_default_members.push("synthetic-glib");
+    input.workspace_default_members.push("synthetic-tauri-plugin-opener");
     expect(() => verifyResolvedBackports(input, root)).toThrow(/default/);
   });
 
@@ -330,13 +326,13 @@ describe("Rust source-backport audit", () => {
   });
 
   it("refuses missing, relabelled, duplicated, or non-local lockfile records", () => {
-    expect(() => projectVendoredSources(lockfile().replace('name = "glib"', 'name = "missing"')))
-      .toThrow(/glib/);
-    expect(() => projectVendoredSources(lockfile().replace('version = "0.18.5"', 'version = "0.20.0"')))
-      .toThrow(/glib/);
-    expect(() => projectVendoredSources(lockfile() + '\n[[package]]\nname = "glib"\nversion = "0.18.5"\n'))
-      .toThrow(/glib/);
-    expect(() => projectVendoredSources(lockfile().replace('name = "glib"', 'name = "glib"\nsource = "git+https://example.invalid/synthetic"')))
-      .toThrow(/glib/);
+    expect(() => projectVendoredSources(lockfile().replace('name = "tauri-plugin-opener"', 'name = "missing"')))
+      .toThrow(/tauri-plugin-opener/);
+    expect(() => projectVendoredSources(lockfile().replace('version = "2.5.5"', 'version = "2.7.3"')))
+      .toThrow(/tauri-plugin-opener/);
+    expect(() => projectVendoredSources(lockfile() + '\n[[package]]\nname = "tauri-plugin-opener"\nversion = "2.5.5"\n'))
+      .toThrow(/tauri-plugin-opener/);
+    expect(() => projectVendoredSources(lockfile().replace('name = "tauri-plugin-opener"', 'name = "tauri-plugin-opener"\nsource = "git+https://example.invalid/synthetic"')))
+      .toThrow(/tauri-plugin-opener/);
   });
 });

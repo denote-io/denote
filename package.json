@@ -44,7 +44,7 @@
     "@mdxeditor/editor": "^4.5.0",
     "@mdxeditor/gurx": "^1.2.4",
     "@pierre/diffs": "^1.7.2",
-    "@tauri-apps/api": "2.11.1",
+    "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-deep-link": "^2.4.10",
     "@tauri-apps/plugin-opener": "^2",
     "codemirror-lang-elixir": "^4.0.1",
@@ -65,7 +65,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.2",
-    "@tauri-apps/cli": "2.11.5",
+    "@tauri-apps/cli": "2.13.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",

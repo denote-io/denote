@@ -93,7 +93,7 @@ default-features = false
 features = ["tokio", "service", "proxy"]
 
 [target.'cfg(target_os = "linux")'.dev-dependencies.tauri]
-version = "=2.11.6"
+version = "=2.13.0"
 default-features = false
 features = ["test"]
 
