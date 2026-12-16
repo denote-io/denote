@@ -921,14 +921,16 @@ is refused if the native board plus recovery copy exceed the 4 MiB file limit.
 Use **Add column** and **Add card** to build the board. Click the board, column,
 or card title to edit it. Click card details to edit their ordinary Markdown;
 typing stays in the details field instead of jumping back to the title. Write a
-relative link such as `[Design](Design.md)` to link another note, and write
-hashtags such as `#planning` to show tags on the card.
+relative link such as `[Design](Design.md)` in the title or details to link
+another note, and write hashtags such as `#planning` to show tags on the card.
+In the card title or details, press `Command-K` on macOS or `Ctrl-K` on Windows
+and Linux to wrap the selected text as a link and type its destination.
 
 **Add card** puts the new card at the top of its column. Closed cards wrap their
 text and use at most three lines for the title, details, and tags. Markdown
-links appear where they were written. Choosing a link opens
-it instead of the card editor; click the title or any non-link part of the body
-to edit the complete Markdown.
+links appear where they were written, in the title as well as the details.
+Choosing a link opens it instead of the card editor; click any non-link part of
+the title or body to edit the complete Markdown.
 
 Start a title with `[ ]` to give the card a checkbox, or `[x]` for a done card.
 Cards without either have no checkbox.
@@ -1368,7 +1370,8 @@ These capabilities are planned as separately enabled plugins:
 **Git vault versioning** is now in the catalog. Enable it to get one Git view in
 the activity rail that lists the vault root and every configured project root
 with a safe `.git` marker. Select one repository. Denote performs one read-only
-refresh every time you open the Git view, so the folder is current without
+refresh every time you open the Git view, and once each time you open or switch
+to a vault that is a Git repository, so the folder is current without
 competing with vault loading while you are writing; you can still refresh or
 initialize it with your configured
 default branch, stage and unstage a file, commit staged changes with an optional
@@ -1515,7 +1518,9 @@ key. Unreadable or malformed config files still report an error.
 Manual commits can follow the system signing default, always sign, or never sign.
 Leave **Signing key** empty to use
 Git configuration, or supply an imported OpenPGP fingerprint or SSH private-key
-path. Git plugin 0.9.0 uses the configured signing format and pins the resolved
+path. When neither names a key, Denote uses `~/.ssh/id_ed25519.pub` through
+ssh-agent if it exists: always for SSH signing, and for an unset signing format
+when no OpenPGP key is usable. Git plugin 0.9.0 uses the configured signing format and pins the resolved
 program, so Git for Windows cannot shadow Gpg4win with a different bundled GPG.
 Denote respects both `gpg.openpgp.program` and the legacy `gpg.program`.
 Automatic commits remain unsigned.
@@ -1528,6 +1533,13 @@ when no project is focused. It shows the actual format, program, key, and where
 the selection came from. Without a configured OpenPGP key, Denote looks for one
 usable key matching the commit identity; an ambiguous result asks you to choose
 a fingerprint instead of silently signing as someone else.
+
+When a commit, pull, or push fails, Denote keeps Git's own error and adds a
+**Fix:** line for common causes: a missing author name or email, an SSH key not
+loaded in ssh-agent, a rejected passphrase, a missing GPG secret key or
+pinentry, a remote with newer commits, a branch without an upstream, a
+protected branch, an oversized file, a refused SSH key, an untrusted host key,
+failed sign-in, a missing remote, or no network.
 
 To remember a key's password, enter it in **Save passphrase for this key** and
 choose **Save passphrase**. This is optional and separate from plugin settings:

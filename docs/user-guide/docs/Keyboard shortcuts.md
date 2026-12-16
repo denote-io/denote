@@ -15,7 +15,7 @@
 | Find and replace | `Command-H` | `Ctrl-H` |
 | Save now | `Command-S` | `Ctrl-S` |
 | Paste without formatting | `Command-Shift-V` | `Ctrl-Shift-V` |
-| Create or edit link | `Command-K` | `Ctrl-K` |
+| Create or edit link (notes and Kanban card titles and details) | `Command-K` | `Ctrl-K` |
 | Insert emoji (optional Emoji picker plugin) | `Command-Shift-E` | `Ctrl-Shift-E` |
 | Text style (optional Text highlighting and coloring) | `Command-Shift-H` | `Ctrl-Shift-H` |
 | Note comments (optional Note comments) | `Command-Option-M` | `Ctrl-Alt-M` |

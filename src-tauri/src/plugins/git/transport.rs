@@ -4020,8 +4020,15 @@ impl PluginManager {
             result.stdout = result.stdout.replace(passphrase, "<redacted>");
             result.stderr = result.stderr.replace(passphrase, "<redacted>");
         }
-        if signer.is_some() && result.exit_code != 0 {
-            result.stderr.push_str("\nSigning failed. Check Signing credentials in Settings: verify the detected Git format, signing program and key; replace a saved passphrase if necessary. Denote did not retry without a signature.");
+        if result.exit_code != 0
+            && !result.cancelled
+            && let Some(hint) = super::failure_hints::failure_hint(
+                &format!("{}\n{}", result.stdout, result.stderr),
+                signer.is_some(),
+            )
+        {
+            result.stderr.push('\n');
+            result.stderr.push_str(&hint);
         }
         Ok(result)
     }

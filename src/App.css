@@ -2428,8 +2428,57 @@ button:disabled {
   color: var(--text-tertiary);
 }
 
-.kanban-card > article[data-completed="true"] .kanban-title-button > span {
+.kanban-card > article[data-completed="true"] .kanban-title-button > span,
+.kanban-card > article[data-completed="true"] .kanban-card__title-text {
   text-decoration: line-through;
+}
+
+.kanban-card h3.kanban-card__title-shell {
+  position: relative;
+  border-radius: 3px;
+}
+
+.kanban-card__title-open {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+}
+
+.kanban-card__title-open:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.kanban-card__title-shell:hover .kanban-card__title-open:not(:disabled) + .kanban-card__title-text {
+  color: var(--accent-strong);
+}
+
+.kanban-card__title-text {
+  position: relative;
+  z-index: 2;
+  display: -webkit-box;
+  max-height: calc(var(--kanban-title-lines) * 18px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--kanban-title-lines);
+}
+
+.kanban-card__title-text:not([data-lines]) {
+  display: block;
+  max-height: none;
+}
+
+.kanban-card__title-text[data-lines="1"] {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .kanban-card__delete {

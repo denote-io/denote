@@ -120,7 +120,8 @@ export function GitSigningSettings({
     <section className="plugin-signing">
       <h6>Signing credentials</h6>
       <p>
-        Leave Signing key empty to use Git configuration. Detect the format,
+        Leave Signing key empty to use Git configuration, or
+        ~/.ssh/id_ed25519.pub when Git names no key. Detect the format,
         program, and key for the focused project or vault.
       </p>
       {dirty ? <p role="status">Detection will save your pending plugin settings first.</p> : null}

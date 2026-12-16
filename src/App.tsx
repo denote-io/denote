@@ -10188,6 +10188,40 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     pluginController.sourceControlProviders.find(
       (provider) => provider.model.remoteAccess.cloneAvailable,
     ) ?? null;
+  const gitRefreshVaultPath = useRef<string | null>(null);
+  const currentVaultPath = workspace?.vaultPath ?? null;
+  useEffect(() => {
+    gitRefreshVaultPath.current = currentVaultPath;
+  }, [currentVaultPath]);
+  const gitVaultRefreshReady =
+    workspace !== null &&
+    workspace.gitRepositoryRoot === true &&
+    (!workspace.encryption.enabled || workspace.encryption.unlocked) &&
+    !workspaceLocked &&
+    gitSourceControlContribution !== null &&
+    !gitSourceControlContribution.model.repository.busy;
+  useEffect(() => {
+    if (
+      !gitVaultRefreshReady ||
+      !gitSourceControlContribution ||
+      currentVaultPath === null ||
+      gitRefreshVaultPath.current !== currentVaultPath
+    ) {
+      return;
+    }
+    gitRefreshVaultPath.current = null;
+    void runSourceControlAction(
+      gitSourceControlContribution.pluginId,
+      gitSourceControlContribution.id,
+      { id: "refresh" },
+    );
+  }, [
+    currentVaultPath,
+    gitSourceControlContribution?.id,
+    gitSourceControlContribution?.pluginId,
+    gitVaultRefreshReady,
+    runSourceControlAction,
+  ]);
   const vaultSwitcherDialog = (
     <VaultSwitcherDialog
       open={vaultSwitcherOpen}

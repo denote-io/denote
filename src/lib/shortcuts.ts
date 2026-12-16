@@ -173,6 +173,18 @@ export function isNewTabShortcut(
         event.code === "KeyT";
 }
 
+export function isLinkShortcut(
+  event: ShortcutEvent,
+  platform: string,
+): boolean {
+  return (
+    hasPrimaryModifier(event, platform) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (event.code === "KeyK" || event.key?.toLowerCase() === "k")
+  );
+}
+
 function hasPrimaryModifier(event: ShortcutEvent, platform: string): boolean {
   const isMac = /Mac|iPhone|iPad|iPod/i.test(platform);
   return isMac

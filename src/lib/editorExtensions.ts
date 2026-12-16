@@ -39,6 +39,7 @@ import type { PluginEditorDecoration } from "@denote/plugin-sdk";
 import type { FileLineEnding } from "../types";
 import type { EditorDisplaySettings } from "./editorDisplay";
 import type { MarkdownErrorLocation } from "./markdownErrors";
+import { markdownLinkInsertion } from "./markdownLinkInsertion";
 
 export const denoteCodeMirrorTheme: Extension = [
   Prec.highest(
@@ -291,16 +292,12 @@ export const insertMarkdownLink: Command = (view) => {
     return false;
   }
   const selection = view.state.selection.main;
-  const selected = view.state.doc.sliceString(selection.from, selection.to);
-  const text = selected
-    .replace(/\\/g, "\\\\")
-    .replace(/\[/g, "\\[")
-    .replace(/\]/g, "\\]");
-  const insert = selected ? `[${text}]()` : "[]()";
-  const cursor = selection.from + (selected ? text.length + 3 : 1);
+  const { insert, cursorOffset } = markdownLinkInsertion(
+    view.state.doc.sliceString(selection.from, selection.to),
+  );
   view.dispatch({
     changes: { from: selection.from, to: selection.to, insert },
-    selection: { anchor: cursor },
+    selection: { anchor: selection.from + cursorOffset },
     scrollIntoView: true,
   });
   return true;

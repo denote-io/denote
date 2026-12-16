@@ -658,8 +658,10 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   that only repeat the title are not shown. A checkbox appears only for titles
   written as `[ ] Title` or `[x] Title`. New cards go to the top of a column.
   Columns collapse to a vertical title and show five cards by default, with
-  **Show more** for the rest. Markdown links
-  render inline and take click priority over the card-open surface; other body
+  **Show more** for the rest. Markdown links in titles and details
+  render inline and take click priority over the card-open surface;
+  Command-K / Control-K in the card title or details wraps the selection as a
+  link; other body
   space or the title opens the complete Markdown. The grip supports pointer
   drag-and-drop plus keyboard pickup with Space, arrow/Home/End movement, Space
   to drop, and Escape to cancel. Moves restore focus to the moved item and use
