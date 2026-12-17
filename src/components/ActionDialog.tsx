@@ -94,7 +94,10 @@ export function ActionDialog({
                 ref={inputRef}
                 value={value}
                 onChange={(event) => setValue(event.currentTarget.value)}
+                autoCapitalize="off"
                 autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
               />
             </label>
           ) : null}
