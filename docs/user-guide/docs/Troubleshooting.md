@@ -66,7 +66,18 @@ stable update channel is not configured with a trusted public key** means this
 build cannot update itself; download the latest release instead and verify its
 checksum. **GitHub returned HTTP 403 while listing Denote beta releases** usually
 means GitHub's request limit was reached; try again later, or clear **Include
-beta releases** to use the stable channel. On macOS, see
+beta releases** to use the stable channel.
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| **GitHub returned HTTP 404 for the update manifest** | A new release is still being published | Try again in a few minutes |
+| **HTTP 403** or **HTTP 429** | GitHub's request limit was reached | Try again later |
+| **HTTP 407** | Your proxy requires authentication | Configure the system proxy, then retry |
+| **HTTP 5xx** | GitHub is temporarily unavailable | Try again in a few minutes |
+| **Denote could not reach GitHub** or **timed out** | No connection to GitHub | Check your connection, proxy, or firewall |
+| **failed signature verification** | The download did not match the signed release | Retry on a trusted network; never install it by hand |
+
+On macOS, see
 [Opening an unsigned macOS build](<Getting started.md#opening-an-unsigned-macos-build>)
 when the system reports that the app is damaged.
 

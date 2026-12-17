@@ -180,7 +180,7 @@ pub async fn download_update<R: Runtime>(
             },
         )
         .await
-        .map_err(update_error)?;
+        .map_err(updater_error)?;
     if bytes.len() > MAX_UPDATE_BYTES {
         return Err(AppError::Update(format!(
             "The verified update exceeds the {} MiB safety limit",
@@ -224,7 +224,7 @@ pub fn install_prepared_update<R: Runtime>(
     let recovery = prepare_macos_recovery(&app)?;
     if let Err(error) = prepared.update.install(&prepared.bytes) {
         restore_prepared(&manager, prepared)?;
-        return Err(update_error(error));
+        return Err(updater_error(error));
     }
 
     #[cfg(target_os = "macos")]
@@ -270,13 +270,23 @@ async fn checked_update<R: Runtime>(
     let updater = app
         .updater_builder()
         .pubkey(public_key)
-        .endpoints(vec![endpoint])
+        .endpoints(vec![endpoint.clone()])
         .map_err(update_error)?
         .timeout(Duration::from_secs(30))
         .configure_client(|builder| builder.redirect(github_redirect_policy()))
         .build()
         .map_err(update_error)?;
-    let update = updater.check().await.map_err(update_error)?;
+    let update = match updater.check().await {
+        Ok(update) => update,
+        // The plugin reports any non-success HTTP status as ReleaseNotFound and
+        // drops the status, so request the manifest again to explain the failure.
+        Err(tauri_plugin_updater::Error::ReleaseNotFound) => {
+            return Err(AppError::Update(
+                manifest_unavailable_reason(&endpoint).await,
+            ));
+        }
+        Err(error) => return Err(updater_error(error)),
+    };
     if let Some(update) = &update {
         validate_update_download(update)?;
     }
@@ -567,6 +577,86 @@ fn update_error(error: impl std::fmt::Display) -> AppError {
     AppError::Update(error.to_string())
 }
 
+fn updater_error(error: tauri_plugin_updater::Error) -> AppError {
+    use tauri_plugin_updater::Error;
+    let message = match error {
+        Error::Reqwest(error) => request_failure_reason(&error),
+        Error::Network(detail) => format!("The update download failed: {detail}"),
+        Error::Serialization(error) => {
+            format!("The update manifest on GitHub is not valid: {error}")
+        }
+        Error::TargetNotFound(_) | Error::TargetsNotFound(_) => {
+            "The latest release has no update for this platform yet. Try again later.".to_string()
+        }
+        Error::Minisign(_)
+        | Error::Base64(_)
+        | Error::SignatureUtf8(_)
+        | Error::SignedVersionMismatch { .. }
+        | Error::MissingSignedVersion => {
+            format!("The update failed signature verification and was not installed: {error}")
+        }
+        error => error.to_string(),
+    };
+    AppError::Update(message)
+}
+
+fn request_failure_reason(error: &reqwest::Error) -> String {
+    if error.is_timeout() {
+        "The update check timed out. Check your internet connection and try again.".to_string()
+    } else if error.is_connect() {
+        format!(
+            "Denote could not reach GitHub to check for updates. Check your internet connection, proxy, or firewall, then try again. ({error})"
+        )
+    } else if error.is_redirect() {
+        format!("GitHub redirected the update request to an untrusted location: {error}")
+    } else if let Some(status) = error.status() {
+        let status = status.as_u16();
+        format!(
+            "GitHub returned HTTP {status} for the update request. {}",
+            status_reason(status)
+        )
+    } else {
+        format!("The update request failed: {error}")
+    }
+}
+
+async fn manifest_unavailable_reason(endpoint: &Url) -> String {
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .redirect(github_redirect_policy())
+        .user_agent(format!("Denote/{}", env!("CARGO_PKG_VERSION")))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => return format!("The update request failed: {error}"),
+    };
+    match client.get(endpoint.clone()).send().await {
+        Ok(response) if response.status().is_success() => {
+            "GitHub did not return the update manifest. It may be briefly unavailable; try again."
+                .to_string()
+        }
+        Ok(response) => manifest_status_reason(response.status().as_u16()),
+        Err(error) => request_failure_reason(&error),
+    }
+}
+
+fn manifest_status_reason(status: u16) -> String {
+    format!(
+        "GitHub returned HTTP {status} for the update manifest. {}",
+        status_reason(status)
+    )
+}
+
+fn status_reason(status: u16) -> &'static str {
+    match status {
+        404 => "The release may still be publishing. Try again in a few minutes.",
+        403 | 429 => "GitHub's request limit was reached. Try again later.",
+        407 => "Your proxy requires authentication. Configure the system proxy, then try again.",
+        500..=599 => "GitHub is temporarily unavailable. Try again in a few minutes.",
+        _ => "Try again later. If it keeps failing, download the latest release from GitHub.",
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn remove_installed_app_quarantine<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     let executable = std::env::current_exe()
@@ -703,6 +793,53 @@ mod tests {
         let config = configuration().expect("configuration");
         assert!(configuration_is_enabled(&config));
         assert!(config.public_key.is_some_and(|key| !key.trim().is_empty()));
+    }
+
+    #[test]
+    fn manifest_status_failures_name_the_status_and_recovery() {
+        for (status, expected) in [
+            (404, "may still be publishing"),
+            (403, "request limit"),
+            (429, "request limit"),
+            (407, "proxy requires authentication"),
+            (503, "temporarily unavailable"),
+            (418, "download the latest release"),
+        ] {
+            let message = manifest_status_reason(status);
+            assert!(
+                message.starts_with(&format!(
+                    "GitHub returned HTTP {status} for the update manifest."
+                )),
+                "{message}"
+            );
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn updater_errors_explain_the_failure_without_markup() {
+        use tauri_plugin_updater::Error;
+        let message = |error| match updater_error(error) {
+            AppError::Update(message) => message,
+            other => panic!("unexpected error {other:?}"),
+        };
+        assert_eq!(
+            message(Error::Network("connection reset".to_string())),
+            "The update download failed: connection reset"
+        );
+        assert!(
+            message(Error::TargetNotFound("synthetic-target".to_string()))
+                .contains("no update for this platform")
+        );
+        assert!(
+            message(Error::MissingSignedVersion)
+                .starts_with("The update failed signature verification and was not installed:")
+        );
+        let invalid = serde_json::from_str::<serde_json::Value>("{").unwrap_err();
+        assert!(
+            message(Error::Serialization(invalid))
+                .starts_with("The update manifest on GitHub is not valid:")
+        );
     }
 
     #[test]

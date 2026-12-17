@@ -2,6 +2,6 @@
   "schemaVersion": 1,
   "enabled": true,
   "channel": "stable",
-  "endpoint": "https://github.com/mbianchidev/denote/releases/latest/download/latest.json",
+  "endpoint": "https://github.com/denote-io/denote/releases/latest/download/latest.json",
   "publicKey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZFNEZBNzY5QkNEQTMyOTMKUldTVE10cThhYWRQL25Bck01TmRuRmVtN0JxcWVQKzNNVHM3Zkh5bzlDZjZUemt3QXd5Z0d6dWUK"
 }
