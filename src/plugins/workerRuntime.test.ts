@@ -273,6 +273,7 @@ class FakeWorker extends EventTarget {
   static commandIdOnActivate = "denote.reference.ping";
   static completeSourceControlActions = true;
   static sourceControlModelOnActivate: PluginSourceControlViewModel | null = null;
+  static sourceControlUpdateOnDeactivate: PluginSourceControlViewModel | null = null;
   static sourceControlProviderIdOnActivate = "denote.reference.git";
   static automaticCommitOnActivate: Record<string, unknown> | null = null;
   static emojiPickerOnActivate: PluginEmojiPicker | null = null;
@@ -546,6 +547,13 @@ class FakeWorker extends EventTarget {
         data.type === "deactivate" &&
         typeof data.requestId === "string"
       ) {
+        if (FakeWorker.sourceControlUpdateOnDeactivate) {
+          port.postMessage({
+            type: "update-source-control",
+            id: "denote.reference.git",
+            model: FakeWorker.sourceControlUpdateOnDeactivate,
+          });
+        }
         port.postMessage({
           type: "deactivated",
           requestId: data.requestId,
@@ -926,6 +934,7 @@ describe("PluginWorkerRuntime", () => {
     FakeWorker.commandIdOnActivate = "denote.reference.ping";
     FakeWorker.completeSourceControlActions = true;
     FakeWorker.sourceControlModelOnActivate = null;
+    FakeWorker.sourceControlUpdateOnDeactivate = null;
     FakeWorker.sourceControlProviderIdOnActivate = "denote.reference.git";
     FakeWorker.automaticCommitOnActivate = null;
     FakeWorker.emojiPickerOnActivate = null;
@@ -2240,6 +2249,49 @@ describe("PluginWorkerRuntime", () => {
 
     await runtime.stop("denote.reference");
     expect(onSourceControlChanged).toHaveBeenLastCalledWith([]);
+  });
+
+  it("ignores a source control update that races an orderly stop", async () => {
+    FakeWorker.sourceControlModelOnActivate = sourceControlModel;
+    FakeWorker.sourceControlUpdateOnDeactivate = sourceControlModel;
+    const onError = vi.fn();
+    const onSourceControlChanged = vi.fn();
+    const runtime = new PluginWorkerRuntime(
+      vi.fn(),
+      onError,
+      undefined,
+      undefined,
+      undefined,
+      onSourceControlChanged,
+    );
+
+    await runtime.start(pluginWithSourceControl());
+    await runtime.stop("denote.reference");
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(onSourceControlChanged).toHaveBeenLastCalledWith([]);
+  });
+
+  it("still stops a plugin that updates a source control provider it never registered", async () => {
+    const onError = vi.fn();
+    const runtime = new PluginWorkerRuntime(vi.fn(), onError);
+
+    await runtime.start(pluginWithSourceControl());
+    FakeWorker.instances[0].runtimePort?.postMessage({
+      type: "update-source-control",
+      id: "denote.reference.git",
+      model: sourceControlModel,
+    });
+
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(
+        "denote.reference",
+        expect.objectContaining({
+          message:
+            "Plugin denote.reference attempted to update an unregistered source control provider.",
+        }),
+      ),
+    );
   });
 
   it("stages, replaces, and removes automatic local commit schedules", async () => {

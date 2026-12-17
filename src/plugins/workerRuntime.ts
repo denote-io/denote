@@ -2077,6 +2077,12 @@ export class PluginWorkerRuntime {
         return;
       }
       case "update-source-control": {
+        // An in-flight refresh can finish after the host began an orderly
+        // stop. That late model is stale, not a contract violation, so drop
+        // it instead of failing the plugin.
+        if (runtimeIsStopping(runtime)) {
+          return;
+        }
         const current =
           runtime.sourceControlProviders.get(message.id) ??
           runtime.stagedSourceControlProviders.get(message.id);
@@ -2110,6 +2116,9 @@ export class PluginWorkerRuntime {
       case "register-automatic-local-commit":
       case "update-automatic-local-commit": {
         const registering = message.type === "register-automatic-local-commit";
+        if (!registering && runtimeIsStopping(runtime)) {
+          return;
+        }
         const staged = runtime.activated
           ? runtime.automaticCommits
           : runtime.stagedAutomaticCommits;
@@ -2770,6 +2779,10 @@ export class PluginWorkerRuntime {
       throw new Error(`Plugin ${pluginId} start was cancelled.`);
     }
   }
+}
+
+function runtimeIsStopping(runtime: Runtime): boolean {
+  return runtime.phase === "deactivating" || runtime.phase === "stopping";
 }
 
 function isCommitGitRequest(value: unknown): boolean {
