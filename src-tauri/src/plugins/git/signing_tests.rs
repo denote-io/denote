@@ -5,9 +5,9 @@ use super::signing::{
     resolve_program_in_paths, resolve_signer_with_home, signing_credential_id,
 };
 use super::transport::GitOperationToken;
-use crate::plugins::settings::{GitCommitSigningMode, GitSettingsPolicy};
 use super::transport::SystemGitSettings;
 use super::{askpass::AskpassMaterial, gpg_signer::signer_command};
+use crate::plugins::settings::{GitCommitSigningMode, GitSettingsPolicy};
 
 #[test]
 fn repository_signing_overrides_do_not_import_commands_or_reject_unrelated_identity_text() {
@@ -211,7 +211,13 @@ fn ssh_signing_without_a_configured_key_uses_the_default_public_key() {
     )
     .expect("detected SSH signer");
     assert_eq!(selection.status.format, SigningFormat::Ssh);
-    assert!(selection.status.key.expect("key").ends_with("id_ed25519.pub"));
+    assert!(
+        selection
+            .status
+            .key
+            .expect("key")
+            .ends_with("id_ed25519.pub")
+    );
     assert!(selection.status.key_source.starts_with("Detected SSH key"));
 
     let missing = tempfile::tempdir().expect("empty home");
@@ -260,5 +266,8 @@ fn unset_format_falls_back_to_the_default_ssh_key_when_openpgp_is_unavailable() 
         None,
         Some(home.path()),
     );
-    assert!(configured.is_err(), "a configured OpenPGP key is never replaced");
+    assert!(
+        configured.is_err(),
+        "a configured OpenPGP key is never replaced"
+    );
 }

@@ -136,7 +136,14 @@ pub(crate) fn resolve_signer_with_home(
     };
     let resolve = |format, detected| {
         resolve_signer_for_format(
-            git, policy, settings, repository, token, author_email, format, detected,
+            git,
+            policy,
+            settings,
+            repository,
+            token,
+            author_email,
+            format,
+            detected,
         )
     };
     match (format, detected_ssh_key.as_deref()) {
