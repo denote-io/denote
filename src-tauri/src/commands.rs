@@ -1315,6 +1315,172 @@ pub async fn read_image_data_url<R: Runtime>(
     .await
 }
 
+/// Files dropped on the window from the operating system. The host records
+/// the paths from the native drop event so the renderer only chooses the
+/// destination folder and can never name an arbitrary source path.
+#[derive(Default)]
+pub struct DroppedFiles(Mutex<Option<(std::time::Instant, Vec<PathBuf>)>>);
+
+const DROPPED_FILES_LIFETIME: std::time::Duration = std::time::Duration::from_secs(30);
+
+impl DroppedFiles {
+    pub fn record(&self, paths: Vec<PathBuf>) {
+        match self.0.lock() {
+            Ok(mut slot) => *slot = Some((std::time::Instant::now(), paths)),
+            Err(_) => eprintln!("Unable to record dropped files: the drop lock is poisoned"),
+        }
+    }
+
+    fn take(&self) -> AppResult<Vec<PathBuf>> {
+        let mut slot = self
+            .0
+            .lock()
+            .map_err(|_| AppError::State("The dropped files lock is poisoned".to_string()))?;
+        match slot.take() {
+            Some((recorded, paths)) if recorded.elapsed() <= DROPPED_FILES_LIFETIME => Ok(paths),
+            _ => Err(AppError::State(
+                "The dropped files are no longer available. Drop them again.".to_string(),
+            )),
+        }
+    }
+}
+
+/// Clipboard image formats saved byte for byte, in preference order.
+#[cfg(target_os = "macos")]
+const CLIPBOARD_IMAGE_FORMATS: &[(&str, &str)] = &[
+    ("public.png", "png"),
+    ("public.jpeg", "jpg"),
+    ("com.compuserve.gif", "gif"),
+    ("public.tiff", "tiff"),
+];
+#[cfg(target_os = "windows")]
+const CLIPBOARD_IMAGE_FORMATS: &[(&str, &str)] = &[("PNG", "png"), ("JFIF", "jpg"), ("GIF", "gif")];
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+const CLIPBOARD_IMAGE_FORMATS: &[(&str, &str)] = &[
+    ("image/png", "png"),
+    ("image/jpeg", "jpg"),
+    ("image/gif", "gif"),
+    ("image/webp", "webp"),
+];
+
+fn import_into_folder(
+    state: &AppState,
+    parent_path: &str,
+    read: impl FnOnce(&Path, Option<&[u8; 32]>) -> AppResult<Vec<vault::ImportedFile>>,
+) -> AppResult<Vec<crate::models::FileNode>> {
+    let _vault_access = state.read_vault_access()?;
+    let root = state.active_vault()?;
+    let key = active_key(state, &root)?;
+    let files = read(&root, key.as_deref())?;
+    vault::import_files(
+        &state.db_path,
+        &root.to_string_lossy(),
+        parent_path,
+        &files,
+        key.as_deref(),
+    )
+}
+
+/// Pastes the files copied in Finder, Explorer, or a Linux file manager into a
+/// vault folder. Without copied files, an image on the clipboard is saved in
+/// its original format as `image_name` plus that format's extension.
+#[tauri::command]
+pub async fn paste_files_into_folder<R: Runtime>(
+    app: AppHandle<R>,
+    file_clipboard: State<'_, FileClipboard>,
+    parent_path: String,
+    image_name: String,
+) -> AppResult<Vec<crate::models::FileNode>> {
+    let file_clipboard = file_clipboard.inner().clone();
+    run_blocking(move || {
+        let state = app.state::<AppState>();
+        import_into_folder(&state, &parent_path, |root, key| {
+            let clipboard = file_clipboard
+                .0
+                .lock()
+                .map_err(|_| AppError::Clipboard("File clipboard lock is poisoned".to_string()))?;
+            let clipboard = clipboard
+                .as_ref()
+                .map_err(|error| AppError::Clipboard(error.clone()))?;
+            let sources: Vec<PathBuf> = clipboard
+                .get_files()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|file| clipboard_file_path(&file))
+                .collect();
+            if !sources.is_empty() {
+                return vault::read_files_for_import(&root.to_string_lossy(), &sources, key);
+            }
+            for (format, extension) in CLIPBOARD_IMAGE_FORMATS {
+                if let Ok(data) = clipboard.get_buffer(format)
+                    && !data.is_empty()
+                {
+                    return Ok(vec![vault::ImportedFile {
+                        name: format!("{image_name}.{extension}"),
+                        data,
+                    }]);
+                }
+            }
+            Err(AppError::Clipboard(
+                "The clipboard has no files or images to paste. Copy files or an image first."
+                    .to_string(),
+            ))
+        })
+    })
+    .await
+}
+
+/// Clipboard file lists hold plain paths on macOS and Windows and
+/// percent-encoded `file://` URLs on Linux.
+fn clipboard_file_path(file: &str) -> PathBuf {
+    reqwest::Url::parse(file)
+        .ok()
+        .filter(|url| url.scheme() == "file")
+        .and_then(|url| url.to_file_path().ok())
+        .unwrap_or_else(|| PathBuf::from(file))
+}
+
+/// Copies one file chosen in the native picker into a vault folder.
+#[tauri::command]
+pub async fn add_file_to_folder(
+    app: AppHandle,
+    parent_path: String,
+) -> AppResult<Vec<crate::models::FileNode>> {
+    let Some(source) = dialogs::select(
+        &app,
+        SelectionKind::File,
+        SelectionOptions::new("Add a file to this folder"),
+    )
+    .await?
+    else {
+        return Ok(Vec::new());
+    };
+    run_blocking(move || {
+        let state = app.state::<AppState>();
+        import_into_folder(&state, &parent_path, |root, key| {
+            vault::read_files_for_import(&root.to_string_lossy(), &[source], key)
+        })
+    })
+    .await
+}
+
+/// Copies the files from the latest operating-system drop into a vault folder.
+#[tauri::command]
+pub async fn import_dropped_files<R: Runtime>(
+    app: AppHandle<R>,
+    dropped: State<'_, DroppedFiles>,
+    parent_path: String,
+) -> AppResult<Vec<crate::models::FileNode>> {
+    let sources = dropped.take()?;
+    run_blocking(move || {
+        let state = app.state::<AppState>();
+        import_into_folder(&state, &parent_path, |root, key| {
+            vault::read_files_for_import(&root.to_string_lossy(), &sources, key)
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub fn save_attachment(
     state: State<'_, AppState>,

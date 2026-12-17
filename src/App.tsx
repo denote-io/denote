@@ -383,6 +383,11 @@ import {
   type PdfViewState,
 } from "./lib/pdf";
 import {
+  type FolderImportSource,
+  pastedImageName,
+  subscribeExternalFileDrops,
+} from "./lib/folderImport";
+import {
   sourceControlDiffPath,
   sourceControlDiffTitle,
   sourceControlPatch,
@@ -7715,6 +7720,79 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     }
   }, [selectedNode, trashNode]);
 
+  const importIntoFolder = useCallback(
+    async (parentPath: string, source: FolderImportSource) => {
+      if (!workspace || workspaceLockedRef.current) {
+        return;
+      }
+      const expectedGeneration = vaultGeneration.current;
+      const expectedVaultPath = workspace.vaultPath;
+      let mutationStarted = false;
+      let importedPaths: string[] = [];
+      try {
+        if (
+          !(await beginEntryMutation(
+            expectedGeneration,
+            (path) => path === parentPath,
+          ))
+        ) {
+          return;
+        }
+        mutationStarted = true;
+        const imported =
+          source === "clipboard"
+            ? await api.pasteFilesIntoFolder(parentPath, pastedImageName(new Date()))
+            : source === "picker"
+              ? await api.addFileToFolder(parentPath)
+              : await api.importDroppedFiles(parentPath);
+        if (imported.length === 0) {
+          return;
+        }
+        importedPaths = imported.map((node) => node.path);
+        setWorkspace((current) =>
+          current?.vaultPath === expectedVaultPath
+            ? {
+                ...current,
+                tree: imported.reduce(insertWorkspaceNode, current.tree),
+              }
+            : current,
+        );
+        await refreshIgnoredStatus(expectedGeneration, expectedVaultPath, importedPaths);
+        setExpandedPaths((current) => {
+          const next = new Set(current);
+          for (const path of workspaceAncestorPaths(imported[0].path)) {
+            next.add(path);
+          }
+          return next;
+        });
+        setSelectedPath(imported[imported.length - 1].path);
+        setStatus(
+          imported.length === 1
+            ? `Added ${imported[0].name}`
+            : `Added ${imported.length} files`,
+        );
+      } catch (caught) {
+        importedPaths = [];
+        showError(caught);
+      } finally {
+        if (mutationStarted) {
+          setWorkspaceLock(false);
+        }
+      }
+      if (importedPaths.length > 0) {
+        scheduleIndexRebuild(importedPaths);
+      }
+    },
+    [
+      beginEntryMutation,
+      refreshIgnoredStatus,
+      scheduleIndexRebuild,
+      setWorkspaceLock,
+      showError,
+      workspace,
+    ],
+  );
+
   const duplicateNode = useCallback(
     async (node: FileNode) => {
       if (
@@ -11548,6 +11626,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               }
               onRequestMove={(node) => void requestMoveNode(node)}
               onFindInFolder={findInFolder}
+              onPasteFiles={(parentPath) =>
+                void importIntoFolder(parentPath, "clipboard")
+              }
+              onAddFile={(parentPath) => void importIntoFolder(parentPath, "picker")}
+              onDropFiles={(parentPath) =>
+                void importIntoFolder(parentPath, "drop")
+              }
+              subscribeExternalDrops={subscribeExternalFileDrops}
               fileActions={fileActionHandlers}
               projectRoots={workspace.projectRoots}
               projectWorkspaces={workspace.projectWorkspaces}

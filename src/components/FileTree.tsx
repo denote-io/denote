@@ -1,9 +1,11 @@
 import {
   ChevronDown,
   ChevronRight,
+  ClipboardPaste,
   FileImage,
   FilePlus2,
   FileText,
+  FileUp,
   Folder,
   FolderCheck,
   FolderInput,
@@ -43,8 +45,8 @@ import {
 } from "./FileActionsMenu";
 
 const CONTEXT_MENU_WIDTH = 184;
-const CONTEXT_MENU_COMPACT_HEIGHT = 174;
-const CONTEXT_MENU_ENTRY_HEIGHT = 584;
+const CONTEXT_MENU_COMPACT_HEIGHT = 232;
+const CONTEXT_MENU_ENTRY_HEIGHT = 642;
 const FILE_TREE_ROW_HEIGHT = 29;
 const FILE_TREE_TOP_PADDING = 6;
 const FILE_TREE_OVERSCAN = 6;
@@ -63,6 +65,16 @@ interface FileTreeProps {
   onMove: (node: FileNode, targetParentPath: string) => void;
   onRequestMove: (node: FileNode) => void;
   onFindInFolder?: (path: string) => void;
+  /** Pastes the files or image on the system clipboard into a folder. */
+  onPasteFiles?: (parentPath: string) => void;
+  /** Adds a file chosen in the system file picker to a folder. */
+  onAddFile?: (parentPath: string) => void;
+  /** Copies files dropped from the operating system into a folder. */
+  onDropFiles?: (parentPath: string) => void;
+  /** Subscribes to operating-system file drags over the window. */
+  subscribeExternalDrops?: (
+    listener: (event: ExternalFileDropEvent) => void,
+  ) => () => void;
   fileActions?: FileActionHandlers;
   projectRoots?: ProjectRoot[];
   projectWorkspaces?: ProjectWorkspace[];
@@ -76,6 +88,21 @@ interface FileTreeProps {
 }
 
 const EMPTY_IGNORED_PATHS = new Set<string>();
+
+/** An operating-system file drag at a viewport position in CSS pixels. */
+export type ExternalFileDropEvent =
+  | { type: "over"; clientX: number; clientY: number }
+  | { type: "drop"; clientX: number; clientY: number }
+  | { type: "leave" };
+
+function isPasteShortcut(event: KeyboardEvent<HTMLElement>): boolean {
+  return (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === "v"
+  );
+}
 
 interface FileTreeDropTarget {
   parentPath: string;
@@ -96,6 +123,10 @@ export function FileTree({
   onMove,
   onRequestMove,
   onFindInFolder,
+  onPasteFiles,
+  onAddFile,
+  onDropFiles,
+  subscribeExternalDrops,
   fileActions,
   projectRoots = [],
   projectWorkspaces = [],
@@ -380,6 +411,19 @@ export function FileTree({
     });
   };
 
+  const pasteFilesFromShortcut = (
+    event: KeyboardEvent<HTMLElement>,
+    parentPath: string,
+  ): boolean => {
+    if (!onPasteFiles || !isPasteShortcut(event)) {
+      return false;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    onPasteFiles(parentPath);
+    return true;
+  };
+
   const focusRowAtIndex = (rowIndex: number) => {
     const row = rows[rowIndex];
     const nav = navRef.current;
@@ -412,6 +456,9 @@ export function FileTree({
   ) => {
     openKeyboardContextMenu(event, node);
     if (event.defaultPrevented) {
+      return;
+    }
+    if (pasteFilesFromShortcut(event, creationParent(node))) {
       return;
     }
     const targetIndex =
@@ -510,6 +557,35 @@ export function FileTree({
       updateDropTarget(drag.node, { clientX: drag.lastX, clientY: drag.lastY });
     }
   }, [scrollTop, viewportHeight, updateDropTarget]);
+
+  const handleExternalDrop = useRef<(event: ExternalFileDropEvent) => void>(
+    () => {},
+  );
+  handleExternalDrop.current = (event) => {
+    if (event.type === "leave" || !onDropFiles) {
+      setDropTarget(null);
+      return;
+    }
+    const target = dropTargetAtPointer(event);
+    if (event.type === "drop") {
+      setDropTarget(null);
+      if (target) {
+        onDropFiles(target.parentPath);
+      }
+      return;
+    }
+    setDropTarget((current) =>
+      current?.parentPath === target?.parentPath &&
+      current?.rowPath === target?.rowPath
+        ? current
+        : target,
+    );
+  };
+
+  useEffect(
+    () => subscribeExternalDrops?.((event) => handleExternalDrop.current(event)),
+    [subscribeExternalDrops],
+  );
 
   const startPointerDrag = (
     event: PointerEvent<HTMLButtonElement>,
@@ -645,7 +721,12 @@ export function FileTree({
         aria-label="Vault files"
         data-drop-target={dropTarget?.parentPath === ""}
         tabIndex={rows.length === 0 ? 0 : -1}
-        onKeyDown={(event) => openKeyboardContextMenu(event, null)}
+        onKeyDown={(event) => {
+          openKeyboardContextMenu(event, null);
+          if (!event.defaultPrevented) {
+            pasteFilesFromShortcut(event, "");
+          }
+        }}
         onContextMenu={(event) => {
           if (event.target === event.currentTarget) {
             openContextMenu(event, null);
@@ -707,6 +788,32 @@ export function FileTree({
                 <FolderPlus aria-hidden="true" size={15} />
                 New folder
               </button>
+              {onPasteFiles ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeContextMenu(true);
+                    onPasteFiles(contextMenu.parentPath);
+                  }}
+                >
+                  <ClipboardPaste aria-hidden="true" size={15} />
+                  Paste files
+                </button>
+              ) : null}
+              {onAddFile ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    closeContextMenu(true);
+                    onAddFile(contextMenu.parentPath);
+                  }}
+                >
+                  <FileUp aria-hidden="true" size={15} />
+                  Add file…
+                </button>
+              ) : null}
               {contextProjectPath !== null &&
               onMarkProject &&
               onUnmarkProject ? (
