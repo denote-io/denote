@@ -99,12 +99,14 @@ for (const marker of ["-", "+", "*"]) {
 }
 
 for (const marker of ["-", "+", "*"]) {
-  test(`Typing a ${marker} list and underscored words in Rich mode writes them as typed`, async ({ page }) => {
+  test(`Typing a ${marker} list, underscored words, and dashes in Rich mode writes them as typed`, async ({ page }) => {
     await page.evaluate(() => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = "Edit here"; });
     await page.getByRole("button", { name: "Authoring.md", exact: true }).click();
     const rich = page.getByRole("textbox", { name: "editable markdown", exact: true });
     await placeRichCaretAtEnd(page, rich.getByText("Edit here", { exact: true }));
     await page.keyboard.type(" ela_sssm__ now");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("--");
     await page.keyboard.press("Enter");
     await page.keyboard.type(`${marker} First snake_case__`);
     await page.keyboard.press("Enter");
@@ -112,7 +114,7 @@ for (const marker of ["-", "+", "*"]) {
     await page.keyboard.press("Enter");
     await page.keyboard.press("Tab");
     await page.keyboard.type("Nested");
-    const expected = `Edit here ela_sssm__ now\n\n${marker} First snake_case__\n${marker} Second\n  ${marker} Nested`;
+    const expected = `Edit here ela_sssm__ now\n\n--\n\n${marker} First snake_case__\n${marker} Second\n  ${marker} Nested`;
     await expect.poll(() => page.evaluate(() => window.__DENOTE_AUTHORING__.documents["Authoring.md"])).toBe(expected);
     await expect(page.getByRole("alert")).toHaveCount(0);
   });

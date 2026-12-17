@@ -178,6 +178,13 @@ describe("MarkdownEditor literal punctuation", () => {
     },
   );
 
+  it.each(["--", "--flag"])("does not add a backslash to %s typed at the start of a line in Rich mode", async (value) => {
+    const changed = renderSyntheticNote("Edit here");
+    await appendSyntheticParagraph();
+    for (const character of value) await appendSyntheticRichText(character);
+    await waitFor(() => expect(changed).toHaveBeenLastCalledWith(`Edit here\n\n${value}`));
+  });
+
   it.each(["-", "+", "*"])("keeps %s as the marker of a list typed in Rich mode", async (marker) => {
     const changed = renderSyntheticNote(`\\${marker}`);
     await typeSyntheticListSpace();
@@ -3355,6 +3362,12 @@ function renderSyntheticNote(source: string) {
     displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS} preferredViewMode="rich-text" readOnly={false}
     onChange={changed} onError={vi.fn()} onLinkOpen={vi.fn()} onViewModeChange={vi.fn()} onImageUpload={vi.fn()} />);
   return changed;
+}
+
+async function appendSyntheticParagraph() {
+  const root = await screen.findByRole("textbox", { name: "editable markdown" });
+  const editor = (root as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+  act(() => editor.update(() => { $getRoot().selectEnd().insertParagraph(); }, { discrete: true }));
 }
 
 /** Markdown shortcuts only run when the caret was already in the text. */

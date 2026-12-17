@@ -1,8 +1,9 @@
 import type { Nodes, Parents, Root, Text } from "mdast";
 import { defaultHandlers, type Handle, type State } from "mdast-util-to-markdown";
 
-/** Hides an underscore from the escaper. Text that already contains it is left alone. */
-const PLAIN_UNDERSCORE = "";
+/** These hide a character from the escaper. Text that already contains one is left alone. */
+const PLAIN_UNDERSCORE = "\uE000";
+const PLAIN_DASH = "\uE001";
 const WORD_BEFORE = /[\p{L}\p{M}\p{N}]$/u;
 const WORD_AFTER = /^[\p{L}\p{M}\p{N}]/u;
 /** An underscore that could end emphasis, because no word continues after it. */
@@ -40,7 +41,7 @@ function collectPlainText(parent: Parents, inAttention: boolean, found: PlainTex
   }
 }
 
-function hidePlainUnderscores(node: Text, info: { before: string; after: string }, plain: PlainText): string {
+function hidePlainUnderscores(node: Text, info: { before: string; after: string }, canLead: boolean): string {
   const { value } = node;
   return value.replace(/_+/g, (run, index: number) => {
     const end = index + run.length;
@@ -51,28 +52,46 @@ function hidePlainUnderscores(node: Text, info: { before: string; after: string 
     const trailing = index > 0 && WORD_BEFORE.test(before) &&
       // A character beside a marker may be written as a character reference.
       !(index === 1 && /[*_]$/.test(info.before));
-    const leading = plain.leading.has(node) && WORD_AFTER.test(after) &&
+    const leading = canLead && WORD_AFTER.test(after) &&
       !/[\\*_]$/.test(before) && !CLOSING_UNDERSCORE.test(value.slice(end));
     return trailing || leading ? PLAIN_UNDERSCORE.repeat(run.length) : run;
   });
 }
 
+function hidePlainDashes(node: Text, parent: Parents | undefined, state: State): string {
+  const siblings: Nodes[] = parent?.children ?? [];
+  const startsBlock = parent?.type === "paragraph" && siblings[0] === node && !state.stack.includes("listItem");
+  const endsBlock = siblings[siblings.length - 1] === node;
+  return node.value.replace(/^([ \t]*)(--+)(.*)$/gm, (line, indent: string, dashes: string, rest: string, index: number) => {
+    // Other text on the line rules out a separator, heading underline, or table.
+    const hasText = /[^-:|\s]/.test(rest);
+    // Two dashes alone are only a heading underline, which needs a line above.
+    const isAlone = startsBlock && index === 0 && dashes === "--" && rest.trim() === "" &&
+      (endsBlock || line.length < node.value.length);
+    return hasText || isAlone ? `${indent}${PLAIN_DASH.repeat(dashes.length)}${rest}` : line;
+  });
+}
+
 /**
- * Writes words such as `snake_case__` without backslashes. The serializer
- * escapes every underscore outside a word, even where Markdown cannot read it
- * as emphasis.
+ * Writes text such as `snake_case__` and `--flag` without backslashes. The
+ * serializer escapes every underscore outside a word and every dash that starts
+ * a line with another, even where Markdown cannot read them as formatting.
  */
-export function withPlainUnderscores(root: Root, state: State, render: () => string): string {
+export function withPlainText(root: Root, state: State, render: () => string): string {
   const plain: PlainText = { trailing: new Set(), leading: new Set() };
   collectPlainText(root, false, plain);
   const native: Handle = state.handlers.text ?? defaultHandlers.text;
   state.handlers.text = Object.assign((...args: Parameters<Handle>) => {
-    const [node, parent, current, info]: [Text, ...unknown[]] & Parameters<Handle> = args;
-    if (!plain.trailing.has(node) || !node.value.includes("_") || node.value.includes(PLAIN_UNDERSCORE)) {
+    const [source, parent, current, info]: [Text, ...unknown[]] & Parameters<Handle> = args;
+    if (!/_|--/.test(source.value) || source.value.includes(PLAIN_UNDERSCORE) || source.value.includes(PLAIN_DASH)) {
       return native(...args);
     }
-    const value = hidePlainUnderscores(node, info, plain);
-    return native({ ...node, value }, parent, current, info).split(PLAIN_UNDERSCORE).join("_");
+    const value = hidePlainDashes(source, parent, current);
+    const node = { ...source, value };
+    if (plain.trailing.has(source)) node.value = hidePlainUnderscores(node, info, plain.leading.has(source));
+    return native(node, parent, current, info)
+      .split(PLAIN_UNDERSCORE).join("_")
+      .split(PLAIN_DASH).join("-");
   }, native);
   try { return render(); }
   finally { state.handlers.text = native; }

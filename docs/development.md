@@ -279,8 +279,8 @@ Marker coverage includes underscore italics/strong text, adjacent and nested
 mixed delimiters, all three unordered-list markers, task lists, explicit Source
 marker changes, and real keyboard continuation of each bullet style.
 It also covers lists typed with each marker, including nested items, and literal
-underscores. `src/lib/markdownUnderscores.test.ts` parses every short combination
-back, so an underscore loses its escape only when the text keeps its meaning.
+underscores and dashes. `src/lib/markdownPlainText.test.ts` parses every short
+combination back, so they lose their escape only when the text keeps its meaning.
 
 Production-browser responsiveness has a separate measured regression gate:
 

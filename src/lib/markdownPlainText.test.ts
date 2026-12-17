@@ -1,15 +1,23 @@
 import type { PhrasingContent, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmTableFromMarkdown, gfmTableToMarkdown } from "mdast-util-gfm-table";
 import { defaultHandlers, toMarkdown } from "mdast-util-to-markdown";
+import { gfmTable } from "micromark-extension-gfm-table";
 import { describe, expect, it } from "vitest";
-import { withPlainUnderscores } from "./markdownUnderscores";
+import { withPlainText } from "./markdownPlainText";
 
 function serialize(...children: PhrasingContent[]): string {
-  const tree: Root = { type: "root", children: [{ type: "paragraph", children }] };
+  return serializeRoot({ type: "root", children: [{ type: "paragraph", children }] });
+}
+
+function serializeRoot(tree: Root): string {
   return toMarkdown(tree, {
+    bullet: "-",
+    rule: "*",
+    extensions: [gfmTableToMarkdown()],
     handlers: {
       root: (node: Root, parent, state, info) =>
-        withPlainUnderscores(node, state, () => defaultHandlers.root(node, parent, state, info)),
+        withPlainText(node, state, () => defaultHandlers.root(node, parent, state, info)),
     },
   }).replace(/\n$/, "");
 }
@@ -28,7 +36,9 @@ function shape(nodes: PhrasingContent[]): string {
 }
 
 function parsedShape(markdown: string): string {
-  const [block] = fromMarkdown(markdown).children;
+  const blocks = fromMarkdown(markdown, { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] }).children;
+  const [block] = blocks;
+  if (blocks.length !== 1) return blocks.map((node) => node.type).join();
   return block?.type === "paragraph" ? shape(block.children) : block?.type ?? "";
 }
 
@@ -72,4 +82,46 @@ describe("literal underscores", () => {
     }
     expect(failures).toEqual([]);
   });
+});
+
+describe("literal dashes", () => {
+  it.each(["--", "--flag", "-- a note", "--- a note", "a --", "--\nmore", "a\n--flag"])(
+    "writes %j without backslashes",
+    (value) => expect(serialize(text(value))).toBe(value),
+  );
+
+  it.each(["a\n--", "---", "-- -", "- a", "a | b\n-- | --", "a\n--\nb"])("keeps %j literal", (value) => {
+    expect(parsedShape(serialize(text(value)))).toBe(value);
+  });
+
+  it("keeps dashes literal at the start of a list item", () => {
+    const tree: Root = { type: "root", children: [{
+      type: "list", children: [{ type: "listItem", children: [{ type: "paragraph", children: [text("--")] }] }],
+    }] };
+    const markdown = serializeRoot(tree);
+    const [list] = fromMarkdown(markdown).children;
+    expect(list?.type).toBe("list");
+    expect(markdown).toContain("--");
+  });
+
+  it("never changes the meaning of short text, alone or beside formatting", () => {
+    const values = [""];
+    for (let start = 0, length = 0; length < 6; length += 1) {
+      const end = values.length;
+      for (; start < end; start += 1) {
+        for (const character of "- \na|:") values.push(values[start] + character);
+      }
+    }
+    const clean = values.filter((value) => value && !/^\s|\s$|\n\s|[ ]\n/.test(value));
+    const failures = clean.filter((value) => parsedShape(serialize(text(value))) !== value);
+    for (const value of clean.filter((value) => value.length < 5)) {
+      const before = [text(value), strong("b")];
+      const after = [strong("b"), text(value)];
+      const split = [text(value), text("-")];
+      for (const nodes of [before, after, split]) {
+        if (parsedShape(serialize(...nodes)) !== shape(nodes)) failures.push(`${shape(nodes)} => ${serialize(...nodes)}`);
+      }
+    }
+    expect(failures).toEqual([]);
+  }, 60_000);
 });
