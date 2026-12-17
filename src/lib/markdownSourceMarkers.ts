@@ -1,10 +1,16 @@
+import { $isListItemNode, ListItemNode } from "@lexical/list";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
-  addExportVisitor$, addImportVisitor$, addToMarkdownExtension$, realmPlugin,
+  addComposerChild$, addNestedEditorChild$, addExportVisitor$, addImportVisitor$, addToMarkdownExtension$, realmPlugin,
   type LexicalExportVisitor, type MdastImportVisitor,
 } from "@mdxeditor/editor";
-import { $getState, $isElementNode, $isTextNode, $setState, createState, type LexicalNode, type TextNode } from "lexical";
+import {
+  $getNodeByKey, $getSelection, $getState, $isElementNode, $isParagraphNode, $isRangeSelection, $isTextNode, $setState,
+  createState, type LexicalEditor, type LexicalNode, type TextNode,
+} from "lexical";
 import type { Emphasis, ListItem, Nodes, Parent, Strong, Text } from "mdast";
 import { defaultHandlers, type AttentionInfo, type Handle, type State } from "mdast-util-to-markdown";
+import { useEffect } from "react";
 
 declare module "mdast" {
   interface Data {
@@ -51,6 +57,31 @@ function inheritedBullet(node: LexicalNode): "-" | "+" | "*" | null {
       sibling = direction === "previous" ? sibling.getPreviousSibling() : sibling.getNextSibling();
     }
   }
+  const outerItem = node.getParent()?.getParent();
+  return $isListItemNode(outerItem) ? inheritedBullet(outerItem) : null;
+}
+
+/** The marker typed in the paragraph that the list shortcut is replacing. */
+function $typedBullet(editor: LexicalEditor, item: ListItemNode) {
+  const typed = editor.getEditorState().read(() => {
+    const selection = $getSelection();
+    if ($getNodeByKey(item.getKey()) || !$isRangeSelection(selection)) return null;
+    let block: LexicalNode | null = selection.anchor.getNode();
+    while (block && !$isParagraphNode(block)) block = block.getParent();
+    const marker = block && /^\s*([-+*])(?:\s|$)/.exec(block.getTextContent())?.[1];
+    return block && marker ? { key: block.getKey(), marker } : null;
+  });
+  return typed && !$getNodeByKey(typed.key) ? typed.marker : null;
+}
+
+/** The list shortcut discards the marker it matched, so keep it on the new item. */
+function TypedBulletMarkers() {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => editor.registerNodeTransform(ListItemNode, (item) => {
+    if ($getState(item, bulletMarker)) return;
+    const marker = $typedBullet(editor, item);
+    if (marker) $setState(item, bulletMarker, bulletMarker.parse(marker));
+  }), [editor]);
   return null;
 }
 
@@ -140,6 +171,10 @@ export const markdownSourceMarkersPlugin = realmPlugin<{ source: () => string }>
         if (node?.type === "listItem" && marker) node.data = { ...node.data, denoteBullet: marker };
       },
     };
+    realm.pubIn({
+      [addComposerChild$]: TypedBulletMarkers,
+      [addNestedEditorChild$]: TypedBulletMarkers,
+    });
     realm.pub(addImportVisitor$, [inline, item]);
     realm.pub(addExportVisitor$, [text, list]);
     realm.pub(addToMarkdownExtension$, { handlers: {

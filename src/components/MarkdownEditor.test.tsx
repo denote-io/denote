@@ -169,6 +169,39 @@ describe("MarkdownEditor literal punctuation", () => {
     await waitFor(() => expect(changed).toHaveBeenLastCalledWith("_An invented sentence.!_"));
   });
 
+  it.each(["ela_sssm__", "snake_case_name", "ela_sssm__ and foo_."])(
+    "does not add backslashes to %s typed in Rich mode",
+    async (words) => {
+      const changed = renderSyntheticNote("Edit here");
+      for (const character of ` ${words}`) await appendSyntheticRichText(character);
+      await waitFor(() => expect(changed).toHaveBeenLastCalledWith(`Edit here ${words}`));
+    },
+  );
+
+  it.each(["-", "+", "*"])("keeps %s as the marker of a list typed in Rich mode", async (marker) => {
+    const changed = renderSyntheticNote(`\\${marker}`);
+    await typeSyntheticListSpace();
+    expect(await screen.findByRole("list")).toBeInTheDocument();
+    await appendSyntheticRichText("First synthetic item");
+    await waitFor(() => expect(changed).toHaveBeenLastCalledWith(`${marker} First synthetic item`));
+    await appendSyntheticListItem("Second synthetic item");
+    await waitFor(() => expect(changed).toHaveBeenLastCalledWith(
+      `${marker} First synthetic item\n${marker} Second synthetic item`,
+    ));
+    await appendSyntheticListItem("Nested synthetic item", 1);
+    await waitFor(() => expect(changed).toHaveBeenLastCalledWith(
+      `${marker} First synthetic item\n${marker} Second synthetic item\n  ${marker} Nested synthetic item`,
+    ));
+  });
+
+  it("keeps a typed hyphen below an existing asterisk list", async () => {
+    const changed = renderSyntheticNote("* Asterisk item\n\n\\-");
+    await typeSyntheticListSpace();
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(2));
+    await appendSyntheticRichText("Hyphen item");
+    await waitFor(() => expect(changed).toHaveBeenLastCalledWith("* Asterisk item\n- Hyphen item"));
+  });
+
   it("uses explicit Source marker changes for subsequent Rich edits", async () => {
     const user = userEvent.setup();
     const source = "_Synthetic italic_.\n\n- Synthetic item\n\nEdit here";
@@ -3315,6 +3348,34 @@ describe("MarkdownEditor links", () => {
     applyTheme("dark");
   });
 });
+
+function renderSyntheticNote(source: string) {
+  const changed = vi.fn();
+  render(<MarkdownEditor notePath="synthetic.md" markdown={source} lineEnding="lf"
+    displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS} preferredViewMode="rich-text" readOnly={false}
+    onChange={changed} onError={vi.fn()} onLinkOpen={vi.fn()} onViewModeChange={vi.fn()} onImageUpload={vi.fn()} />);
+  return changed;
+}
+
+/** Markdown shortcuts only run when the caret was already in the text. */
+async function typeSyntheticListSpace() {
+  await appendSyntheticRichText("");
+  await appendSyntheticRichText(" ");
+}
+
+async function appendSyntheticListItem(text: string, indent = 0) {
+  const root = await screen.findByRole("textbox", { name: "editable markdown" });
+  const editor = (root as HTMLElement & { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+  act(() => editor.update(() => {
+    $getRoot().getLastDescendant()?.selectEnd();
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection)) throw new Error("Expected a synthetic edit caret.");
+    const item = selection.insertParagraph();
+    if (!item) throw new Error("Expected a new synthetic list item.");
+    if (indent) item.setIndent(indent);
+    item.selectEnd().insertText(text);
+  }, { discrete: true }));
+}
 
 async function appendSyntheticRichText(text: string) {
   const root = await screen.findByRole("textbox", { name: "editable markdown" });

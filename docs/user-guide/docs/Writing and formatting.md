@@ -14,6 +14,10 @@ them to distinguish literal text from an actual heading or formatting marker.
 Your chosen italic, bold, and bullet markers stay unchanged: `_italic_` does not
 become `*italic*`, and `- item` does not become `* item`. New items continue the
 existing list style. Explicit marker changes in Source remain authoritative.
+Lists you start in Rich by typing `-`, `+`, or `*` and a space keep that marker.
+Words such as `snake_case__` are saved without backslashes. Denote keeps
+one where Markdown could read the underscores as formatting, as in a literal
+`\_word\_`.
 
 ## Common Markdown
 
