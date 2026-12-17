@@ -32,10 +32,10 @@ use super::{
         PluginGitRequest, PluginGitScope, PluginGitSequencer, PluginGitStashAction,
         SystemGitSettings, apply_environment, apply_system_git_settings,
         assert_repository_config_is_safe, detect_operation_state,
-        ensure_encrypted_repository_metadata, hardening_arguments, plan_git_request, redact,
-        resolve_git_directory, resolve_git_executable, run_git_command, validate_branch_name,
-        validate_operation_id, validate_remote_name, validate_remote_url, validate_revision,
-        validated_path,
+        ensure_encrypted_repository_metadata, hardening_arguments, parse_host_credential_helpers,
+        plan_git_request, redact, resolve_git_directory, resolve_git_executable, run_git_command,
+        validate_branch_name, validate_operation_id, validate_remote_name, validate_remote_url,
+        validate_revision, validated_path,
     },
 };
 
@@ -63,6 +63,21 @@ fn isolated_config_git(system: Option<&str>, global: Option<&str>) -> (TempDir, 
     )).expect("isolated Git wrapper");
     fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).expect("executable");
     (directory, executable)
+}
+
+#[test]
+fn host_credential_helpers_keep_installation_and_user_scopes_only() {
+    let output = b"unknown\0osxkeychain\0system\0synthetic-system\0local\0!evil-local\0command\0!evil-command\0global\0store\0";
+    assert_eq!(
+        parse_host_credential_helpers(output),
+        ["osxkeychain", "synthetic-system", "store"]
+    );
+    assert_eq!(
+        parse_host_credential_helpers(b"system\0osxkeychain\0global\0\0global\0cache\0"),
+        ["cache"],
+        "an empty helper resets the list like Git does"
+    );
+    assert!(parse_host_credential_helpers(b"").is_empty());
 }
 
 #[cfg(unix)]

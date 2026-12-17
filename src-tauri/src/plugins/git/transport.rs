@@ -182,6 +182,14 @@ impl SystemGitSettings {
         Ok(())
     }
 
+    fn adopt_host_credential_helpers(&mut self, executable: &Path) {
+        self.values.extend(
+            host_credential_helpers(executable)
+                .into_iter()
+                .map(|helper| ("credential.helper".to_string(), helper)),
+        );
+    }
+
     #[cfg(test)]
     pub(crate) fn from_pairs<K, V, I>(pairs: I) -> Self
     where
@@ -1521,6 +1529,100 @@ pub(super) fn read_system_git_settings_at(
     let system = read_git_config_scope(executable, GitConfigScope::System, repository)?;
     let global = read_git_config_scope(executable, GitConfigScope::Global, repository)?;
     SystemGitSettings::parse_scopes(&[&system, &global])
+}
+
+/// The system settings one request runs with. A remote operation in `System`
+/// authentication mode also adopts the host's credential helper when the
+/// selected Git reports none.
+pub(crate) fn read_request_git_settings(
+    executable: &Path,
+    repository: Option<&Path>,
+    request: &PluginGitRequest,
+    policy: &GitSettingsPolicy,
+) -> AppResult<SystemGitSettings> {
+    if !policy.use_system_settings {
+        return Ok(SystemGitSettings::default());
+    }
+    let mut settings = read_system_git_settings_at(executable, repository)?;
+    if matches!(request.auth_mode(), Some(PluginGitAuthMode::System))
+        && settings.last("credential.helper").is_none()
+    {
+        settings.adopt_host_credential_helpers(executable);
+    }
+    Ok(settings)
+}
+
+/// Neither the bundled Git, whose compiled-in system configuration path points
+/// at its build machine, nor Apple's Git, which keeps `osxkeychain` in an
+/// Xcode file outside `--system`, reports the helper the user's terminal Git
+/// stores credentials with. Ask the selected and installed Gits for the helper
+/// they actually use, outside any repository, so `System` authentication reads
+/// the same keychain or helper as the command line.
+fn host_credential_helpers(executable: &Path) -> Vec<String> {
+    let mut candidates = vec![executable.to_path_buf()];
+    candidates.extend(
+        super::tools::host_git_executables()
+            .into_iter()
+            .filter(|candidate| candidate != executable),
+    );
+    let neutral_directory = std::env::temp_dir();
+    for candidate in candidates {
+        let mut command = background_command(&candidate);
+        command.current_dir(&neutral_directory).args([
+            "config",
+            "--includes",
+            "--show-scope",
+            "--null",
+            "--get-all",
+            "credential.helper",
+        ]);
+        remove_inherited_environment(&mut command);
+        command
+            .env_remove("GIT_CONFIG_GLOBAL")
+            .env_remove("GIT_CONFIG_NOSYSTEM")
+            .env("GIT_CEILING_DIRECTORIES", &neutral_directory)
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(Stdio::piped());
+        let output = match command.output() {
+            Ok(output) if output.status.success() => output.stdout,
+            Ok(_) => continue,
+            Err(error) => {
+                eprintln!(
+                    "Unable to read the credential helper of {}: {error}",
+                    candidate.display()
+                );
+                continue;
+            }
+        };
+        let helpers = parse_host_credential_helpers(&output);
+        if !helpers.is_empty() {
+            return helpers;
+        }
+    }
+    Vec::new()
+}
+
+/// Parses `git config --show-scope --null --get-all credential.helper`, which
+/// emits `scope\0value\0` pairs. Only installation and user scopes count; an
+/// empty value resets the list as Git itself does.
+pub(super) fn parse_host_credential_helpers(output: &[u8]) -> Vec<String> {
+    let fields: Vec<&[u8]> = output.split(|byte| *byte == 0).collect();
+    let mut helpers = Vec::new();
+    for pair in fields.chunks_exact(2) {
+        let scope = pair[0];
+        if !matches!(scope, b"system" | b"global" | b"unknown") {
+            continue;
+        }
+        let value = String::from_utf8_lossy(pair[1]).into_owned();
+        if value.is_empty() {
+            helpers.clear();
+        } else if value.len() <= 4096 && !value.chars().any(char::is_control) {
+            helpers.push(value);
+        }
+    }
+    helpers
 }
 
 #[derive(Clone, Copy)]
@@ -3891,11 +3993,8 @@ impl PluginManager {
                 GitCommitSigningMode::Never
             };
         }
-        let mut system_settings = if policy.use_system_settings {
-            read_system_git_settings_at(&executable, Some(repository_root))?
-        } else {
-            SystemGitSettings::default()
-        };
+        let mut system_settings =
+            read_request_git_settings(&executable, Some(repository_root), &request, &policy)?;
         if matches!(request, PluginGitRequest::Commit { .. })
             && policy.signing != GitCommitSigningMode::Never
         {

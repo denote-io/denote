@@ -398,6 +398,20 @@ fn resolve_custom(kind: ToolKind, custom: &str) -> AppResult<PathBuf> {
     Ok(canonical)
 }
 
+/// Verified Git installations in the standard system locations, in lookup order.
+pub(crate) fn host_git_executables() -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    for candidate in SYSTEM_GIT_PATHS {
+        let Ok(canonical) = fs::canonicalize(candidate) else {
+            continue;
+        };
+        if !found.contains(&canonical) && verify_executable(&canonical, ToolKind::Git).is_ok() {
+            found.push(canonical);
+        }
+    }
+    found
+}
+
 fn resolve_system(kind: ToolKind) -> AppResult<PathBuf> {
     let paths = match kind {
         ToolKind::Git => SYSTEM_GIT_PATHS,

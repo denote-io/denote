@@ -1414,7 +1414,10 @@ no force push.
 Choose how Denote signs in under **Remote authentication**, in the plugin's
 settings. *System Git credentials* is the default and uses your configured
 credential helper or OS keychain, including Git for Windows helpers installed in
-system configuration. Git and GitHub CLI commands stay in the background on
+system configuration. When the selected Git reports no helper, as with the
+bundled Git, Denote uses the helper of the Git installed on your system, such as
+the macOS keychain. macOS may ask once to let Denote's Git read that keychain
+item. Git and GitHub CLI commands stay in the background on
 Windows instead of opening console windows. *Public repository* needs no
 credentials, *SSH agent* uses the agent you already have running, and *GitHub
 sign-in* uses the GitHub CLI on your machine. The Git view shows the mode you

@@ -26,8 +26,8 @@ use super::{
     transport::{
         GIT_TIMEOUT, GitDirectoryState, GitExecution, GitOperationToken, GitOutputMode,
         GitPlanStep, GitTransportPolicy, PluginGitAuthMode, PluginGitRequest, PluginGitScope,
-        SystemGitSettings, apply_system_git_settings, assert_repository_config_is_safe, first_line,
-        git_cli_path_string, read_system_git_settings, redact, resolve_git_directory,
+        apply_system_git_settings, assert_repository_config_is_safe, first_line,
+        git_cli_path_string, read_request_git_settings, redact, resolve_git_directory,
         run_git_command, validate_branch_name, validate_remote_url_for,
     },
 };
@@ -317,11 +317,6 @@ impl PluginManager {
             });
         }
         let policy = self.git_settings_policy(plugin_id)?;
-        let system_settings = if policy.use_system_settings {
-            read_system_git_settings(&executable)?
-        } else {
-            SystemGitSettings::default()
-        };
         let policy_request = PluginGitRequest::Clone {
             scope: PluginGitScope::Vault,
             url: request.url.clone(),
@@ -329,6 +324,8 @@ impl PluginManager {
             branch: request.branch.clone(),
             auth_mode: request.auth_mode,
         };
+        let system_settings =
+            read_request_git_settings(&executable, None, &policy_request, &policy)?;
         let mut clone_plan = vec![GitPlanStep::Command {
             args: clone_arguments(request, &destination),
             mutating: true,
