@@ -280,6 +280,12 @@ export const api = {
   disableVaultEncryption: () =>
     invoke<WorkspaceSnapshot>("disable_vault_encryption"),
   copyFilePath: (path: string) => invoke<void>("copy_file_path", { path }),
+  pasteFilesIntoFolder: (parentPath: string, imageName: string) =>
+    invoke<FileNode[]>("paste_files_into_folder", { parentPath, imageName }),
+  addFileToFolder: (parentPath: string) =>
+    invoke<FileNode[]>("add_file_to_folder", { parentPath }),
+  importDroppedFiles: (parentPath: string) =>
+    invoke<FileNode[]>("import_dropped_files", { parentPath }),
   resolveFilePath: (path: string) =>
     invoke<string>("resolve_file_path", { path }),
   readClipboardText: () => invoke<string>("read_clipboard_text"),

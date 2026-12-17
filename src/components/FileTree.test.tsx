@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileNode } from "../types";
-import { FileTree } from "./FileTree";
+import { type ExternalFileDropEvent, FileTree } from "./FileTree";
 
 describe("FileTree", () => {
   let elementFromPointDescriptor: PropertyDescriptor | undefined;
@@ -303,6 +303,118 @@ describe("FileTree", () => {
     );
 
     expect(onFindInFolder).toHaveBeenCalledWith("projects");
+  });
+
+  describe("adding files from outside Denote", () => {
+    const folder: FileNode = {
+      path: "photos",
+      name: "photos",
+      kind: "folder",
+      children: [
+        {
+          path: "photos/beach.jpg",
+          name: "beach.jpg",
+          kind: "image",
+          children: [],
+          size: 1,
+          modifiedAt: null,
+          bookmarked: false,
+          pinned: false,
+        },
+      ],
+      size: 0,
+      modifiedAt: null,
+      bookmarked: false,
+      pinned: false,
+    };
+
+    function renderImportTree(
+      extra: Partial<Parameters<typeof FileTree>[0]> = {},
+    ) {
+      const handlers = {
+        onPasteFiles: vi.fn(),
+        onAddFile: vi.fn(),
+        onDropFiles: vi.fn(),
+      };
+      render(
+        <FileTree
+          nodes={[folder]}
+          selectedPath={null}
+          expandedPaths={new Set(["photos"])}
+          onSelect={vi.fn()}
+          onToggleFolder={vi.fn()}
+          onCreate={vi.fn()}
+          onRename={vi.fn()}
+          onDelete={vi.fn()}
+          onMove={vi.fn()}
+          onRequestMove={vi.fn()}
+          {...handlers}
+          {...extra}
+        />,
+      );
+      return handlers;
+    }
+
+    it("pastes or adds files into the folder chosen from its context menu", async () => {
+      const user = userEvent.setup();
+      const handlers = renderImportTree();
+
+      fireEvent.contextMenu(screen.getByRole("button", { name: /photos/i }));
+      await user.click(await screen.findByRole("menuitem", { name: "Paste files" }));
+      fireEvent.contextMenu(screen.getByRole("button", { name: /beach\.jpg/i }));
+      await user.click(await screen.findByRole("menuitem", { name: "Add file…" }));
+      fireEvent.contextMenu(screen.getByLabelText("Vault files"));
+      await user.click(await screen.findByRole("menuitem", { name: "Paste files" }));
+
+      expect(handlers.onPasteFiles.mock.calls).toEqual([["photos"], [""]]);
+      expect(handlers.onAddFile).toHaveBeenCalledWith("photos");
+    });
+
+    it("pastes into the focused folder, or a file's folder, with the paste shortcut", () => {
+      const handlers = renderImportTree();
+
+      fireEvent.keyDown(screen.getByRole("button", { name: /photos/i }), {
+        key: "v",
+        metaKey: true,
+      });
+      fireEvent.keyDown(screen.getByRole("button", { name: /beach\.jpg/i }), {
+        key: "V",
+        ctrlKey: true,
+      });
+      fireEvent.keyDown(screen.getByRole("button", { name: /beach\.jpg/i }), {
+        key: "v",
+        metaKey: true,
+        shiftKey: true,
+      });
+
+      expect(handlers.onPasteFiles.mock.calls).toEqual([["photos"], ["photos"]]);
+    });
+
+    it("copies dropped files into the folder under the pointer", () => {
+      let emit: (event: ExternalFileDropEvent) => void = () => {};
+      const unsubscribe = vi.fn();
+      const handlers = renderImportTree({
+        subscribeExternalDrops: (listener) => {
+          emit = listener;
+          return unsubscribe;
+        },
+      });
+      const tree = screen.getByLabelText("Vault files");
+      const row = screen.getByRole("button", { name: /beach\.jpg/i });
+      mockTreeViewport(tree);
+      mockPointerHit(row);
+
+      act(() => emit({ type: "over", clientX: 40, clientY: 40 }));
+      expect(row).toHaveAttribute("data-drop-target", "true");
+      act(() => emit({ type: "drop", clientX: 40, clientY: 40 }));
+
+      expect(handlers.onDropFiles).toHaveBeenCalledWith("photos");
+      expect(row).toHaveAttribute("data-drop-target", "false");
+
+      mockPointerHit(null);
+      act(() => emit({ type: "drop", clientX: 900, clientY: 900 }));
+      expect(handlers.onDropFiles).toHaveBeenCalledOnce();
+    });
   });
 
   it("expands and collapses one folder from its context menu", async () => {

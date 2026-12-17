@@ -43,6 +43,7 @@ const MAX_EDITABLE_AGGREGATE_BYTES: usize = 256 * 1024 * 1024;
 const MAX_LINK_REWRITE_BYTES: u64 = 1024 * 1024;
 const MAX_LINK_REWRITE_AGGREGATE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 25 * 1024 * 1024;
+const MAX_IMPORT_BYTES: u64 = 100 * 1024 * 1024;
 const MAX_GLOBAL_FILE_ENTRIES: usize = 25_000;
 const CLIPBOARD_FILE_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_TAB_SESSION_TABS: usize = 100;
@@ -794,6 +795,115 @@ pub fn create_entry(
         insert_cached_node(tree, node.clone())
     });
     Ok(node)
+}
+
+/// Bytes to add to a vault folder under a requested file name.
+pub struct ImportedFile {
+    pub name: String,
+    pub data: Vec<u8>,
+}
+
+/// Reads files chosen outside Denote, such as a Finder selection or a file
+/// dialog, for [`import_files`]. A file already inside this vault is read as
+/// plaintext so copying it within an encrypted vault never encrypts twice.
+pub fn read_files_for_import(
+    vault_path: &str,
+    sources: &[PathBuf],
+    vault_key: Option<&[u8; 32]>,
+) -> AppResult<Vec<ImportedFile>> {
+    let root = canonical_vault(vault_path)?;
+    sources
+        .iter()
+        .map(|source| {
+            let display = source.display().to_string();
+            let source = fs::canonicalize(source)
+                .map_err(|error| AppError::InvalidPath(format!("{display}: {error}")))?;
+            let metadata = fs::metadata(&source)?;
+            if !metadata.is_file() {
+                return Err(AppError::UnsupportedFile(format!(
+                    "{display} is a folder. Only files can be added."
+                )));
+            }
+            if metadata.len() > MAX_IMPORT_BYTES {
+                return Err(AppError::InvalidData(format!(
+                    "{display} is larger than the {} MB limit",
+                    MAX_IMPORT_BYTES / 1024 / 1024
+                )));
+            }
+            let name = source
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| AppError::InvalidPath(display.clone()))?
+                .to_string();
+            let data = if source.starts_with(&root) {
+                read_plain_file(&source, vault_key)?
+            } else {
+                fs::read(&source)?
+            };
+            Ok(ImportedFile { name, data })
+        })
+        .collect()
+}
+
+/// Adds files to a vault folder without replacing anything: a taken name gets
+/// a numbered suffix and the original extension.
+pub fn import_files(
+    db_path: &Path,
+    vault_path: &str,
+    parent_path: &str,
+    files: &[ImportedFile],
+    vault_key: Option<&[u8; 32]>,
+) -> AppResult<Vec<FileNode>> {
+    if files.is_empty() {
+        return Err(AppError::InvalidData(
+            "There are no files to add".to_string(),
+        ));
+    }
+    let root = canonical_vault(vault_path)?;
+    let _vault_lock = acquire_vault_lock(&root, true)?;
+    let parent = if parent_path.is_empty() {
+        root.clone()
+    } else {
+        existing_entry(&root, parent_path)?
+    };
+    if !parent.is_dir() {
+        return Err(AppError::InvalidPath(format!(
+            "{parent_path} is not a folder"
+        )));
+    }
+    let mut destinations = Vec::with_capacity(files.len());
+    for file in files {
+        if file.data.len() as u64 > MAX_IMPORT_BYTES {
+            return Err(AppError::InvalidData(format!(
+                "{} is larger than the {} MB limit",
+                file.name,
+                MAX_IMPORT_BYTES / 1024 / 1024
+            )));
+        }
+        let safe_name = validate_name(&file.name)?;
+        let destination = available_named_path(&parent, safe_name)?;
+        ensure_no_symlinks(&root, &destination, true)?;
+        let stored_bytes = encode_file_at_rest(&root, &file.data, vault_key)?;
+        create_file_no_replace(&destination, &stored_bytes)?;
+        destinations.push(destination);
+    }
+    let mut connection = db::open(db_path)?;
+    let (vault_id, _) = ensure_vault(&connection, &root)?;
+    let stats = db::stats_map(&connection, vault_id)?;
+    let placements = db::entry_placement_map(&connection, vault_id)?;
+    let nodes = destinations
+        .iter()
+        .map(|destination| scan_path(&root, destination, &stats, &placements, 0))
+        .collect::<AppResult<Vec<_>>>()?;
+    update_cached_tree(&mut connection, vault_id, |tree| {
+        refresh_cached_tree_metadata(tree, &stats, &placements);
+        let mut inserted_all = true;
+        for node in &nodes {
+            inserted_all &= insert_cached_node(tree, node.clone());
+        }
+        inserted_all
+    });
+    Ok(nodes)
 }
 
 fn is_daily_note_date(date: &str) -> bool {
@@ -7440,6 +7550,80 @@ mod tests {
             fs::read_to_string(&destination).expect("destination remains"),
             "existing"
         );
+    }
+
+    #[test]
+    fn imports_external_files_into_a_folder_without_replacing_any() {
+        let directory = tempdir().expect("temp directory");
+        let vault_path = directory.path().join("vault");
+        let outside = directory.path().join("outside");
+        fs::create_dir_all(vault_path.join("photos")).expect("vault folder");
+        fs::create_dir(&outside).expect("outside directory");
+        fs::write(vault_path.join("photos/beach.jpg"), b"existing").expect("existing image");
+        let jpeg = [0xff, 0xd8, 0xff, 0x00, 0x01];
+        fs::write(outside.join("beach.jpg"), jpeg).expect("source image");
+        fs::write(outside.join("chart.png"), b"\x89PNG synthetic").expect("source png");
+        fs::write(outside.join("report.pdf"), b"%PDF synthetic").expect("source pdf");
+        let db_path = directory.path().join("denote.sqlite3");
+        db::initialize(&db_path).expect("database initialized");
+        let vault = vault_path.to_str().unwrap();
+
+        let files = read_files_for_import(
+            vault,
+            &[
+                outside.join("beach.jpg"),
+                outside.join("chart.png"),
+                outside.join("report.pdf"),
+            ],
+            None,
+        )
+        .expect("read sources");
+        let nodes = import_files(&db_path, vault, "photos", &files, None).expect("import");
+
+        let paths: Vec<_> = nodes.iter().map(|node| node.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "photos/beach-1.jpg",
+                "photos/chart.png",
+                "photos/report.pdf"
+            ]
+        );
+        assert_eq!(
+            fs::read(vault_path.join("photos/beach.jpg")).unwrap(),
+            b"existing"
+        );
+        assert_eq!(
+            fs::read(vault_path.join("photos/beach-1.jpg")).unwrap(),
+            jpeg
+        );
+        assert_eq!(nodes[0].kind, FileKind::Image);
+
+        let error = read_files_for_import(vault, std::slice::from_ref(&outside), None)
+            .err()
+            .expect("folders are rejected");
+        assert!(
+            error.to_string().contains("Only files can be added"),
+            "{error}"
+        );
+        assert!(import_files(&db_path, vault, "photos/beach.jpg", &files, None).is_err());
+        assert!(import_files(&db_path, vault, "../outside", &files, None).is_err());
+    }
+
+    #[test]
+    fn imported_names_cannot_escape_the_folder() {
+        let directory = tempdir().expect("temp directory");
+        let vault_path = directory.path().join("vault");
+        fs::create_dir(&vault_path).expect("vault directory");
+        let db_path = directory.path().join("denote.sqlite3");
+        db::initialize(&db_path).expect("database initialized");
+        let files = [ImportedFile {
+            name: "../escape.png".to_string(),
+            data: b"synthetic".to_vec(),
+        }];
+
+        assert!(import_files(&db_path, vault_path.to_str().unwrap(), "", &files, None).is_err());
+        assert!(!directory.path().join("escape.png").exists());
     }
 
     #[cfg(unix)]

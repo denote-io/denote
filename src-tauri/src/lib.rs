@@ -268,6 +268,12 @@ pub fn run() {
         .plugin(GuardedPlugin(tauri_plugin_opener::init()))
         .plugin(GuardedPlugin(tauri_plugin_updater::Builder::new().build()))
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event
+            {
+                window
+                    .state::<commands::DroppedFiles>()
+                    .record(paths.clone());
+            }
             if matches!(event, tauri::WindowEvent::Focused(false)) {
                 let generation = sensitive::invalidate_credentials();
                 tauri::async_runtime::spawn_blocking(move || {
@@ -298,6 +304,7 @@ pub fn run() {
                 eprintln!("Unable to prune stale clipboard attachment files: {error}");
             }
             app.manage(commands::FileClipboard::new());
+            app.manage(commands::DroppedFiles::default());
             app.manage(commands::LinkRewriteLeases::new());
             app.manage(updater::UpdateManager::default());
             app.manage(plugins::PluginManager::with_resource_dir(
@@ -392,6 +399,9 @@ pub fn run() {
             commands::regenerate_vault_recovery_codes,
             commands::disable_vault_encryption,
             commands::copy_file_path,
+            commands::paste_files_into_folder,
+            commands::add_file_to_folder,
+            commands::import_dropped_files,
             commands::resolve_file_path,
             commands::read_clipboard_text,
             commands::copy_file_content,

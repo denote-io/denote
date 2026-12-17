@@ -35,7 +35,7 @@ use super::transport::{
     GitTransportPolicy, PluginGitAuthMode, PluginGitPushMode, PluginGitRequest, PluginGitScope,
     RemoteDirection, apply_system_git_settings, assert_repository_config_is_safe,
     detect_operation_state, ensure_encrypted_repository_metadata, plan_git_request,
-    push_needs_pull, read_remote_urls, read_system_git_settings, redact, resolve_git_directory,
+    push_needs_pull, read_remote_urls, read_request_git_settings, redact, resolve_git_directory,
     run_git_command, run_git_plan, validate_author_email, validate_author_name,
     validate_branch_name, validate_commit_message, validate_operation_id, validate_remote_name,
     validated_path,
@@ -1087,11 +1087,8 @@ impl PluginManager {
         );
 
         let policy = self.git_settings_policy(plugin_id)?;
-        let system_settings = if policy.use_system_settings {
-            read_system_git_settings(base_execution.executable)?
-        } else {
-            Default::default()
-        };
+        let system_settings =
+            read_request_git_settings(base_execution.executable, None, &request, &policy)?;
         apply_system_git_settings(&mut steps, &request, &policy, &system_settings)?;
         let urls = read_remote_urls(base_execution, &target.remote, RemoteDirection::Push, token)?;
         let askpass = self.authentication_material(plugin_id, auth_mode, &urls, Some(token))?;

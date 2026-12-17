@@ -132,6 +132,23 @@ and destination folder or root are highlighted. Use **Move to folder…** from t
 context menu for the keyboard-accessible equivalent. Dropping beside a file moves
 into its folder; it does not change sibling order or replace that file.
 
+### Add images and other files to a folder
+
+Copy files in Finder, File Explorer, or your file manager, or copy an image from
+any app. Then right-click a folder, a file, or empty tree space and choose
+**Paste files**, or focus a row and press `Command-V` or `Ctrl-V`. Copied files
+keep their names and formats, such as `.jpg`, `.jpeg`, `.png`, `.gif`, `.pdf`, or
+`.zip`. A copied image is saved as **Pasted image** with the date and time, in
+the format the source app provided. Pasting onto a file adds to that file's
+folder; empty tree space adds to the vault root.
+
+You can also drag files from your file manager onto a folder in the tree, or
+choose **Add file…** to pick one with the system file picker. Denote never
+replaces an existing file: a taken name gets a number, such as `beach-1.jpg`.
+Folders cannot be added this way, each file can be up to 100 MB, and encrypted
+vaults store added files encrypted. To embed an image in a note instead, paste
+it into the note.
+
 After a rename or move that affects links, Denote asks before it changes other
 files. Choose **Update links**, or **Keep old links** to leave them as they are.
 **Settings → Editor → Files and links** can always or never update them instead.
