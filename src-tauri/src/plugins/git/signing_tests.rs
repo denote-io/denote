@@ -184,11 +184,8 @@ fn default_ssh_signing_key_is_detected_only_when_present() {
     let empty = tempfile::tempdir().expect("home");
     assert!(default_ssh_signing_key(empty.path()).is_none());
     let home = synthetic_home_with_ssh_key();
-    assert!(
-        default_ssh_signing_key(home.path())
-            .expect("detected key")
-            .ends_with(".ssh/id_ed25519.pub")
-    );
+    let key = default_ssh_signing_key(home.path()).expect("detected key");
+    assert!(Path::new(&key).ends_with(Path::new(".ssh").join("id_ed25519.pub")));
 }
 
 #[test]
