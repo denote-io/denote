@@ -2972,6 +2972,64 @@ kanban-plugin: board
     );
   });
 
+  it("refreshes Git once whenever a Git vault opens", async () => {
+    const model = appSourceControlModel("Synthetic repository");
+    model.remoteAccess = { ...model.remoteAccess, cloneAvailable: true };
+    mockPluginController.sourceControlProviders = [
+      { pluginId: "denote.synthetic", id: "git", title: "Synthetic Git", model },
+    ];
+    mockApi.getLastVault.mockResolvedValue({
+      ...workspaceSnapshot([]),
+      gitRepositoryRoot: true,
+    });
+    mockDeepLinks.getCurrent.mockResolvedValue([
+      "denote:///second-vault/linked.md",
+    ]);
+    mockApi.resolveAppLink.mockResolvedValue({
+      status: "known",
+      vaultId: 8,
+      vaultPath: "/second-vault",
+      path: "linked.md",
+    });
+    mockApi.openKnownVault.mockResolvedValue({
+      ...workspaceSnapshot([fileNode("linked.md", "markdown")]),
+      vaultPath: "/second-vault",
+      vaultName: "Second vault",
+      gitRepositoryRoot: true,
+    });
+
+    render(<App />);
+
+    await waitFor(() =>
+      expect(mockPluginController.runSourceControlAction).toHaveBeenCalledWith(
+        "denote.synthetic",
+        "git",
+        { id: "refresh" },
+        "/second-vault",
+      ),
+    );
+    const refreshes = () =>
+      mockPluginController.runSourceControlAction.mock.calls.filter(
+        ([, , action]) => (action as { id: string }).id === "refresh",
+      );
+    expect(refreshes().filter(([, , , vault]) => vault === "/second-vault"))
+      .toHaveLength(1);
+  });
+
+  it("does not refresh Git for a vault without a repository", async () => {
+    const model = appSourceControlModel("Synthetic repository");
+    model.remoteAccess = { ...model.remoteAccess, cloneAvailable: true };
+    mockPluginController.sourceControlProviders = [
+      { pluginId: "denote.synthetic", id: "git", title: "Synthetic Git", model },
+    ];
+    mockApi.getLastVault.mockResolvedValue(workspaceSnapshot([]));
+
+    render(<App />);
+    await screen.findByRole("button", { name: "Source control: Synthetic Git" });
+
+    expect(mockPluginController.runSourceControlAction).not.toHaveBeenCalled();
+  });
+
   it("opens an unresolved bare web destination as HTTPS", async () => {
     const user = userEvent.setup();
     mockApi.getLastVault.mockResolvedValue(

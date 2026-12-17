@@ -99,7 +99,83 @@ pub(crate) fn resolve_signer(
     token: &GitOperationToken,
     author_email: Option<&str>,
 ) -> AppResult<SigningSelection> {
-    let format = SigningFormat::parse(settings.last("gpg.format"))?;
+    resolve_signer_with_home(
+        git,
+        policy,
+        settings,
+        repository,
+        token,
+        author_email,
+        home_directory().as_deref(),
+    )
+}
+
+/// Without a configured key, `~/.ssh/id_ed25519.pub` signs through ssh-agent:
+/// always for SSH format, and for an unset format when no OpenPGP key works.
+pub(crate) fn resolve_signer_with_home(
+    git: &Path,
+    policy: &GitSettingsPolicy,
+    settings: &SystemGitSettings,
+    repository: Option<&Path>,
+    token: &GitOperationToken,
+    author_email: Option<&str>,
+    home: Option<&Path>,
+) -> AppResult<SigningSelection> {
+    let explicit_format = settings.last("gpg.format");
+    let format = SigningFormat::parse(explicit_format)?;
+    let configured_key = policy
+        .signing_key
+        .as_deref()
+        .or(settings.last("user.signingkey"));
+    let detected_ssh_key = if configured_key.is_none()
+        && (format == SigningFormat::Ssh || explicit_format.is_none())
+    {
+        home.and_then(default_ssh_signing_key)
+    } else {
+        None
+    };
+    let resolve = |format, detected| {
+        resolve_signer_for_format(
+            git,
+            policy,
+            settings,
+            repository,
+            token,
+            author_email,
+            format,
+            detected,
+        )
+    };
+    match (format, detected_ssh_key.as_deref()) {
+        (SigningFormat::Ssh, detected) => resolve(SigningFormat::Ssh, detected),
+        (SigningFormat::OpenPgp, Some(detected)) => resolve(SigningFormat::OpenPgp, None)
+            .or_else(|_| resolve(SigningFormat::Ssh, Some(detected))),
+        (format, _) => resolve(format, None),
+    }
+}
+
+pub(crate) fn default_ssh_signing_key(home: &Path) -> Option<String> {
+    let path = home.join(".ssh").join("id_ed25519.pub");
+    path.is_file().then(|| git_cli_path_string(&path))
+}
+
+fn home_directory() -> Option<PathBuf> {
+    env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_signer_for_format(
+    git: &Path,
+    policy: &GitSettingsPolicy,
+    settings: &SystemGitSettings,
+    repository: Option<&Path>,
+    token: &GitOperationToken,
+    author_email: Option<&str>,
+    format: SigningFormat,
+    detected_ssh_key: Option<&str>,
+) -> AppResult<SigningSelection> {
     let configured_program = if format == SigningFormat::OpenPgp {
         settings.last_of(&["gpg.program", "gpg.openpgp.program"])
     } else {
@@ -124,9 +200,12 @@ pub(crate) fn resolve_signer(
         "Denote setting"
     } else if configured_key.is_some() {
         "Git configuration"
+    } else if detected_ssh_key.is_some() {
+        "Detected SSH key (~/.ssh/id_ed25519.pub)"
     } else {
         "Detected signing key"
     };
+    let configured_key = configured_key.or(detected_ssh_key);
     let (key, identity, guidance) = match format {
         SigningFormat::OpenPgp => {
             if configured_key.is_some_and(|key| key.contains(['/', '\\'])) {
@@ -168,14 +247,14 @@ pub(crate) fn resolve_signer(
         }
         SigningFormat::Ssh => {
             let key = configured_key.ok_or_else(|| AppError::Plugin(
-                "SSH signing needs user.signingKey or a Signing key path in Denote. Run git config --show-origin --get user.signingKey; use ssh-add -L to see agent keys.".to_string(),
+                "SSH signing needs a key, and ~/.ssh/id_ed25519.pub was not found. Set Signing key in Settings → Plugins → Git, or run git config --global user.signingKey ~/.ssh/<key>.pub; ssh-add -L lists agent keys.".to_string(),
             ))?;
             validate_selector(key)?;
             if key.starts_with("key::") || key.starts_with("ssh-") || key.ends_with(".pub") {
                 (
                     Some(key.to_string()),
                     None,
-                    "This SSH public key signs through ssh-agent. Select its private-key file to save a passphrase; Denote never exports keys from the agent.".to_string(),
+                    "This SSH public key signs through ssh-agent; if signing fails, run ssh-add with its private key. Select the private-key file instead to save a passphrase; Denote never exports keys from the agent.".to_string(),
                 )
             } else {
                 let path = expand_key_path(key, repository)?;
@@ -330,12 +409,11 @@ fn expand_key_path(value: &str, repository: Option<&Path>) -> AppResult<PathBuf>
         .strip_prefix("~/")
         .or_else(|| value.strip_prefix("~\\"))
     {
-        let home = env::var_os("HOME")
-            .or_else(|| env::var_os("USERPROFILE"))
+        home_directory()
             .ok_or_else(|| {
                 AppError::Plugin("Cannot resolve the home directory for the SSH key.".to_string())
-            })?;
-        PathBuf::from(home).join(relative)
+            })?
+            .join(relative)
     } else {
         PathBuf::from(value)
     };

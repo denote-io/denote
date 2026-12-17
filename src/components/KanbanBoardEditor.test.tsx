@@ -559,6 +559,66 @@ describe("KanbanBoardEditor", () => {
     ).toHaveValue(body);
   });
 
+  it("opens a title link and edits the title from the rest of the heading", async () => {
+    const user = userEvent.setup();
+    const { onLinkOpen } = renderBoard({
+      initialModel: {
+        ...model,
+        columns: [
+          {
+            ...model.columns[0],
+            cards: [
+              {
+                id: "card-linked",
+                title: "[ ] Draft [Outline](Outline.md)",
+                body: "",
+                tags: [],
+                links: [{ label: "Outline", href: "Outline.md" }],
+              },
+            ],
+          },
+          model.columns[1],
+        ],
+      },
+    });
+
+    const link = await screen.findByRole("link", { name: "Outline" });
+    expect(link.closest("h3")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Complete Draft Outline" }))
+      .not.toBeChecked();
+    expect(screen.queryByText(/\[Outline\]/)).not.toBeInTheDocument();
+    await user.click(link);
+    expect(onLinkOpen).toHaveBeenCalledWith("Outline.md", "Outline");
+    expect(screen.queryByRole("textbox", { name: "Card title" }))
+      .not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Edit Draft Outline" }));
+    expect(screen.getByRole("textbox", { name: "Card title" }))
+      .toHaveValue("[ ] Draft [Outline](Outline.md)");
+  });
+
+  it("wraps selected card text in a Markdown link with Command-K or Ctrl-K", async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await user.click(
+      await screen.findByRole("button", { name: "Write specification" }),
+    );
+    const title = screen.getByRole("textbox", { name: "Card title" });
+    (title as HTMLInputElement).setSelectionRange(6, 19);
+    fireEvent.keyDown(title, { key: "k", code: "KeyK", ctrlKey: true, metaKey: true });
+    expect(title).toHaveValue("Write specification");
+    const mac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+    fireEvent.keyDown(title, { key: "k", code: "KeyK", ctrlKey: !mac, metaKey: mac });
+    expect(title).toHaveValue("Write [specification]()");
+    expect((title as HTMLInputElement).selectionStart).toBe(22);
+
+    const details = screen.getByRole("textbox", { name: "Card details (Markdown)" });
+    (details as HTMLTextAreaElement).setSelectionRange(0, 0);
+    fireEvent.keyDown(details, { key: "k", code: "KeyK", ctrlKey: !mac, metaKey: mac });
+    expect(details).toHaveValue("[]()" + model.columns[0].cards[0].body);
+    expect((details as HTMLTextAreaElement).selectionStart).toBe(1);
+  });
+
   it("opens an inline link without opening the card editor", async () => {
     const user = userEvent.setup();
     const body = "[Specification](Specification.md)";

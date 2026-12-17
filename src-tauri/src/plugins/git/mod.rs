@@ -5,6 +5,7 @@ use command_group::{CommandGroup, GroupChild};
 pub(crate) mod askpass;
 pub(super) mod auto_commit;
 pub(super) mod clone;
+mod failure_hints;
 pub(super) mod github;
 mod gpg_paths;
 pub(crate) mod gpg_signer;

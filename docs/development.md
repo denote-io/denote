@@ -1805,18 +1805,22 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-12**.
-Rechecked all seven vendor directories and `[patch.crates-io]` entries for
-[issue #125](https://github.com/denote-io/denote/issues/125). **A compatible
-fix was found for four of them and adopted.** The crates.io records list GLib
-and GLib macros 0.22.11, GTK3 macros 0.19.0, URLPattern 0.6.0, Tauri 2.13.0,
-`tauri-utils` 2.11.0, Wry 0.58.2, Tao 0.38.0, WebKitGTK 3.1.0, `rfd` 0.18.0,
-and dialog 2.9.0. [Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0),
-[Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2), and
-[Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0) use
-GTK 0.19 / GLib 0.22, and `tauri-utils` 2.11.0 requires URLPattern `^0.6`, so
-moving the whole runtime family retires the GLib, GLib-macros, GTK3-macros, and
-URLPattern backports. See [Retired backports](#retired-backports).
+Last vendored-library check: **2026-12-17**.
+Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
+compatible upstream fix was found.** crates.io still lists notification 2.8.1,
+opener 2.7.3, and single-instance 2.5.5 as the newest stable releases, and they
+still require zbus `^5`, `^5.9`, and `^5.9`. Pull requests
+[#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759),
+[#3792](https://github.com/tauri-apps/plugins-workspace/pull/3792), and
+[#3725](https://github.com/tauri-apps/plugins-workspace/pull/3725) and
+[issue #3716](https://github.com/tauri-apps/plugins-workspace/issues/3716) are
+still open. RustSec still publishes
+[RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370),
+[RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371), and
+[RUSTSEC-2026-0372](https://rustsec.org/advisories/RUSTSEC-2026-0372)
+([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/34c4348eb368207fb6b5322181ae126a39881ce6/crates)).
+The 2026-12-12 check retired the GLib, GLib-macros, GTK3-macros, and URLPattern
+backports with the Tauri 2.13 family; see [Retired backports](#retired-backports).
 
 The three D-Bus plugin backports remain. The same records list notification
 2.8.1, opener 2.7.3, single-instance 2.5.5, notify-rust 4.19.0, and zbus 6.6.0.

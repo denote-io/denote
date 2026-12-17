@@ -23,6 +23,8 @@ import {
   getCollapsedKanbanColumns,
   saveCollapsedKanbanColumns,
 } from "../lib/kanbanSettings";
+import { insertMarkdownLinkInText } from "../lib/markdownLinkInsertion";
+import { isLinkShortcut } from "../lib/shortcuts";
 
 type DraggedItem =
   | {
@@ -623,7 +625,7 @@ export function KanbanBoardEditor({
     const item: DraggedItem = { kind: "card", id: card.id };
     if (event.key === " " || event.key === "Enter") {
       event.preventDefault();
-      toggleKeyboardGrab(item, `card ${cardHeading(card).text}`);
+      toggleKeyboardGrab(item, `card ${cardHeading(card).label}`);
       return;
     }
     const grabbed =
@@ -634,7 +636,7 @@ export function KanbanBoardEditor({
     if (event.key === "Escape") {
       event.preventDefault();
       setGrabbedItem(null);
-      setAnnouncement(`Cancelled moving card ${cardHeading(card).text}`);
+      setAnnouncement(`Cancelled moving card ${cardHeading(card).label}`);
     } else if (event.key === "ArrowUp" && cardIndex > 0) {
       event.preventDefault();
       moveCard(card.id, column.id, cardIndex - 1);
@@ -1305,7 +1307,7 @@ export function KanbanBoardEditor({
                             ref={registerFocusTarget(`card:${card.id}`)}
                             type="button"
                             className="kanban-drag-handle"
-                            aria-label={`Reorder card ${cardHeading(card).text}`}
+                            aria-label={`Reorder card ${cardHeading(card).label}`}
                             aria-pressed={
                               grabbedItem?.kind === "card" &&
                               grabbedItem.id === card.id
@@ -1352,7 +1354,7 @@ export function KanbanBoardEditor({
                               title: `[${completed ? "x" : " "}] ${cardHeading(card).text}`,
                               body: card.body,
                             },
-                            `Marked ${cardHeading(card).text} ${completed ? "complete" : "incomplete"}`,
+                            `Marked ${cardHeading(card).label} ${completed ? "complete" : "incomplete"}`,
                             `card-completed:${card.id}`,
                           )
                         }
@@ -1362,7 +1364,7 @@ export function KanbanBoardEditor({
                             kind: "delete-card",
                             columnId: column.id,
                             cardId: card.id,
-                            title: cardHeading(card).text,
+                            title: cardHeading(card).label,
                           });
                         }}
                         onLinkOpen={onLinkOpen}
@@ -1382,7 +1384,7 @@ export function KanbanBoardEditor({
                             column.cards[cardIndex - 1];
                           void performEdit(
                             { type: "delete-card", cardId: card.id },
-                            `Deleted card ${cardHeading(card).text}`,
+                            `Deleted card ${cardHeading(card).label}`,
                             next
                               ? `card:${next.id}`
                               : `column-add:${column.id}`,
@@ -1487,6 +1489,9 @@ function CardForm({
           onChange={(event) =>
             onChange({ ...editor, title: event.currentTarget.value })
           }
+          onKeyDown={(event) =>
+            insertLinkOnShortcut(event, (title) => onChange({ ...editor, title }))
+          }
           disabled={busy}
           required
         />
@@ -1498,6 +1503,9 @@ function CardForm({
           value={editor.body}
           onChange={(event) =>
             onChange({ ...editor, body: event.currentTarget.value })
+          }
+          onKeyDown={(event) =>
+            insertLinkOnShortcut(event, (body) => onChange({ ...editor, body }))
           }
           disabled={busy}
           rows={6}
@@ -1511,6 +1519,28 @@ function CardForm({
       />
     </form>
   );
+}
+
+/** Command-K / Ctrl-K wraps the selection as a Markdown link, as in the note editor. */
+function insertLinkOnShortcut(
+  event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+  onValue: (value: string) => void,
+): void {
+  if (event.nativeEvent.isComposing || !isLinkShortcut(event, navigator.platform)) {
+    return;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  const field = event.currentTarget;
+  const edit = insertMarkdownLinkInText(
+    field.value,
+    field.selectionStart ?? field.value.length,
+    field.selectionEnd ?? field.value.length,
+  );
+  // The DOM already holds the new value, so React keeps the caret when it re-renders.
+  field.value = edit.value;
+  field.setSelectionRange(edit.cursor, edit.cursor);
+  onValue(edit.value);
 }
 
 const DeleteConfirmation = ({
@@ -1571,9 +1601,15 @@ function CardView({
   onLinkOpen: (href: string, label: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const { text: title, checkbox, completed } = cardHeading(card);
+  const { text: titleSource, label: title, checkbox, completed } = cardHeading(card);
+  const titleContent = renderLinkedText(card, titleSource, onLinkOpen);
+  const titleHasLinks = titleContent.some((part) => typeof part !== "string");
+  const titleLimit = (lines: number) => ({
+    style: detailsExpanded ? undefined : titleClamp(lines),
+    "data-lines": detailsExpanded ? undefined : lines,
+  });
   const detailsExpanded = readOnly && expanded;
-  const preview = cardPreview(card, title);
+  const preview = cardPreview(card, titleSource);
   const titleLines =
     KANBAN_CARD_PREVIEW_LINES - (preview ? 1 : 0) - (card.tags.length > 0 ? 1 : 0);
   const label = readOnly
@@ -1596,20 +1632,37 @@ function CardView({
         />
       ) : null}
       <div className="kanban-card__content">
-        <h3>
-          <button
-            type="button"
-            className="kanban-title-button"
-            title={title}
-            style={detailsExpanded ? undefined : titleClamp(titleLines)}
-            data-lines={detailsExpanded ? undefined : titleLines}
-            disabled={editingDisabled}
-            onClick={(event) => onEdit(event.currentTarget, "title")}
-          >
-            <span>{title}</span>
-          </button>
-          {completed && !checkbox ? <span className="sr-only">Done</span> : null}
-        </h3>
+        {titleHasLinks ? (
+          // Links cannot sit inside the edit button, so the button lies under the title text.
+          <h3 className="kanban-card__title-shell">
+            <button
+              type="button"
+              className="kanban-card__title-open"
+              title={title}
+              aria-label={`Edit ${title}`}
+              disabled={editingDisabled}
+              onClick={(event) => onEdit(event.currentTarget, "title")}
+            />
+            <span className="kanban-card__title-text" {...titleLimit(titleLines)}>
+              {titleContent}
+            </span>
+            {completed && !checkbox ? <span className="sr-only">Done</span> : null}
+          </h3>
+        ) : (
+          <h3>
+            <button
+              type="button"
+              className="kanban-title-button"
+              title={title}
+              {...titleLimit(titleLines)}
+              disabled={editingDisabled}
+              onClick={(event) => onEdit(event.currentTarget, "title")}
+            >
+              <span>{title}</span>
+            </button>
+            {completed && !checkbox ? <span className="sr-only">Done</span> : null}
+          </h3>
+        )}
         {preview ? (
           <div className="kanban-card__body-shell">
             <button
@@ -1628,7 +1681,7 @@ function CardView({
               }}
             />
             <div className="kanban-card__body" data-expanded={detailsExpanded}>
-              {renderCardBody(card, detailsExpanded ? card.body : preview, onLinkOpen)}
+              {renderLinkedText(card, detailsExpanded ? card.body : preview, onLinkOpen)}
             </div>
           </div>
         ) : null}
@@ -1662,13 +1715,22 @@ function titleClamp(lines: number): React.CSSProperties {
 /** A checkbox shows only for a title written as `[ ] Title` or `[x] Title`. */
 function cardHeading(card: PluginKanbanCard): {
   text: string;
+  label: string;
   checkbox: boolean;
   completed: boolean;
 } {
   const match = /^\[([ xX])\]\s+(\S.*)$/u.exec(card.title);
-  return match
+  const heading = match
     ? { text: match[2], checkbox: true, completed: match[1] !== " " }
     : { text: card.title, checkbox: false, completed: card.completed === true };
+  return { ...heading, label: plainLinkedText(card, heading.text) };
+}
+
+/** Title text with each recognized `[label](href)` reduced to its label. */
+function plainLinkedText(card: PluginKanbanCard, text: string): string {
+  return linkedTextParts(card, text)
+    .map((part) => (typeof part === "string" ? part : part.label || part.href))
+    .join("");
 }
 
 /** Card details without the tags shown below them or a repeated title. */
@@ -1703,53 +1765,62 @@ function withMembership(
   return next;
 }
 
-function renderCardBody(
-  card: PluginKanbanCard,
-  body: string,
-  onLinkOpen: (href: string, label: string) => void,
-): React.ReactNode[] {
+type LinkedTextPart = string | { start: number; label: string; href: string };
+
+/** Splits text at the Markdown links the plugin reported for this card. */
+function linkedTextParts(card: PluginKanbanCard, text: string): LinkedTextPart[] {
   const links = new Set(
     card.links.map((link) => `${link.label}\u0000${link.href}`),
   );
   const pattern =
     /(?<!!)\[([^\]\r\n]{1,160})\]\(([^)\r\n]{1,1024})\)/g;
-  const content: React.ReactNode[] = [];
+  const parts: LinkedTextPart[] = [];
   let offset = 0;
-  for (const match of body.matchAll(pattern)) {
+  for (const match of text.matchAll(pattern)) {
     const start = match.index ?? 0;
     if (start > offset) {
-      content.push(body.slice(offset, start));
+      parts.push(text.slice(offset, start));
     }
     const label = match[1].trim();
     const href = match[2].trim();
-    if (links.has(`${label}\u0000${href}`)) {
-      content.push(
-        // A button is laid out as one box and would leave the line it cannot fit on.
-        <span
-          key={`${start}:${label}:${href}`}
-          role="link"
-          tabIndex={0}
-          className="kanban-card__inline-link"
-          onClick={() => onLinkOpen(href, label)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              onLinkOpen(href, label);
-            }
-          }}
-        >
-          {label || href}
-        </span>,
-      );
-    } else {
-      content.push(match[0]);
-    }
+    parts.push(
+      links.has(`${label}\u0000${href}`) ? { start, label, href } : match[0],
+    );
     offset = start + match[0].length;
   }
-  if (offset < body.length) {
-    content.push(body.slice(offset));
+  if (offset < text.length) {
+    parts.push(text.slice(offset));
   }
-  return content;
+  return parts;
+}
+
+function renderLinkedText(
+  card: PluginKanbanCard,
+  text: string,
+  onLinkOpen: (href: string, label: string) => void,
+): React.ReactNode[] {
+  return linkedTextParts(card, text).map((part) =>
+    typeof part === "string" ? (
+      part
+    ) : (
+      // A button is laid out as one box and would leave the line it cannot fit on.
+      <span
+        key={`${part.start}:${part.label}:${part.href}`}
+        role="link"
+        tabIndex={0}
+        className="kanban-card__inline-link"
+        onClick={() => onLinkOpen(part.href, part.label)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            onLinkOpen(part.href, part.label);
+          }
+        }}
+      >
+        {part.label || part.href}
+      </span>
+    ),
+  );
 }
 
 function columnTitle(model: PluginKanbanBoardModel, columnId: string): string {
@@ -1762,7 +1833,7 @@ function cardTitle(model: PluginKanbanBoardModel, cardId: string): string {
   for (const column of model.columns) {
     const card = column.cards.find((candidate) => candidate.id === cardId);
     if (card) {
-      return cardHeading(card).text;
+      return cardHeading(card).label;
     }
   }
   return "card";

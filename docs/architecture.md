@@ -828,6 +828,13 @@ passphrase overrides the saved one. Saved credentials are loaded only for the
 host-authorized signed commit, not a second commit on a reused plugin action.
 Failure never retries an unsigned commit,
 and bounded multi-line signing diagnostics retain the reason behind exit 128.
+Without a Denote or Git signing key, the resolver selects
+`~/.ssh/id_ed25519.pub` when it exists: for SSH format directly, and for an
+unset `gpg.format` only after OpenPGP resolution fails. A configured key is never
+replaced. `failure_hints.rs` appends one `Fix:` line to a failed Git result's
+stderr for recognized identity, signing, rejection, upstream, protection, size,
+SSH, authentication, remote, and network messages; signing-only hints apply only
+to a signed commit whose output names the signer.
 The per-commit sign choice and optional passphrase are consumed by the first
 commit host request in the action lease, including commit-before-switch and
 commit-and-push. A second request cannot reuse either value. Explicit Always or

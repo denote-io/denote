@@ -5,6 +5,7 @@ import {
   isCommandPaletteShortcut,
   isDictationShortcut,
   isDictationTarget,
+  isLinkShortcut,
   isNewFileShortcut,
   isNewTabShortcut,
   isReplaceShortcut,
@@ -408,5 +409,15 @@ describe("pane shortcuts", () => {
         "Win32",
       ),
     ).toBeNull();
+  });
+});
+
+describe("link shortcut", () => {
+  const key = { altKey: false, shiftKey: false, code: "KeyK", key: "k" };
+  it("uses Command-K on macOS and Ctrl-K elsewhere", () => {
+    expect(isLinkShortcut({ ...key, metaKey: true, ctrlKey: false }, "MacIntel")).toBe(true);
+    expect(isLinkShortcut({ ...key, metaKey: false, ctrlKey: true }, "MacIntel")).toBe(false);
+    expect(isLinkShortcut({ ...key, metaKey: false, ctrlKey: true }, "Win32")).toBe(true);
+    expect(isLinkShortcut({ ...key, metaKey: false, ctrlKey: true, shiftKey: true }, "Win32")).toBe(false);
   });
 });
