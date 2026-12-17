@@ -817,27 +817,82 @@ describe("usePlugins", () => {
     expect(reportError).not.toHaveBeenCalled();
   });
 
-  it("disables and removes a running plugin whose worker crashes", async () => {
+  describe("when a running plugin fails", () => {
+    type Fail = (pluginId: string, error: unknown, kind?: "crash" | "startup") => void;
     const enabled = makePlugin({
       status: "enabled",
       enabled: true,
       approvedPermissions: catalog.manifest.permissions,
     });
-    const { result } = await mountReady([enabled]);
-    const runtime = runtimeInstances[0];
-    await waitFor(() => expect(runtime.start).toHaveBeenCalledWith(enabled));
-    vi.mocked(api.disablePlugin).mockResolvedValue(undefined);
-    queueListPlugins([{ ...enabled, status: "not-installed", enabled: false }]);
-    const crash = new Error("Synthetic worker crash");
+    const mountRunning = async () => {
+      const rendered = await mountReady([enabled]);
+      const runtime = runtimeInstances[0];
+      await waitFor(() => expect(runtime.start).toHaveBeenCalledWith(enabled));
+      runtime.start.mockClear();
+      vi.mocked(api.listPlugins).mockResolvedValue([enabled]);
+      const fail = async (error: Error, kind?: "crash" | "startup") => {
+        runtime.running = false;
+        await act(async () => (runtime.onError as Fail)(pluginId, error, kind));
+      };
+      return { ...rendered, runtime, fail };
+    };
 
-    await act(async () => {
-      (runtime.onError as (pluginId: string, error: unknown) => void)(pluginId, crash);
+    it("restarts it after a crash and keeps it enabled", async () => {
+      const { result, runtime, fail } = await mountRunning();
+      const crash = new Error("Synthetic worker crash");
+      await fail(crash, "crash");
+      await waitFor(() => expect(runtime.start).toHaveBeenCalledExactlyOnceWith(enabled));
+      expect(reportError).toHaveBeenCalledWith(crash);
+      expect(api.disablePlugin).not.toHaveBeenCalled();
+      expect(result.current.plugins[0].enabled).toBe(true);
     });
 
-    await waitFor(() => expect(api.disablePlugin).toHaveBeenCalledWith(pluginId));
-    expect(api.rollbackPluginEnable).not.toHaveBeenCalled();
-    expect(reportError).toHaveBeenCalledWith(crash);
-    await waitFor(() => expect(result.current.plugins[0].enabled).toBe(false));
+    it("stops restarting after repeated crashes without disabling it", async () => {
+      const { result, runtime, fail } = await mountRunning();
+      for (let crash = 0; crash < 4; crash += 1) {
+        await fail(new Error("Synthetic worker crash"), "crash");
+        await waitFor(() => expect(result.current.busyPluginIds.size).toBe(0));
+      }
+      expect(runtime.start).toHaveBeenCalledTimes(3);
+      expect(reportError).toHaveBeenLastCalledWith(
+        expect.objectContaining({ message: expect.stringMatching(/keeps crashing.*still enabled/) }),
+      );
+      expect(api.disablePlugin).not.toHaveBeenCalled();
+    });
+
+    it("stays enabled when the restart itself fails", async () => {
+      const { runtime, fail } = await mountRunning();
+      runtime.start.mockImplementationOnce(async () => {
+        (runtime.onError as Fail)(pluginId, new Error("Synthetic startup failure"), "startup");
+        throw new Error("Synthetic startup failure");
+      });
+      await fail(new Error("Synthetic worker crash"), "crash");
+      await waitFor(() => expect(reportError).toHaveBeenLastCalledWith(
+        expect.objectContaining({ message: expect.stringMatching(/Synthetic startup failure.*still enabled/) }),
+      ));
+      expect(api.disablePlugin).not.toHaveBeenCalled();
+    });
+
+    it("does not restart a plugin that was disabled meanwhile", async () => {
+      const { runtime, fail } = await mountRunning();
+      vi.mocked(api.listPlugins).mockResolvedValue([{ ...enabled, enabled: false }]);
+      await fail(new Error("Synthetic worker crash"), "crash");
+      await waitFor(() => expect(api.listPlugins).toHaveBeenCalled());
+      expect(runtime.start).not.toHaveBeenCalled();
+    });
+
+    it("disables and removes it after a protocol violation", async () => {
+      const { result, runtime, fail } = await mountRunning();
+      vi.mocked(api.disablePlugin).mockResolvedValue(undefined);
+      vi.mocked(api.listPlugins).mockResolvedValue([{ ...enabled, status: "not-installed", enabled: false }]);
+      const violation = new Error("Synthetic violation");
+      await fail(violation);
+      await waitFor(() => expect(api.disablePlugin).toHaveBeenCalledWith(pluginId));
+      expect(api.rollbackPluginEnable).not.toHaveBeenCalled();
+      expect(reportError).toHaveBeenCalledWith(violation);
+      expect(runtime.start).not.toHaveBeenCalled();
+      await waitFor(() => expect(result.current.plugins[0].enabled).toBe(false));
+    });
   });
 
   it.each(["note-graph", "calendar", "task-list", "time-tracking", "text-styling", "note-comments", "presentation"] as const)("restarts %s workers when the host switches vaults", async (capability) => {

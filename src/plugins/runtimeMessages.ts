@@ -367,6 +367,8 @@ export type PluginRuntimeMessage =
   | { type: "deactivated"; requestId: string; error?: string }
   | { type: "activation-error"; error: string }
   | { type: "runtime-error"; error: string }
+  /** The worker refused one host request. Only that request fails. */
+  | { type: "request-rejected"; requestId: string; error: string }
   | { type: "register-command"; id: string; title: string }
   | { type: "unregister-command"; id: string }
   | { type: "register-sidebar"; id: string; title: string; content: string }
@@ -546,6 +548,8 @@ export function isPluginRuntimeMessage(
     case "ready":
     case "activated":
       return true;
+    case "request-rejected":
+      return typeof value.requestId === "string" && typeof value.error === "string";
     case "activation-error":
     case "runtime-error":
       return typeof value.error === "string";

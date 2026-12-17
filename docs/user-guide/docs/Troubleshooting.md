@@ -32,8 +32,12 @@ version, and message.
 
 ## A plugin stopped or was removed
 
-- **A plugin crashed.** Denote stops it, removes its code, and keeps the error
-  visible. Its settings remain. Enable it again; if it keeps failing, report it.
+- **A plugin crashed.** Denote discards the change in progress, shows the error,
+  and restarts the plugin. It stays enabled.
+- **A plugin keeps crashing or could not restart.** It stays enabled but stopped.
+  Reopen Denote to start it again; if it keeps failing, report it.
+- **A plugin broke its permission or safety rules.** Denote disables it and
+  removes its code. Its settings remain. Report the error.
 - **The installed plugin package is missing, incompatible, revoked, or failed
   its integrity check.** At startup, Denote found plugin code it could not
   trust and removed it before it ran. Enable the plugin again to download a

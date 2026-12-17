@@ -667,7 +667,9 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   to drop, and Escape to cancel. Moves restore focus to the moved item and use
   polite status announcements.
   Board parsing and edits run in the isolated plugin worker with fixed 4 MiB
-  source, 128-column, 5,000-card, and 64 KiB-per-card-detail limits. The host
+  source, 128-column, 5,000-card, and 64 KiB-per-card-detail limits. Card titles
+  over 200 characters, such as pasted URLs, are shortened and kept in full in the
+  card details. A refused edit changes nothing and leaves the plugin running. The host
   owns forms, lists, focus, links, autosave, revision history, and file writes.
   Locking a vault stops the worker; disabling the plugin leaves board files
   untouched and readable in the exact Markdown source editor.

@@ -5,6 +5,7 @@ import {
   type PluginCalendarModel,
   type PluginCalendarView,
   type PluginKanbanBoardModel,
+  type PluginKanbanEdit,
   type PluginKanbanEditResult,
   type PluginKanbanSourceFormat,
   type PluginGitResult,
@@ -849,7 +850,7 @@ describe("PluginWorkerRuntime", () => {
       expect(runtime.isRunning("denote.reference")).toBe(false);
       expect(errors).toHaveBeenCalledWith("denote.reference", expect.objectContaining({
         message: expect.stringMatching(/did not settle.*cancellation/i),
-      }));
+      }), "crash");
       expect(api.stopCodeSessions).toHaveBeenCalledWith("denote.reference");
       expect(BridgedWorker.instances[0].terminated).toBe(true);
     } finally {
@@ -1172,6 +1173,50 @@ describe("PluginWorkerRuntime", () => {
     );
     await runtime.stop("denote.reference");
     expect(changed).toHaveBeenLastCalledWith([]);
+  });
+
+  it("keeps a real Kanban worker running through overlong titles and refused edits", async () => {
+    await bridgeRealPluginWorker();
+    const source = pluginWithKanbanBoard();
+    vi.mocked(api.readPluginEntrypoint).mockResolvedValue(`
+      export default {
+        manifest: ${JSON.stringify(source.catalog.manifest)},
+        activate(context) {
+          context.subscriptions.add(context.capabilities.kanbanBoard.register({
+            id: "denote.reference.kanban", title: "Synthetic board",
+            fileSuffixes: [".kanban.md"], defaultFileName: "Board.kanban.md",
+            parse() { throw new Error("unused"); },
+            edit({ source, edit }) {
+              return { source: JSON.stringify(edit), model: {
+                title: "Synthetic", columns: [], error: null, notices: [], canInitialize: false,
+              } };
+            },
+          }));
+        },
+      };
+    `);
+    const onError = vi.fn();
+    const runtime = new PluginWorkerRuntime(vi.fn(), onError);
+    await runtime.start(source);
+    const send = (edit: PluginKanbanEdit, path = "Synthetic.kanban.md") =>
+      runtime.editKanbanBoard("denote.reference", "denote.reference.kanban", { path, source: "", edit });
+    const url = `https://example.test/products/item?_gl=1*abc*_up*MQ..&id=${"a".repeat(180)}`;
+
+    const added = await send({
+      type: "add-card", columnId: "column-a", title: url, body: "", beforeCardId: null,
+    });
+    const card = JSON.parse(added.source) as { title: string; body: string };
+    expect(card.title).toHaveLength(200);
+    expect(card.body).toBe(url);
+
+    await expect(send({ type: "rename-column", columnId: "column-a", title: url })).rejects.toThrow(/200 characters/);
+    // The worker itself refuses this one, because the host does not check paths.
+    await expect(send({ type: "delete-card", cardId: "card-a" }, "/absolute.kanban.md")).rejects.toThrow(/discarded/);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(runtime.isRunning("denote.reference")).toBe(true);
+    await expect(send({ type: "delete-card", cardId: "card-a" })).resolves.toMatchObject({ model: { title: "Synthetic" } });
+    await runtime.forceStop("denote.reference");
   });
 
   it("keeps content format ownership unique and releases it when a Kanban provider stops", async () => {
@@ -2149,6 +2194,7 @@ describe("PluginWorkerRuntime", () => {
     expect(onError).toHaveBeenCalledWith(
       "denote.reference",
       expect.objectContaining({ message: "Synthetic uncaught failure" }),
+      "crash",
     );
     expect(runtime.isRunning("denote.reference")).toBe(false);
     expect(worker.terminated).toBe(true);

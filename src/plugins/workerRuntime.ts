@@ -106,6 +106,7 @@ import {
   type PluginTaskListContribution,
   type PluginWorkerConnectMessage,
 } from "./runtimeMessages";
+import { fitKanbanEdit } from "./kanbanBoards";
 import { DiagramRendererHost } from "./diagramRenderers";
 import {
   isToolParseRequest, isToolParseResultFor,
@@ -246,6 +247,13 @@ interface PendingStart {
   operation: Promise<void>;
 }
 
+/**
+ * Why a runtime failed. A `crash` hit an active plugin and may be retried. A
+ * `startup` failure also rejects the pending `start`. Failures without a kind
+ * broke the runtime protocol or its permissions and must not be retried.
+ */
+export type PluginFailureKind = "crash" | "startup";
+
 export class PluginWorkerRuntime {
   private readonly runtimes = new Map<string, Runtime>();
   private readonly starts = new Map<string, PendingStart>();
@@ -254,7 +262,7 @@ export class PluginWorkerRuntime {
   private projectContext: PluginProjectContext | null = null;
   private projectRepositories: PluginProjectRepositoryContext[] = [];
   private readonly diagramHost = new DiagramRendererHost((pluginId, error) => {
-    void this.failRuntime(pluginId, error);
+    void this.failRuntime(pluginId, error, "crash");
   });
   /**
    * Identifies the workspace the host is showing. It never leaves the host: it
@@ -266,7 +274,11 @@ export class PluginWorkerRuntime {
     private readonly onCommandsChanged: (
       commands: PluginCommandContribution[],
     ) => void,
-    private readonly onError: (pluginId: string, error: unknown) => void,
+    private readonly onError: (
+      pluginId: string,
+      error: unknown,
+      kind?: PluginFailureKind,
+    ) => void,
     private readonly onSidebarViewsChanged: (
       views: PluginSidebarContribution[],
     ) => void = () => {},
@@ -336,7 +348,7 @@ export class PluginWorkerRuntime {
     let result: unknown;
     try { result = await pending; }
     catch (error) {
-      await this.failRuntime(pluginId, new Error(`Tool diagnostic parsing failed: ${errorMessage(error)}`));
+      await this.failRuntime(pluginId, new Error(`Tool diagnostic parsing failed: ${errorMessage(error)}`), "crash");
       throw error;
     }
     if (workspaceScope !== this.workspaceIdentity || runtime.phase !== "active") {
@@ -345,7 +357,7 @@ export class PluginWorkerRuntime {
     if (!isToolParseResultFor(request, result) ||
         (provider.kind !== "linter" && result.diagnostics.some((diagnostic) => diagnostic.fix))) {
       const error = new Error("Tool diagnostics do not belong to their captured files, versions, or run.");
-      await this.failRuntime(pluginId, error);
+      await this.failRuntime(pluginId, error, "crash");
       throw error;
     }
     return result;
@@ -686,6 +698,7 @@ export class PluginWorkerRuntime {
         "Kanban board size limit is 4 MiB. Use Markdown view for this file.",
       );
     }
+    const edit = fitKanbanEdit(request.edit);
     const requestId = crypto.randomUUID();
     const result = this.waitForRequest(
       runtime,
@@ -696,7 +709,7 @@ export class PluginWorkerRuntime {
     runtime.port.postMessage({
       type: "edit-kanban-board",
       providerId,
-      request,
+      request: { ...request, edit },
       requestId,
     });
     return (await result) as PluginKanbanEditResult;
@@ -869,7 +882,7 @@ export class PluginWorkerRuntime {
     const model = await result;
     if (!isPluginCalendarModel(model, request)) {
       const error = new Error("Plugin returned a calendar model that does not match the requested view, dates, or notes.");
-      await this.failRuntime(pluginId, error);
+      await this.failRuntime(pluginId, error, "crash");
       throw error;
     }
     return model;
@@ -908,7 +921,7 @@ export class PluginWorkerRuntime {
     const model = await result;
     if (!isPluginReminderTargetsModel(model)) {
       const error = new Error("Plugin returned invalid reminder targets.");
-      await this.failRuntime(pluginId, error);
+      await this.failRuntime(pluginId, error, "crash");
       throw error;
     }
     return model;
@@ -947,7 +960,7 @@ export class PluginWorkerRuntime {
     const model = await result;
     if (!isPluginReminderModel(model)) {
       const error = new Error("Plugin returned an invalid reminder model.");
-      await this.failRuntime(pluginId, error);
+      await this.failRuntime(pluginId, error, "crash");
       throw error;
     }
     return model;
@@ -967,7 +980,7 @@ export class PluginWorkerRuntime {
     if (runtime.phase !== "active" || !runtime.clocks.has(providerId)) throw new Error("Clocks is no longer registered.");
     if (!isPluginClockModel(model)) {
       const error = new Error("Clocks returned an invalid model.");
-      await this.failRuntime(pluginId, error);
+      await this.failRuntime(pluginId, error, "crash");
       throw error;
     }
     return model;
@@ -994,7 +1007,7 @@ export class PluginWorkerRuntime {
     }
     if (!isPluginTimeTrackingModel(model)) {
       const error = new Error("Time tracking returned an invalid model.");
-      await this.failRuntime(pluginId, error);
+      await this.failRuntime(pluginId, error, "crash");
       throw error;
     }
     return model;
@@ -1033,7 +1046,7 @@ export class PluginWorkerRuntime {
     const model = await result;
     if (!isPluginReminderModel(model)) {
       const error = new Error("Plugin returned an invalid reminder model.");
-      await this.failRuntime(pluginId, error);
+      await this.failRuntime(pluginId, error, "crash");
       throw error;
     }
     return model;
@@ -1120,7 +1133,7 @@ export class PluginWorkerRuntime {
           this.runtimes.get(pluginId) === runtime && runtime.phase === "active") {
         void this.failRuntime(pluginId, new Error(
           "Code intelligence provider did not settle within five seconds after cancellation. Restart the plugin.",
-        ));
+        ), "crash");
       }
     }, CODE_CANCELLATION_TIMEOUT_MS);
     runtime.cancelledCodeRequests.set(requestId, timeout);
@@ -1326,7 +1339,7 @@ export class PluginWorkerRuntime {
       const error = new Error(
         event.message || `Plugin ${pluginId} worker crashed.`,
       );
-      void this.failRuntime(pluginId, error);
+      void this.failRuntime(pluginId, error, "crash");
     });
 
     try {
@@ -2256,8 +2269,18 @@ export class PluginWorkerRuntime {
           );
         }
         return;
+      case "request-rejected": {
+        const pending = runtime.pending.get(message.requestId);
+        if (pending) {
+          this.settle(runtime, message.requestId, pending.expectedType, message.error);
+        }
+        window.clearTimeout(runtime.cancelledCodeRequests.get(message.requestId));
+        runtime.cancelledCodeRequests.delete(message.requestId);
+        runtime.activeActions.delete(message.requestId);
+        return;
+      }
       case "runtime-error":
-        void this.failRuntime(pluginId, new Error(message.error));
+        void this.failRuntime(pluginId, new Error(message.error), "crash");
         return;
       case "log":
         console[message.level](
@@ -2536,10 +2559,19 @@ export class PluginWorkerRuntime {
     void this.failRuntime(pluginId, error);
   }
 
-  private async failRuntime(pluginId: string, error: Error): Promise<void> {
+  private async failRuntime(
+    pluginId: string,
+    error: Error,
+    kind?: "crash",
+  ): Promise<void> {
+    const activated = this.runtimes.get(pluginId)?.activated ?? false;
     this.nextGeneration(pluginId);
     await this.teardownRuntime(pluginId);
-    this.onError(pluginId, error);
+    if (kind) {
+      this.onError(pluginId, error, activated ? "crash" : "startup");
+    } else {
+      this.onError(pluginId, error);
+    }
   }
 
   private async teardownRuntime(pluginId: string): Promise<void> {
