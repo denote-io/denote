@@ -361,6 +361,18 @@ pub fn initialize(db_path: &Path) -> AppResult<()> {
           FOREIGN KEY (workspace_id) REFERENCES project_workspaces(id) ON DELETE CASCADE,
           FOREIGN KEY (project_id) REFERENCES project_roots(id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS note_drafts (
+          vault_id INTEGER NOT NULL,
+          path TEXT NOT NULL,
+          content TEXT NOT NULL,
+          encoding TEXT NOT NULL,
+          line_ending TEXT NOT NULL,
+          base_hash TEXT,
+          is_encrypted INTEGER NOT NULL,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (vault_id, path),
+          FOREIGN KEY (vault_id) REFERENCES vaults(id) ON DELETE CASCADE
+        );
         "#,
     )?;
     if !column_exists(&migration, "project_roots", "is_explicit")? {
@@ -1637,6 +1649,75 @@ pub fn push_history(
           )
         "#,
         params![vault_id, path, HISTORY_LIMIT],
+    )?;
+    Ok(())
+}
+
+/// A draft that could not be saved because its file changed outside Denote.
+#[derive(Debug)]
+pub struct StoredNoteDraft {
+    pub path: String,
+    pub content: String,
+    pub encoding: FileEncoding,
+    pub line_ending: FileLineEnding,
+    pub base_hash: Option<String>,
+    pub is_encrypted: bool,
+    pub updated_at: String,
+}
+
+pub fn put_note_draft(
+    connection: &Connection,
+    vault_id: i64,
+    draft: &StoredNoteDraft,
+) -> AppResult<()> {
+    connection.execute(
+        r#"
+        INSERT OR REPLACE INTO note_drafts(
+          vault_id, path, content, encoding, line_ending, base_hash, is_encrypted, updated_at
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "#,
+        params![
+            vault_id,
+            draft.path,
+            draft.content,
+            draft.encoding.as_str(),
+            draft.line_ending.as_str(),
+            draft.base_hash,
+            i64::from(draft.is_encrypted),
+            draft.updated_at
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn note_drafts(connection: &Connection, vault_id: i64) -> AppResult<Vec<StoredNoteDraft>> {
+    let mut statement = connection.prepare(
+        r#"
+        SELECT path, content, encoding, line_ending, base_hash, is_encrypted, updated_at
+        FROM note_drafts
+        WHERE vault_id = ?1
+        ORDER BY updated_at, path
+        "#,
+    )?;
+    let rows = statement.query_map(params![vault_id], |row| {
+        Ok(StoredNoteDraft {
+            path: row.get(0)?,
+            content: row.get(1)?,
+            encoding: FileEncoding::from_str(&row.get::<_, String>(2)?),
+            line_ending: FileLineEnding::from_str(&row.get::<_, String>(3)?),
+            base_hash: row.get(4)?,
+            is_encrypted: row.get::<_, i64>(5)? != 0,
+            updated_at: row.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn delete_note_draft(connection: &Connection, vault_id: i64, path: &str) -> AppResult<()> {
+    connection.execute(
+        "DELETE FROM note_drafts WHERE vault_id = ?1 AND path = ?2",
+        params![vault_id, path],
     )?;
     Ok(())
 }

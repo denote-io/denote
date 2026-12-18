@@ -86,7 +86,7 @@ fn initialized(fixture: &GitFixture) {
     );
 }
 
-fn git(repository: &Path, arguments: &[&str]) {
+pub(super) fn git(repository: &Path, arguments: &[&str]) {
     let status = git_command(repository)
         .args(arguments)
         .status()
@@ -94,7 +94,7 @@ fn git(repository: &Path, arguments: &[&str]) {
     assert!(status.success(), "git {arguments:?} failed");
 }
 
-fn git_output(repository: &Path, arguments: &[&str]) -> String {
+pub(super) fn git_output(repository: &Path, arguments: &[&str]) -> String {
     let output = git_command(repository)
         .args(arguments)
         .output()

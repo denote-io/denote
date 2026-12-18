@@ -8,7 +8,7 @@ use std::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use clipboard_rs::{Clipboard, ClipboardContext};
 use fs2::FileExt as Fs2FileExt;
-use tauri::{AppHandle, Manager, Runtime, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
@@ -22,10 +22,15 @@ use crate::{
     dialogs::{self, SelectionKind, SelectionOptions},
     error::{AppError, AppResult},
     models::{
-        DocumentBatch, EncryptionSetupResult, FileEncoding, FileLineEnding, GitignoreStatusUpdate,
-        HistoryRevision, KnownVault, KnownVaultFileBatch, LinkRewriteBatch, MarkdownViewMode,
-        MoveEntryResult, NoteDocument, PdfDocument, ProjectConfiguration, RecoveryCodesResult,
-        SaveOutcome, TabSessionState, TagColor, WelcomePagePreference, WorkspaceSnapshot,
+        DocumentBatch, EncryptionSetupResult, FileEncoding, FileLineEnding, GitNotePreview,
+        GitignoreStatusUpdate, HistoryRevision, KnownVault, KnownVaultFileBatch, LinkRewriteBatch,
+        MarkdownViewMode, MoveEntryResult, NoteDocument, PdfDocument, ProjectConfiguration,
+        RecoveryCodesResult, SaveOutcome, TabSessionState, TagColor, WelcomePagePreference,
+        WorkspaceSnapshot,
+    },
+    plugins::git::{
+        GitTransportPolicy,
+        restore::{GitRestoreSource, containing_repository},
     },
     vault,
 };
@@ -325,6 +330,16 @@ pub fn delete_known_vault(
         return Err(AppError::InvalidData(
             "Switch to another vault before removing this one".to_string(),
         ));
+    }
+    if path.is_dir() {
+        let drafts = db::note_drafts(&connection, vault_id)?.len();
+        if drafts > 0 {
+            return Err(AppError::InvalidData(format!(
+                "This vault has {drafts} unsaved draft{}. Open the vault and save or discard {} before removing it.",
+                if drafts == 1 { "" } else { "s" },
+                if drafts == 1 { "it" } else { "them" }
+            )));
+        }
     }
     if trash_files {
         let path = safe_vault_trash_path(&app, path)?;
@@ -763,10 +778,20 @@ pub async fn copy_file_for_attachment(
 }
 
 #[tauri::command]
-pub async fn read_note<R: Runtime>(app: AppHandle<R>, path: String) -> AppResult<NoteDocument> {
+pub async fn read_note<R: Runtime>(
+    app: AppHandle<R>,
+    path: String,
+    // False when Denote reloads an already open note by itself.
+    record_open: Option<bool>,
+) -> AppResult<NoteDocument> {
     run_vault_read(app, move |state, root| {
         let key = active_key(state, root)?;
-        vault::read_note(
+        let read = if record_open.unwrap_or(true) {
+            vault::read_note
+        } else {
+            vault::read_note_without_recording
+        };
+        read(
             &state.db_path,
             &root.to_string_lossy(),
             &path,
@@ -837,6 +862,185 @@ pub async fn read_pdf<R: Runtime>(app: AppHandle<R>, path: String) -> AppResult<
             &path,
             key.as_deref(),
         )
+    })
+    .await
+}
+
+/// Starts reporting outside changes to the open vault, replacing any earlier
+/// vault. Nothing is reported while the app is locked.
+#[tauri::command]
+pub async fn watch_vault<R: Runtime>(app: AppHandle<R>) -> AppResult<()> {
+    let root = app.state::<AppState>().active_vault()?;
+    run_blocking(move || {
+        let emitter = app.clone();
+        app.state::<crate::vault_watcher::VaultWatcher>()
+            .watch(&root, move |change| {
+                if emitter.state::<AppState>().app_lock.is_locked() {
+                    return;
+                }
+                if let Err(error) = emitter.emit(crate::vault_watcher::VAULT_CHANGED_EVENT, change)
+                {
+                    eprintln!("Unable to report an outside vault change: {error}");
+                }
+            })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn inspect_vault_paths<R: Runtime>(
+    app: AppHandle<R>,
+    paths: Vec<String>,
+    hashed_paths: Vec<String>,
+) -> AppResult<Vec<vault::external::DiskPathStatus>> {
+    run_vault_read(app, move |state, root| {
+        let key = active_key(state, root)?;
+        vault::external::inspect_paths(
+            &root.to_string_lossy(),
+            &paths,
+            &hashed_paths,
+            key.as_deref(),
+        )
+    })
+    .await
+}
+
+/// Drafts must stay reachable when the vault folder is gone, so the key comes
+/// from the unlocked session instead of the manifest inside that folder.
+fn draft_key(state: &AppState) -> AppResult<Option<Zeroizing<[u8; 32]>>> {
+    if state.vault_is_unlocked()? {
+        state.vault_key().map(Some)
+    } else {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+pub async fn save_note_draft<R: Runtime>(
+    app: AppHandle<R>,
+    path: String,
+    content: String,
+    encoding: FileEncoding,
+    line_ending: FileLineEnding,
+    base_hash: Option<String>,
+) -> AppResult<()> {
+    run_vault_read(app, move |state, root| {
+        vault::external::save_draft(
+            &state.db_path,
+            &root.to_string_lossy(),
+            &path,
+            &content,
+            encoding,
+            line_ending,
+            base_hash.as_deref(),
+            draft_key(state)?.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_note_drafts<R: Runtime>(
+    app: AppHandle<R>,
+) -> AppResult<Vec<vault::external::NoteDraft>> {
+    run_vault_read(app, move |state, root| {
+        vault::external::list_drafts(
+            &state.db_path,
+            &root.to_string_lossy(),
+            draft_key(state)?.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn discard_note_draft<R: Runtime>(app: AppHandle<R>, path: String) -> AppResult<()> {
+    run_vault_read(app, move |state, root| {
+        vault::external::discard_draft(&state.db_path, &root.to_string_lossy(), &path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn recreate_note<R: Runtime>(
+    app: AppHandle<R>,
+    path: String,
+    content: String,
+    encoding: FileEncoding,
+    line_ending: FileLineEnding,
+) -> AppResult<vault::external::RecreatedNote> {
+    run_vault_read(app, move |state, root| {
+        let key = active_key(state, root)?;
+        vault::external::recreate_note(
+            &state.db_path,
+            &root.to_string_lossy(),
+            &path,
+            &content,
+            encoding,
+            line_ending,
+            key.as_deref(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_note_draft_copy<R: Runtime>(
+    app: AppHandle<R>,
+    path: String,
+    content: String,
+    encoding: FileEncoding,
+    line_ending: FileLineEnding,
+) -> AppResult<String> {
+    run_vault_read(app, move |state, root| {
+        let key = active_key(state, root)?;
+        vault::external::save_draft_copy(
+            &root.to_string_lossy(),
+            &path,
+            &content,
+            encoding,
+            line_ending,
+            key.as_deref(),
+        )
+    })
+    .await
+}
+
+/// Looks one note up in Git and returns it for review. Nothing is written to
+/// the vault, and the remote is contacted only when the user asked for it.
+#[tauri::command]
+pub async fn preview_note_from_git(
+    app: AppHandle,
+    path: String,
+    source: GitRestoreSource,
+) -> AppResult<Option<GitNotePreview>> {
+    let (root, key) = {
+        let state = app.state::<AppState>();
+        let _vault_access = state.read_vault_access()?;
+        let root = state.active_vault()?;
+        let key = active_key(&state, &root)?;
+        (root, key)
+    };
+    let manager = app.state::<crate::plugins::PluginManager>().inner().clone();
+    run_blocking(move || {
+        let repository = containing_repository(&root, &path).ok_or_else(|| {
+            AppError::NotFound("This note is not inside a Git repository".to_string())
+        })?;
+        let in_repository = root
+            .join(&path)
+            .strip_prefix(&repository)
+            .map_err(|_| AppError::InvalidPath(path.clone()))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        manager
+            .find_note_in_git(
+                &repository,
+                &in_repository,
+                source,
+                GitTransportPolicy::RemoteOnly,
+            )?
+            .map(|version| vault::external::git_note_preview(version, key.as_deref()))
+            .transpose()
     })
     .await
 }

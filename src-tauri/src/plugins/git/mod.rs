@@ -9,6 +9,7 @@ mod failure_hints;
 pub(super) mod github;
 mod gpg_paths;
 pub(crate) mod gpg_signer;
+pub(crate) mod restore;
 pub(super) mod signing;
 pub(super) mod tools;
 mod transport;

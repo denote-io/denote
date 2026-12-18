@@ -17,6 +17,7 @@ use uuid::Uuid;
 use walkdir::WalkDir;
 
 pub(crate) mod credentials;
+pub(crate) mod external;
 mod note_comments;
 pub(crate) mod speech;
 pub use note_comments::{
@@ -460,6 +461,20 @@ fn transform_vault_encryption_with_mode(
         }
         transaction.commit()?;
     }
+    let transaction = connection.transaction()?;
+    for mut draft in db::note_drafts(&transaction, vault_id)? {
+        if draft.is_encrypted == encrypting {
+            continue;
+        }
+        draft.content = if encrypting {
+            crypto::encrypt_history_content(vault_key, &draft.content)?
+        } else {
+            crypto::decrypt_history_content(vault_key, &draft.content)?
+        };
+        draft.is_encrypted = encrypting;
+        db::put_note_draft(&transaction, vault_id, &draft)?;
+    }
+    transaction.commit()?;
     if scrub_history_residue {
         db::scrub_deleted_content(&connection)?;
     }
@@ -2956,7 +2971,13 @@ fn scan_directory(
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let path = entry.path();
-        if metadata_is_link(&fs::symlink_metadata(&path)?)
+        // Another application can remove an entry while the folder is read.
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.into()),
+        };
+        if metadata_is_link(&metadata)
             || entry
                 .file_name()
                 .to_string_lossy()
@@ -2964,7 +2985,11 @@ fn scan_directory(
         {
             continue;
         }
-        nodes.push(scan_path(root, &path, stats, placements, depth)?);
+        match scan_path(root, &path, stats, placements, depth) {
+            Ok(node) => nodes.push(node),
+            Err(AppError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
     }
     sort_file_nodes(&mut nodes);
     Ok(nodes)
