@@ -7006,6 +7006,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       directory: boolean,
       parentOverride?: string,
       options?: {
+        /** Name already entered inline in the tree; skips the dialog. */
+        name?: string;
         title?: string;
         message?: string;
         suggestedName?: string;
@@ -7024,17 +7026,19 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           : selectedPath?.split("/").slice(0, -1).join("/") || "");
       const suggested =
         options?.suggestedName ?? (directory ? "New folder" : "Untitled.md");
-      const entered = await requestText({
-        title:
-          options?.title ?? (directory ? "Create folder" : "Create file"),
-        message:
-          options?.message ??
-          (directory
-            ? "Choose a name for the new folder."
-            : "Choose a filename. Files without an extension are created as Markdown."),
-        initialValue: suggested,
-        confirmLabel: "Create",
-      });
+      const entered =
+        options?.name ??
+        (await requestText({
+          title:
+            options?.title ?? (directory ? "Create folder" : "Create file"),
+          message:
+            options?.message ??
+            (directory
+              ? "Choose a name for the new folder."
+              : "Choose a filename. Files without an extension are created as Markdown."),
+          initialValue: suggested,
+          confirmLabel: "Create",
+        }));
       if (!entered) {
         return;
       }
@@ -11616,8 +11620,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                   return next;
                 })
               }
-              onCreate={(parentPath, directory) =>
-                void createEntry(directory, parentPath)
+              onCreate={(parentPath, directory, name) =>
+                void createEntry(directory, parentPath, { name })
               }
               onRename={(node) => void renameNode(node)}
               onDelete={(node) => void trashNode(node)}

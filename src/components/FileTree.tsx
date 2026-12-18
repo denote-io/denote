@@ -53,13 +53,20 @@ const FILE_TREE_OVERSCAN = 6;
 const FILE_TREE_FULL_RENDER_THRESHOLD = 32;
 const FILE_TREE_FALLBACK_VIEWPORT_HEIGHT = FILE_TREE_ROW_HEIGHT * 12;
 
+interface CreateDraft {
+  parentPath: string;
+  directory: boolean;
+  value: string;
+}
+
 interface FileTreeProps {
   nodes: FileNode[];
   selectedPath: string | null;
   expandedPaths: Set<string>;
   onSelect: (node: FileNode) => void;
   onToggleFolder: (path: string) => void;
-  onCreate: (parentPath: string, directory: boolean) => void;
+  /** Creates a file or folder named by the inline draft row in the tree. */
+  onCreate: (parentPath: string, directory: boolean, name: string) => void;
   onRename: (node: FileNode) => void;
   onDelete: (node: FileNode) => void;
   onMove: (node: FileNode, targetParentPath: string) => void;
@@ -164,6 +171,7 @@ export function FileTree({
   const rowElements = useRef(new Map<string, HTMLButtonElement>());
   const [focusedRowPath, setFocusedRowPath] = useState<string | null>(null);
   const [pendingFocusPath, setPendingFocusPath] = useState<string | null>(null);
+  const [createDraft, setCreateDraft] = useState<CreateDraft | null>(null);
   const [draggedPath, setDraggedPath] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<FileTreeDropTarget | null>(null);
   const rows = useMemo(
@@ -650,6 +658,9 @@ export function FileTree({
   };
 
   const renderedTreeRows: ReactNode[] = [];
+  if (createDraft?.parentPath === "") {
+    renderedTreeRows.push(createDraftRow(0));
+  }
   let previousRowIndex = -1;
   for (const rowIndex of renderedRowIndices) {
     const gapSize = rowIndex - previousRowIndex - 1;
@@ -699,6 +710,9 @@ export function FileTree({
         ignoredPaths={ignoredPaths}
       />,
     );
+    if (createDraft !== null && createDraft.parentPath === node.path) {
+      renderedTreeRows.push(createDraftRow(depth + 1));
+    }
     previousRowIndex = rowIndex;
   }
   const trailingGapSize = rows.length - previousRowIndex - 1;
@@ -710,6 +724,71 @@ export function FileTree({
         className="file-tree__spacer"
         style={{ height: trailingGapSize * FILE_TREE_ROW_HEIGHT }}
       />,
+    );
+  }
+
+  function startCreate(parentPath: string, directory: boolean) {
+    if (parentPath !== "" && !expandedPaths.has(parentPath)) {
+      onToggleFolder(parentPath);
+    }
+    setCreateDraft({ parentPath, directory, value: "" });
+  }
+
+  function cancelCreate() {
+    setCreateDraft(null);
+    navRef.current?.focus();
+  }
+
+  function submitCreate() {
+    const draft = createDraft;
+    setCreateDraft(null);
+    const name = draft?.value.trim() ?? "";
+    if (draft && name) {
+      onCreate(draft.parentPath, draft.directory, name);
+    }
+    navRef.current?.focus();
+  }
+
+  function createDraftRow(depth: number) {
+    const label = createDraft?.directory ? "New folder name" : "New file name";
+    return (
+      <div
+        key="create-draft"
+        className="file-tree__draft"
+        data-create-draft=""
+        style={{ "--tree-depth": depth } as CSSProperties}
+      >
+        <input
+          aria-label={label}
+          autoFocus
+          autoCapitalize="off"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={createDraft?.directory ? "folder-name" : "file-name.md"}
+          value={createDraft?.value ?? ""}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setCreateDraft((current) => (current ? { ...current, value } : current));
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) {
+              return;
+            }
+            if (event.key === "Enter") {
+              event.preventDefault();
+              submitCreate();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              cancelCreate();
+            }
+          }}
+          onBlur={() => setCreateDraft(null)}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => event.stopPropagation()}
+        />
+      </div>
     );
   }
 
@@ -771,7 +850,7 @@ export function FileTree({
                 role="menuitem"
                 onClick={() => {
                   closeContextMenu(true);
-                  onCreate(contextMenu.parentPath, false);
+                  startCreate(contextMenu.parentPath, false);
                 }}
               >
                 <FilePlus2 aria-hidden="true" size={15} />
@@ -782,7 +861,7 @@ export function FileTree({
                 role="menuitem"
                 onClick={() => {
                   closeContextMenu(true);
-                  onCreate(contextMenu.parentPath, true);
+                  startCreate(contextMenu.parentPath, true);
                 }}
               >
                 <FolderPlus aria-hidden="true" size={15} />

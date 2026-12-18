@@ -1663,7 +1663,14 @@ self.onmessage = async (event: MessageEvent<unknown>) => {
   self.onmessage = null;
   port.onmessage = (portEvent: MessageEvent<unknown>) => {
     if (!isPluginHostMessage(portEvent.data)) {
-      send({ type: "runtime-error", error: "Invalid plugin host message." });
+      const requestId = (portEvent.data as { requestId?: unknown } | null)?.requestId;
+      send(typeof requestId === "string"
+        ? {
+            type: "request-rejected",
+            requestId,
+            error: "The plugin does not support this content. The change was discarded.",
+          }
+        : { type: "runtime-error", error: "Invalid plugin host message." });
       return;
     }
     const hostMessage: PluginHostMessage = portEvent.data;

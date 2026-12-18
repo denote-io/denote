@@ -42,8 +42,10 @@ never deletes notes or other user-authored content. Plugin settings, generated
 data, and saved credentials have separate, clearly described cleanup controls.
 
 If a plugin is behaving badly, use **Disable all plugins** in the same settings
-section. The editor remains usable while plugin workers start, and a crashing
-plugin is stopped and removed automatically.
+section. The editor remains usable while plugin workers start. A plugin that
+crashes loses only the change in progress, then restarts and stays enabled. If it
+keeps crashing, Denote leaves it enabled but stopped until you reopen Denote. A
+plugin that breaks its permission or safety rules is disabled and removed.
 
 If installation reports **HTTP 404 Not Found**, the package named by your
 Denote build is not published at its download URL. Check for a completed Denote
@@ -934,6 +936,9 @@ the title or body to edit the complete Markdown.
 
 Start a title with `[ ]` to give the card a checkbox, or `[x]` for a done card.
 Cards without either have no checkbox.
+
+A card title holds up to 200 characters. Denote shortens a longer one, such as a
+pasted web address, and keeps the full text at the top of the card details.
 
 A column shows five cards. When it has more, choose **Show more** to see all of
 them in a scrolling column. Change the number under **Settings → Editor → Files

@@ -165,6 +165,7 @@ import { AudioRenderContext, audioMarkdownPlugin } from "./AudioMarkdownNode";
 import type { SpeechAudioBinding } from "../lib/speech";
 import type { AuthoringEditorBinding } from "../lib/authoring";
 import { preserveRichSourceFormatting } from "../lib/richSourceFormatting";
+import { withPlainText } from "../lib/markdownPlainText";
 import { markdownSourceMarkersPlugin, withOriginalListMarkers } from "../lib/markdownSourceMarkers";
 
 const viewModePreferencePlugin = realmPlugin<{
@@ -367,8 +368,9 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
               }
               return rule;
             });
-            return withOriginalListMarkers(state, () =>
-              blockCache.render(node, state, () => defaultHandlers.root(node, parent, state, info)));
+            return withPlainText(node, state, () =>
+              withOriginalListMarkers(state, () =>
+                blockCache.render(node, state, () => defaultHandlers.root(node, parent, state, info))));
           },
         },
       },

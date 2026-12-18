@@ -73,6 +73,8 @@ import {
   savePluginAutoUpdateEnabled,
 } from "../lib/pluginAutoUpdate";
 
+const MAX_CRASH_RESTARTS = 3;
+const CRASH_WINDOW_MS = 60_000;
 const EMPTY_PROJECT_REPOSITORIES: PluginProjectRepositoryContext[] = [];
 const EMPTY_CALENDARS: PluginCalendarContribution[] = [];
 const EMPTY_TASK_LISTS: PluginTaskListContribution[] = [];
@@ -457,6 +459,10 @@ export function usePlugins(
   const bulkDisableInFlightRef = useRef(false);
   const emojiWritesRef = useRef(new Map<string, Promise<void>>());
   const pluginOperationsRef = useRef(new Map<string, Promise<void>>());
+  const crashTimesRef = useRef(new Map<string, number[]>());
+  const restartingRef = useRef(new Set<string>());
+  // Enabled plugins that stay stopped because restarting them did not help.
+  const pausedRef = useRef(new Set<string>());
   const emojiWriteGenerations = useRef(new Map<string, number>());
   const workspaceIdentityRef = useRef(workspaceIdentity);
   workspaceIdentityRef.current = workspaceIdentity;
@@ -481,15 +487,87 @@ export function usePlugins(
     }
   }, []);
 
+  const withBusy = useCallback(
+    async (pluginId: string, operation: () => Promise<void>) => {
+      emojiWriteGenerations.current.set(
+        pluginId,
+        (emojiWriteGenerations.current.get(pluginId) ?? 0) + 1,
+      );
+      setBusyPluginIds((current) => new Set(current).add(pluginId));
+      const perform = async () => {
+        await Promise.allSettled([emojiWritesRef.current.get(pluginId)]);
+        await operation();
+      };
+      const previous = pluginOperationsRef.current.get(pluginId) ?? Promise.resolve();
+      const currentOperation = previous.then(perform, perform);
+      pluginOperationsRef.current.set(pluginId, currentOperation);
+      try {
+        await currentOperation;
+      } finally {
+        if (pluginOperationsRef.current.get(pluginId) === currentOperation) {
+          pluginOperationsRef.current.delete(pluginId);
+          setBusyPluginIds((current) => {
+            const next = new Set(current);
+            next.delete(pluginId);
+            return next;
+          });
+        }
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     let cancelled = false;
     startsAllowedRef.current = false;
     safeModeRef.current = null;
+    /** A crash only loses the work in flight: the plugin restarts and stays enabled. */
+    const restartCrashed = (pluginId: string) => withBusy(pluginId, async () => {
+      const plugin = (await api.listPlugins()).find(
+        (candidate) => candidate.catalog.manifest.id === pluginId,
+      );
+      if (cancelled || !startsAllowedRef.current || !plugin?.enabled || runtime.isRunning(pluginId)) {
+        return;
+      }
+      const name = plugin.catalog.manifest.name;
+      const now = Date.now();
+      const crashes = (crashTimesRef.current.get(pluginId) ?? [])
+        .filter((time) => now - time < CRASH_WINDOW_MS);
+      crashes.push(now);
+      crashTimesRef.current.set(pluginId, crashes);
+      if (crashes.length > MAX_CRASH_RESTARTS) {
+        pausedRef.current.add(pluginId);
+        throw new Error(`${name} keeps crashing, so Denote stopped it. It is still enabled and starts again when you reopen Denote.`);
+      }
+      if (!contentAvailableRef.current && permissionsRequireContent(plugin.approvedPermissions)) {
+        return;
+      }
+      restartingRef.current.add(pluginId);
+      try {
+        await runtime.start(plugin);
+      } catch (error) {
+        if (cancelled || !startsAllowedRef.current) {
+          return;
+        }
+        pausedRef.current.add(pluginId);
+        throw new Error(`${name} could not restart: ${errorMessage(error)} It is still enabled and starts again when you reopen Denote.`);
+      } finally {
+        restartingRef.current.delete(pluginId);
+      }
+    });
     const runtime = new PluginWorkerRuntime(
       setCommands,
-      (pluginId, error) => {
+      (pluginId, error, kind) => {
+        if (kind === "startup" && restartingRef.current.has(pluginId)) {
+          // The rejected restart reports this failure itself.
+          return;
+        }
         reportError(error);
         const transactionId = pendingTransactionsRef.current.get(pluginId);
+        if (kind === "crash" && !transactionId) {
+          void restartCrashed(pluginId).catch(reportError);
+          return;
+        }
         void (async () => {
           if (transactionId) {
             try {
@@ -627,7 +705,7 @@ export function usePlugins(
         .then(api.recoverPluginTransactions)
         .catch(reportError);
     };
-  }, [refresh, reportError]);
+  }, [refresh, reportError, withBusy]);
 
   useEffect(() => {
     // The workspace is applied first: a plugin has to learn that it changed
@@ -650,6 +728,7 @@ export function usePlugins(
         if (
           cancelled ||
           !plugin.enabled ||
+          pausedRef.current.has(plugin.catalog.manifest.id) ||
           !permissionsRequireContent(plugin.approvedPermissions) ||
           busyPluginIds.has(plugin.catalog.manifest.id) ||
           pluginOperationsRef.current.has(plugin.catalog.manifest.id)
@@ -719,36 +798,6 @@ export function usePlugins(
     workspaceIdentity,
   ]);
 
-  const withBusy = useCallback(
-    async (pluginId: string, operation: () => Promise<void>) => {
-      emojiWriteGenerations.current.set(
-        pluginId,
-        (emojiWriteGenerations.current.get(pluginId) ?? 0) + 1,
-      );
-      setBusyPluginIds((current) => new Set(current).add(pluginId));
-      const perform = async () => {
-        await Promise.allSettled([emojiWritesRef.current.get(pluginId)]);
-        await operation();
-      };
-      const previous = pluginOperationsRef.current.get(pluginId) ?? Promise.resolve();
-      const currentOperation = previous.then(perform, perform);
-      pluginOperationsRef.current.set(pluginId, currentOperation);
-      try {
-        await currentOperation;
-      } finally {
-        if (pluginOperationsRef.current.get(pluginId) === currentOperation) {
-          pluginOperationsRef.current.delete(pluginId);
-          setBusyPluginIds((current) => {
-            const next = new Set(current);
-            next.delete(pluginId);
-            return next;
-          });
-        }
-      }
-    },
-    [],
-  );
-
   const enable = useCallback(
     async (
       pluginId: string,
@@ -816,6 +865,8 @@ export function usePlugins(
           }
           await api.commitPluginEnable(transactionId);
           committed = true;
+          pausedRef.current.delete(pluginId);
+          crashTimesRef.current.delete(pluginId);
           pendingTransactionsRef.current.delete(pluginId);
         } catch (error) {
           let rollbackError: unknown = null;

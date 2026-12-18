@@ -260,11 +260,43 @@ describe("FileTree", () => {
       clientY: 80,
     });
     await user.click(await screen.findByRole("menuitem", { name: "New file" }));
-    expect(onCreate).toHaveBeenCalledWith("projects", false);
+    const input = await screen.findByRole("textbox", { name: "New file name" });
+    expect(input.getAttribute("autocapitalize")).toBe("off");
+    await user.type(input, "notes.md{Enter}");
+    expect(onCreate).toHaveBeenCalledWith("projects", false, "notes.md");
 
     fireEvent.contextMenu(screen.getByRole("button", { name: /projects/i }));
     await user.click(await screen.findByRole("menuitem", { name: "New folder" }));
-    expect(onCreate).toHaveBeenCalledWith("projects", true);
+    await user.type(await screen.findByRole("textbox", { name: "New folder name" }), "Archive{Enter}");
+    expect(onCreate).toHaveBeenCalledWith("projects", true, "Archive");
+  });
+
+  it("cancels the inline create draft on Escape without creating", async () => {
+    const user = userEvent.setup();
+    const onCreate = vi.fn();
+    render(
+      <FileTree
+        nodes={[]}
+        selectedPath={null}
+        expandedPaths={new Set()}
+        onSelect={vi.fn()}
+        onToggleFolder={vi.fn()}
+        onCreate={onCreate}
+        onRename={vi.fn()}
+        onDelete={vi.fn()}
+        onMove={vi.fn()}
+        onRequestMove={vi.fn()}
+      />,
+    );
+    const tree = screen.getByLabelText("Vault files");
+    tree.focus();
+
+    fireEvent.keyDown(tree, { key: "F10", shiftKey: true });
+    await user.click(await screen.findByRole("menuitem", { name: "New file" }));
+    await user.type(await screen.findByRole("textbox", { name: "New file name" }), "draft{Escape}");
+
+    expect(screen.queryByRole("textbox", { name: "New file name" })).toBeNull();
+    expect(onCreate).not.toHaveBeenCalled();
   });
 
   it("opens search scoped to a folder from its context menu", async () => {
@@ -526,8 +558,9 @@ describe("FileTree", () => {
 
     fireEvent.keyDown(tree, { key: "F10", shiftKey: true });
     await user.click(await screen.findByRole("menuitem", { name: "New file" }));
+    await user.type(await screen.findByRole("textbox", { name: "New file name" }), "root.md{Enter}");
 
-    expect(onCreate).toHaveBeenCalledWith("", false);
+    expect(onCreate).toHaveBeenCalledWith("", false, "root.md");
   });
 
   it("offers rename, move, and delete actions for an entry", async () => {

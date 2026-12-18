@@ -174,7 +174,10 @@ behavior.
 
 The manager also provides **Disable all plugins** as a recovery action. Plugin
 workers start after the core editor is usable, activation is time-limited, and a
-worker crash automatically terminates that runtime and removes its package.
+worker crash automatically terminates that runtime and restarts it without
+disabling the plugin. After three restarts within a minute, or a failed restart,
+the plugin stays enabled but stopped until Denote reopens. A runtime protocol or
+permission violation still disables the plugin and removes its package.
 Renderer reload, shutdown, and disable-all recover or cancel native preparation
 transactions before another plugin can start.
 
@@ -203,9 +206,11 @@ Downloaded JavaScript runs inside a dedicated, Vite-emitted module worker. Befor
 the verified data-URL entrypoint is imported, the typed worker bootstrap removes
 ambient network, worker, broadcast, and browser-storage globals. The worker has no
 DOM or Tauri API object; its private `MessagePort` exposes only approved services,
-plugin-scoped state, keychain access, and registered contributions. Worker crashes
-trigger termination and package removal. Enabled workers restart from verified
-installed packages when Denote starts.
+plugin-scoped state, keychain access, and registered contributions. A crash
+terminates the worker, discards the work in flight, and restarts it from the
+installed package. A host request the worker cannot validate fails on its own with
+`request-rejected`; the worker keeps running. Enabled workers also restart from
+verified installed packages when Denote starts.
 Activation bundles resolve conditional package exports with the `worker`
 condition, so dependencies cannot silently select browser-only DOM
 implementations. Separately declared diagram-renderer bundles retain browser
@@ -627,7 +632,10 @@ initialize, migrate, or rename a board, add/rename/delete/move a column, or
 add/edit/delete/move/set-completed a card. It
 returns replacement source and the corresponding validated model. Source and
 model are each bounded before they cross the worker boundary; malformed
-registration, requests, models, or edits are runtime protocol violations.
+registrations or results sent to the host are runtime protocol violations. Titles
+are limited to 200 characters. The host shortens a longer card title and puts the
+full text at the top of the card details; it refuses longer board and column titles.
+A refused edit leaves the source unchanged.
 
 The capability is an editor-specific write surface, not general
 `workspace-write`. Enabling cannot change content. Only a host-rendered board
