@@ -60,7 +60,7 @@ npm run check:plugins
 npm run verify:bundled-tools
 npm run build
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml -p denote -p denote-core
 cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
@@ -1438,7 +1438,7 @@ npx vitest run \
   src/components/SyncPanel.test.tsx src/lib/syncPreferences.test.ts src/lib/api.test.ts \
   src/plugins/usePlugins.test.tsx src/plugins/workerRuntime.test.ts \
   src/components/PluginSettingsPanel.test.tsx src/components/ActivityRail.test.tsx
-cargo test --manifest-path src-tauri/Cargo.toml --locked --lib sync
+cargo test --manifest-path src-tauri/Cargo.toml --locked -p denote -p denote-core --lib sync
 npx tsc --noEmit
 ```
 
@@ -1446,8 +1446,10 @@ The engine, the metadata database, and vault cryptography live in the
 `denote-core` workspace crate (`src-tauri/core/`), which
 [denote-android](https://github.com/denote-io/denote-android) also builds.
 Keep it free of Tauri, plugin-host, keychain, and Git dependencies; host
-services reach it through `SyncEnvironment`. It is a default workspace member,
-so the commands above test it. CI also checks that it compiles for Android.
+services reach it through `SyncEnvironment`. Only the application is a default
+workspace member, so test the core by name with `-p denote-core`; its package
+is listed in `scripts/audit-rust-dependencies.mjs` with the other reviewed
+local sources. CI also checks that it compiles for Android.
 To run that check locally, install the Android NDK, then:
 
 ```bash

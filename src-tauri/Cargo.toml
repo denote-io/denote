@@ -16,7 +16,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [workspace]
 members = ["core", "speech-worker"]
-default-members = [".", "core"]
+default-members = ["."]
 # Backports are patch-only here; vendor/Cargo.toml owns their test workspace.
 exclude = ["target", "vendor"]
 resolver = "3"

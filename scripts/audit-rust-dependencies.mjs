@@ -28,6 +28,12 @@ const lockfileOnlyAdvisories = [{
   crate: "chrono",
   reason: "serde_with names it only through disabled weak features",
 }];
+// Workspace packages other than the application. Each is local source that
+// RustSec cannot audit, so its name, version, and location are reviewed here.
+const localPackages = [
+  { name: "denote-speech-worker", version: "0.1.0", directory: "speech-worker", label: "speech helper" },
+  { name: "denote-core", version: "0.1.0", directory: "core", label: "shared core" },
+];
 const runtimeFamily = /^(?:tauri(?:-.+)?|tao|wry|webview2.*)$/u;
 
 export function verifyResolvedBackports(metadata, root) {
@@ -44,17 +50,20 @@ export function verifyResolvedBackports(metadata, root) {
     throw new Error("Only the Denote application may be a default workspace member.");
   }
   const approvedLocalIds = new Set([application.id]);
-  const helpers = metadata.packages.filter((entry) => entry.name === "denote-speech-worker");
-  if (helpers.length !== 1
-    || helpers[0].version !== "0.1.0"
-    || helpers[0].source !== null
-    || typeof helpers[0].manifest_path !== "string"
-    || resolve(helpers[0].manifest_path) !== join(root, "speech-worker", "Cargo.toml")) {
-    throw new Error("The speech helper must use its reviewed local 0.1.0 workspace source.");
+  for (const local of localPackages) {
+    const matches = metadata.packages.filter((entry) => entry.name === local.name);
+    if (matches.length !== 1
+      || matches[0].version !== local.version
+      || matches[0].source !== null
+      || typeof matches[0].manifest_path !== "string"
+      || resolve(matches[0].manifest_path) !== join(root, local.directory, "Cargo.toml")) {
+      throw new Error(`The ${local.label} must use its reviewed local ${local.version} workspace source.`);
+    }
+    approvedLocalIds.add(matches[0].id);
   }
-  approvedLocalIds.add(helpers[0].id);
   const members = new Set(metadata.workspace_members ?? []);
-  if (members.size !== 2 || !members.has(application.id) || !members.has(helpers[0].id)) {
+  if (members.size !== approvedLocalIds.size
+    || [...approvedLocalIds].some((id) => !members.has(id))) {
     throw new Error("Backports must stay patch-only outside the application workspace members.");
   }
   for (const [name, backport] of backports) {
