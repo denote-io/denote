@@ -1102,7 +1102,7 @@ pub fn rename_entry(
         .parent()
         .ok_or_else(|| AppError::InvalidPath(relative_path.to_string()))?;
     let destination = parent.join(safe_name);
-    if destination.exists() {
+    if destination.exists() && !is_recased_entry(&source, &destination)? {
         return Err(AppError::InvalidPath(format!("{new_name} already exists")));
     }
     let new_relative = relative_string(&root, &destination)?;
@@ -1117,7 +1117,7 @@ pub fn rename_entry(
         None,
         is_directory,
     )?;
-    if let Err(error) = rename_no_replace(&source, &destination) {
+    if let Err(error) = rename_entry_path(&source, &destination) {
         db::cancel_file_operation(&connection, &operation_id)?;
         return Err(error.into());
     }
@@ -2896,7 +2896,14 @@ fn reconcile_pending_operations(
         let destination = root.join(normalized_relative(&operation.destination_path, true)?);
         ensure_no_symlinks(root, &source, true)?;
         ensure_no_symlinks(root, &destination, true)?;
-        match (source.exists(), destination.exists()) {
+        // On a case-insensitive disk both names of a case-only rename resolve to
+        // the same entry, so only the listed name tells whether it happened.
+        let state = if is_case_variant(&source, &destination) {
+            (entry_is_listed(&source)?, entry_is_listed(&destination)?)
+        } else {
+            (source.exists(), destination.exists())
+        };
+        match state {
             (true, false) => {
                 db::cancel_file_operation(connection, &operation.id)?;
             }
@@ -4125,6 +4132,53 @@ fn hash_bytes(content: &[u8]) -> String {
     hex::encode(Sha256::digest(content))
 }
 
+fn is_case_variant(left: &Path, right: &Path) -> bool {
+    left != right
+        && left.parent() == right.parent()
+        && match (
+            left.file_name().and_then(|name| name.to_str()),
+            right.file_name().and_then(|name| name.to_str()),
+        ) {
+            (Some(left), Some(right)) => left.to_lowercase() == right.to_lowercase(),
+            _ => false,
+        }
+}
+
+/// Whether the parent folder lists this exact spelling, whatever the disk's
+/// case sensitivity.
+fn entry_is_listed(path: &Path) -> std::io::Result<bool> {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return Ok(false);
+    };
+    let entries = match fs::read_dir(parent) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        if entry?.file_name() == name {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// True when the destination only exists because a case-insensitive disk
+/// resolves it to the source itself.
+fn is_recased_entry(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    Ok(is_case_variant(source, destination)
+        && destination.exists()
+        && !entry_is_listed(destination)?)
+}
+
+fn rename_entry_path(source: &Path, destination: &Path) -> std::io::Result<()> {
+    if is_recased_entry(source, destination)? {
+        fs::rename(source, destination)
+    } else {
+        rename_no_replace(source, destination)
+    }
+}
+
 fn rollback_operation(
     connection: &Connection,
     operation_id: &str,
@@ -4132,7 +4186,7 @@ fn rollback_operation(
     original: &Path,
     cause: AppError,
 ) -> AppError {
-    match rename_no_replace(current, original) {
+    match rename_entry_path(current, original) {
         Ok(()) => match db::cancel_file_operation(connection, operation_id) {
             Ok(()) => cause,
             Err(cancel_error) => AppError::InvalidData(format!(
@@ -6848,6 +6902,95 @@ mod tests {
         assert_eq!(restored.len(), 1);
         assert_eq!(restored[0].id, whole_vault_id);
         assert!(restored[0].root_path.is_empty());
+        assert!(
+            db::pending_file_operations(&connection, vault_id)
+                .expect("pending operations")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn renames_entries_when_only_the_letter_case_changes() {
+        let directory = tempdir().expect("temp directory");
+        let vault_path = directory.path().join("vault");
+        fs::create_dir_all(vault_path.join("YouTube")).expect("folder");
+        fs::write(vault_path.join("YouTube/Ideas.md"), "# Ideas").expect("note");
+        let db_path = directory.path().join("denote.sqlite3");
+        db::initialize(&db_path).expect("database initialized");
+        let vault = vault_path.to_str().unwrap();
+        open_vault(&db_path, vault).expect("open vault");
+        mark_project_root(&db_path, vault, "YouTube").expect("project root");
+
+        assert_eq!(
+            rename_entry(&db_path, vault, "YouTube", "youtube").expect("recase folder"),
+            "youtube"
+        );
+        assert_eq!(
+            rename_entry(&db_path, vault, "youtube/Ideas.md", "IDEAS.md").expect("recase note"),
+            "youtube/IDEAS.md"
+        );
+
+        let snapshot = open_vault(&db_path, vault).expect("reopen vault");
+        assert_eq!(snapshot.tree.len(), 1);
+        assert_eq!(snapshot.tree[0].path, "youtube");
+        assert_eq!(snapshot.tree[0].children[0].path, "youtube/IDEAS.md");
+        assert_eq!(snapshot.project_roots[0].root_path, "youtube");
+        assert_eq!(
+            fs::read_to_string(vault_path.join("youtube/IDEAS.md")).expect("content"),
+            "# Ideas"
+        );
+    }
+
+    #[test]
+    fn renaming_never_replaces_a_different_entry() {
+        let directory = tempdir().expect("temp directory");
+        let vault_path = directory.path().join("vault");
+        fs::create_dir_all(&vault_path).expect("vault");
+        fs::write(vault_path.join("draft.md"), "draft").expect("draft");
+        fs::write(vault_path.join("youtube.md"), "kept").expect("other note");
+        let case_insensitive = vault_path.join("YOUTUBE.md").exists();
+        let db_path = directory.path().join("denote.sqlite3");
+        db::initialize(&db_path).expect("database initialized");
+        let vault = vault_path.to_str().unwrap();
+
+        assert!(rename_entry(&db_path, vault, "draft.md", "youtube.md").is_err());
+        assert_eq!(
+            rename_entry(&db_path, vault, "draft.md", "YouTube.md").is_err(),
+            case_insensitive
+        );
+        assert_eq!(
+            fs::read_to_string(vault_path.join("youtube.md")).expect("content"),
+            "kept"
+        );
+    }
+
+    #[test]
+    fn recovers_an_interrupted_case_only_rename() {
+        let directory = tempdir().expect("temp directory");
+        let vault_path = directory.path().join("vault");
+        fs::create_dir_all(vault_path.join("YouTube")).expect("folder");
+        let db_path = directory.path().join("denote.sqlite3");
+        db::initialize(&db_path).expect("database initialized");
+        let vault = vault_path.to_str().unwrap();
+        open_vault(&db_path, vault).expect("open vault");
+        mark_project_root(&db_path, vault, "YouTube").expect("project root");
+        let connection = db::open(&db_path).expect("database");
+        let root = canonical_vault(vault).expect("root");
+        let (vault_id, _) = ensure_vault(&connection, &root).expect("vault id");
+        db::begin_file_operation(
+            &connection,
+            vault_id,
+            "rename",
+            "YouTube",
+            "youtube",
+            None,
+            true,
+        )
+        .expect("journal");
+        fs::rename(vault_path.join("YouTube"), vault_path.join("youtube")).expect("rename");
+
+        let snapshot = open_vault(&db_path, vault).expect("reopen vault");
+        assert_eq!(snapshot.project_roots[0].root_path, "youtube");
         assert!(
             db::pending_file_operations(&connection, vault_id)
                 .expect("pending operations")

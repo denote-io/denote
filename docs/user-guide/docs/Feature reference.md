@@ -49,7 +49,8 @@ more detail and examples.
   OCR, conversion, automatic links, and external link activation.
 - Create files with `Command-N` / `Ctrl-N`.
 - Create files or folders from toolbar or context-menu actions.
-- Rename entries from toolbar or context menu.
+- Rename entries from toolbar or context menu, including changing only letter
+  case, such as `YouTube` to `youtube`.
 - Delete entries to Denote Trash from toolbar or context menu.
 - Restore trashed entries or permanently empty Trash.
 - Drag files or folders onto another folder or empty tree space to move them.
