@@ -1,4 +1,6 @@
 name: Release
+# scripts/release.sh finds active runs by this title.
+run-name: Release ${{ inputs.tag || github.ref_name }}
 
 on:
   push:

@@ -2359,8 +2359,7 @@ CodeMirror parse for outline generation.
 Feature and dependency PRs retain the latest published application version.
 Only the release command below advances the root npm, Cargo, and Tauri
 application versions. Do not run `npm run release -- <next-version>` while
-preparing a feature PR: that makes the later release command produce no version
-changes. Adopting new plugin releases in the catalog does not require an
+preparing a feature PR. Adopting new plugin releases in the catalog does not require an
 application-version bump.
 
 From a clean `main` branch, run the release script with either an unprefixed
@@ -2372,8 +2371,8 @@ semantic version or the matching `v`-prefixed tag:
 ./scripts/release.sh v0.3.2
 ```
 
-The script fetches `origin`, fast-forwards `main`, refuses local-only commits or
-an existing release tag, checks updater provisioning, installs dependencies
+The script fetches `origin`, fast-forwards `main`, refuses local-only commits
+other than its own unpushed release commit, checks updater provisioning, installs dependencies
 without lifecycle scripts, and updates `package.json`, `package-lock.json`,
 `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and
 `src-tauri/tauri.conf.json`. It does not change `plugins/catalog.json`. It then
@@ -2425,18 +2424,39 @@ packages, macOS Apple Silicon and Intel disk images, Windows MSI and NSIS
 installers, and generated release notes. Installer smoke checks continue to
 reject embedded plugin `.tgz` files.
 
-If a release run fails, run the current **Release** workflow from `main` and
-provide the existing tag. Incomplete draft releases are replaced automatically
-after every platform bundle succeeds, including duplicates left by older failed
-runs. Restore a deleted tag at its original release commit before retrying.
+### Retry a failed release
+
+Run the same command with the same version again. It continues from where the
+release stopped:
+
+| State | What the script does |
+| --- | --- |
+| Validation failed locally | The version files were restored, so it starts over. |
+| The release commit or tag was not pushed | Pushes what is missing; an unpushed release commit is validated again first. |
+| `main` has the version but the tag does not exist | Validates and tags the current `main` without another version commit. |
+| The tag is on `origin` but nothing is published | Starts the **Release** workflow from `main` for that tag. Needs an authenticated `gh`. |
+| The release is running or published | Stops and prints its URL. |
+
+Incomplete draft releases are replaced automatically after every platform
+bundle succeeds, including duplicates left by older failed runs.
+
+Retrying an existing tag rebuilds the same source commit, which suits runner or
+network failures. If the failure needs a code or test fix and nothing was
+published, land the fix on `main`, delete the tag, and run the command again:
+
+```bash
+git push origin :refs/tags/v0.3.2
+git tag -d v0.3.2
+./scripts/release.sh 0.3.2
+```
+
+Never delete or move the tag of a published release; use a new version instead.
 
 A plugin download failure in validation means a catalog URL no longer serves
 the recorded bytes from its plugin repository release. Re-upload that release
 asset with its exact recorded bytes, or adopt a different published version
-with `update:plugin` on `main` and include it in a new release tag; never
-replace bytes at an existing plugin version. A retry of the same tag uses the same source commit: a code or test fix
-must land on `main` and be included in a new release tag. Do not move an
-existing tag or publish an incomplete release.
+with `update:plugin` on `main` and release again as above; never replace bytes
+at an existing plugin version. Do not publish an incomplete release.
 
 To abandon a failed release, revert the tagged release commit, push the revert,
 then remove the tag locally and remotely:

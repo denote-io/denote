@@ -143,16 +143,7 @@ describe("release shell script", () => {
     "generates commit and tag messages without an editor with tag signing $signTags",
     ({ input, tag, signTags }) => {
       const { root, remote, git, env } = createShellFixture({ signTags });
-      const bash = process.platform === "win32"
-        ? resolve(git("--exec-path"), "../../../bin/bash.exe")
-        : "bash";
-      const result = spawnSync(bash, ["scripts/release.sh", input], {
-        cwd: root,
-        env,
-        encoding: "utf8",
-        input: "",
-        timeout: 20_000,
-      });
+      const result = runRelease({ root, git, env }, input);
 
       expect(result.error).toBeUndefined();
       expect(result.status, result.stderr).toBe(0);
@@ -175,9 +166,103 @@ describe("release shell script", () => {
     },
     30_000,
   );
+
+  it("releases the current commit when main already has the version", () => {
+    const fixture = createShellFixture();
+    const { remote, git } = fixture;
+    const before = git("rev-parse", "HEAD");
+
+    const result = runRelease(fixture, "0.1.0");
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(git("rev-parse", "HEAD")).toBe(before);
+    expect(git("--git-dir", remote, "rev-parse", "refs/tags/v0.1.0^{commit}")).toBe(before);
+  }, 30_000);
+
+  it("restores the version files after failed validation so the same version can run again", () => {
+    const fixture = createShellFixture();
+    const { root, remote, git } = fixture;
+    const before = git("rev-parse", "HEAD");
+
+    const failed = runRelease(fixture, "1.4.0", { FAIL_CARGO: "1" });
+    expect(failed.status).not.toBe(0);
+    expect(git("status", "--porcelain")).toBe("");
+    expect(git("rev-parse", "HEAD")).toBe(before);
+    expect(readDenoteVersions(root)["package.json"]).toBe("0.1.0");
+
+    const retried = runRelease(fixture, "1.4.0");
+    expect(retried.status, retried.stderr).toBe(0);
+    expect(git("--git-dir", remote, "rev-parse", "refs/tags/v1.4.0^{commit}")).toBe(
+      git("rev-parse", "HEAD"),
+    );
+  }, 60_000);
+
+  it.each(["main", "v1.4.0"])("resumes after pushing %s failed", (ref) => {
+    const fixture = createShellFixture();
+    const { remote, git } = fixture;
+    const hook = join(remote, "hooks", "update");
+    mkdirSync(join(remote, "hooks"), { recursive: true });
+    writeFileSync(hook, `#!/bin/sh\ncase "$1" in */${ref}) exit 1;; esac\n`, { mode: 0o755 });
+
+    expect(runRelease(fixture, "1.4.0").status).not.toBe(0);
+    const commit = git("rev-parse", "HEAD");
+    rmSync(hook);
+
+    const resumed = runRelease(fixture, "1.4.0");
+    expect(resumed.status, resumed.stderr).toBe(0);
+    expect(git("rev-parse", "HEAD")).toBe(commit);
+    expect(git("--git-dir", remote, "rev-parse", "refs/heads/main")).toBe(commit);
+    expect(git("--git-dir", remote, "rev-parse", "refs/tags/v1.4.0^{commit}")).toBe(commit);
+  }, 60_000);
+
+  it("refuses unpushed commits that are not the release commit", () => {
+    const fixture = createShellFixture();
+    fixture.git("commit", "--no-gpg-sign", "--allow-empty", "-qm", "Synthetic local work");
+
+    const result = runRelease(fixture, "1.4.0");
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("not on origin/main");
+  }, 30_000);
+
+  it.each([
+    { state: "failed", env: {}, status: 0, dispatched: true },
+    { state: "published", env: { GH_PUBLISHED: "https://example.invalid/release" }, status: 1, dispatched: false },
+    { state: "running", env: { GH_ACTIVE: "https://example.invalid/run" }, status: 1, dispatched: false },
+    { state: "unknown", env: { GH_FAIL: "1" }, status: 1, dispatched: false },
+  ])("handles an existing remote tag whose release is $state", ({ env, status, dispatched }) => {
+    const fixture = createShellFixture();
+    const { remote, git } = fixture;
+    git("tag", "--no-sign", "-a", "-m", "Release v0.1.0", "v0.1.0");
+    git("push", "--quiet", "origin", "v0.1.0");
+    const tagged = git("rev-parse", "v0.1.0");
+    const log = join(remote, "gh.log");
+    writeFileSync(log, "");
+
+    const result = runRelease(fixture, "0.1.0", { ...env, GH_LOG: log.replaceAll("\\", "/") });
+
+    expect(result.status, result.stderr).toBe(status);
+    expect(readFileSync(log, "utf8").trim()).toBe(
+      dispatched ? "workflow run release.yml --ref main --field tag=v0.1.0" : "",
+    );
+    expect(git("--git-dir", remote, "rev-parse", "refs/tags/v0.1.0")).toBe(tagged);
+  }, 30_000);
 });
 
-function createShellFixture({ signTags }) {
+function runRelease({ root, git, env }, version, extraEnv = {}) {
+  const bash = process.platform === "win32"
+    ? resolve(git("--exec-path"), "../../../bin/bash.exe")
+    : "bash";
+  return spawnSync(bash, ["scripts/release.sh", version], {
+    cwd: root,
+    env: { ...env, ...extraEnv },
+    encoding: "utf8",
+    input: "",
+    timeout: 20_000,
+  });
+}
+
+function createShellFixture({ signTags = false } = {}) {
   const root = createFixture();
   const sandbox = mkdtempSync(join(tmpdir(), "denote-release-shell-"));
   temporaryRoots.push(sandbox);
@@ -193,7 +278,16 @@ function createShellFixture({ signTags }) {
     node scripts/release.mjs "$@"
   fi
 }
-cargo() { return 0; }
+cargo() { [[ -z "\${FAIL_CARGO:-}" ]]; }
+gh() {
+  [[ -z "\${GH_FAIL:-}" ]] || return 1
+  case "$1 $2" in
+    "api --paginate") printf '%s' "\${GH_PUBLISHED:-}" ;;
+    "run list") printf '%s' "\${GH_ACTIVE:-}" ;;
+    "workflow run") echo "$*" >> "$GH_LOG" ;;
+    *) return 1 ;;
+  esac
+}
 `,
   );
   const env = {
