@@ -74,6 +74,34 @@ test("Sanitize opens a source-only note in Rich and resets one it cannot clean",
   await expect.poll(note).toBe("- A synthetic item\n\n**Bold** words\n\nText\n");
 });
 
+test("Shift selects a range of notes and deletes them after one confirmation", async ({ page }) => {
+  const rows = page.locator(".file-tree__row");
+  const selected = page.locator('.file-tree__row[data-selected="true"]');
+  const total = await rows.count();
+  expect(total).toBeGreaterThan(1);
+  await rows.nth(0).click();
+  await expect(page.getByRole("tab")).toHaveCount(1);
+  await rows.nth(total - 1).click({ modifiers: ["Shift"] });
+  await expect(selected).toHaveCount(total);
+  await expect(page.getByRole("tab")).toHaveCount(1);
+  const toolbar = page.getByRole("group", { name: "Selection actions" });
+  await expect(toolbar.getByRole("status")).toHaveText(`${total} selected`);
+  await page.keyboard.press("Shift+Space");
+  await expect(selected).toHaveCount(total - 1);
+  await page.keyboard.press("Escape");
+  await expect(toolbar).toBeHidden();
+
+  await rows.nth(0).focus();
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(selected).toHaveCount(2);
+  await toolbar.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog", { name: "Move to trash" });
+  await expect(dialog).toContainText("Move 2 items to Denote Trash?");
+  await dialog.getByRole("button", { name: "Move to trash", exact: true }).click();
+  await expect(rows).toHaveCount(total - 2);
+  await expect(page.locator(".file-tree")).toBeVisible();
+});
+
 test("Rich edits and autosave preserve literal equals signs, trailing spaces, tabs, and hard breaks", async ({ page }) => {
   const source = "= literal. \t\n\nKept. \n\nHard break.  \nNext line.\t\n\nEdit here";
   await page.evaluate((source) => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = source; }, source);

@@ -1,4 +1,5 @@
 import type { SearchDocument } from "../types";
+import type { EntryMove } from "./linkRewriter";
 
 interface LinkRewriteUpdate {
   path: string;
@@ -7,8 +8,7 @@ interface LinkRewriteUpdate {
 
 export function computeLinkRewriteUpdates(
   documents: SearchDocument[],
-  oldPath: string,
-  newPath: string,
+  moves: readonly EntryMove[],
   availablePaths: string[],
 ): Promise<LinkRewriteUpdate[]> {
   return new Promise((resolve, reject) => {
@@ -41,6 +41,6 @@ export function computeLinkRewriteUpdates(
       finish();
       reject(new Error(event.message || "Unable to update Markdown links"));
     };
-    worker.postMessage({ documents, oldPath, newPath, availablePaths });
+    worker.postMessage({ documents, moves, availablePaths });
   });
 }

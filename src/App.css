@@ -488,6 +488,17 @@ button:disabled {
   border-bottom: 1px solid var(--border);
 }
 
+.sidebar-toolbar[hidden] {
+  display: none;
+}
+
+.sidebar-toolbar__count {
+  padding-left: 5px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
 .toolbar-spacer,
 .status-bar__spacer {
   flex: 1;
@@ -611,6 +622,11 @@ button:disabled {
 .file-action-menu button:focus-visible {
   color: var(--text-primary);
   background: var(--panel-bg);
+}
+
+.file-tree-context-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .file-tree-context-menu__separator,

@@ -295,6 +295,10 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   that file's containing folder; root files and empty root space target the
   vault root. Rename and trash are also available from the file-tree context
   menu.
+- Several visible tree entries can be selected by range or one at a time, by
+  pointer or keyboard, then bookmarked, pinned, moved, or trashed together.
+  Deletion and link updates each ask once per batch. One entry's failure does
+  not stop the others; it is reported and the entry stays selected.
 - File context menus can duplicate, bookmark, copy the validated path, open
   version history, open in a new tab, and reveal the file in the operating
   system file manager. The focused file exposes the same menu from a three-dot

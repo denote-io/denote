@@ -4,13 +4,13 @@ import {
   createAvailablePathIndex,
   oldPathBeforeMove,
   rewriteMarkdownLinksAfterMove,
+  type EntryMove,
 } from "../lib/linkRewriter";
 import type { SearchDocument } from "../types";
 
 interface LinkRewriteRequest {
   documents: SearchDocument[];
-  oldPath: string;
-  newPath: string;
+  moves: EntryMove[];
   availablePaths: string[];
 }
 
@@ -21,24 +21,19 @@ interface LinkRewriteUpdate {
 
 self.onmessage = (event: MessageEvent<LinkRewriteRequest>) => {
   try {
-    const { documents, oldPath, newPath, availablePaths } = event.data;
+    const { documents, moves, availablePaths } = event.data;
     const updates: LinkRewriteUpdate[] = [];
     const oldAvailablePaths = availablePaths.map((path) =>
-      oldPathBeforeMove(path, oldPath, newPath),
+      oldPathBeforeMove(path, moves),
     );
     const availablePathIndex = createAvailablePathIndex(oldAvailablePaths);
     for (const document of documents) {
-      const oldSourcePath = oldPathBeforeMove(
-        document.path,
-        oldPath,
-        newPath,
-      );
+      const oldSourcePath = oldPathBeforeMove(document.path, moves);
       const content = rewriteMarkdownLinksAfterMove(
         document.content,
         oldSourcePath,
         document.path,
-        oldPath,
-        newPath,
+        moves,
         availablePathIndex,
       );
       if (content !== document.content) {

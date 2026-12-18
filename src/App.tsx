@@ -85,6 +85,12 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ExternalLinkDialog } from "./components/ExternalLinkDialog";
 import { FileTree } from "./components/FileTree";
+import {
+  SelectionToolbar,
+  type SelectionActionHandlers,
+} from "./components/SelectionActions";
+import { rekeyMovedPath, type EntryMove } from "./lib/linkRewriter";
+import { entriesLabel, parentPath, selectedEntries } from "./lib/treeSelection";
 import { GitProjectSuggestion } from "./components/GitProjectSuggestion";
 import {
   FileActionsDropdown,
@@ -433,6 +439,7 @@ import type {
   TabGroup,
   TabSessionState,
   TagColor,
+  TrashItem,
   WorkspacePane,
   WorkspaceSnapshot,
   AvailableUpdate,
@@ -505,6 +512,27 @@ interface LinkRewriteResult {
 }
 
 type EntryMoveAction = "Renamed" | "Moved";
+
+const NO_SELECTION: ReadonlySet<string> = new Set();
+
+interface EntryFailure {
+  node: FileNode;
+  error: unknown;
+}
+
+function entryFailureMessage(action: string, failures: readonly EntryFailure[]): string {
+  if (failures.length === 1) {
+    const { node, error } = failures[0];
+    return `Could not ${action} “${node.name}”: ${errorMessage(error)}`;
+  }
+  const shown = failures
+    .slice(0, 3)
+    .map(({ node, error }) => `“${node.name}”: ${errorMessage(error)}`);
+  const hidden = failures.length - shown.length;
+  return `Could not ${action} ${failures.length} items. ${shown.join(" ")}${
+    hidden > 0 ? ` And ${hidden} more.` : ""
+  }`;
+}
 
 function privateWorkspaceNames(workspace: WorkspaceSnapshot | null): string[] {
   if (!workspace) return [];
@@ -1022,6 +1050,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     setSidebarView(view);
   }, []);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [treeSelection, setTreeSelection] = useState<ReadonlySet<string>>(NO_SELECTION);
   const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
   const [globalShowDotfiles, setGlobalShowDotfiles] = useState(() => getShowDotfiles());
   const [vaultDotfileSettings, setVaultDotfileSettings] = useState(() => getVaultDotfileSettings());
@@ -1485,6 +1514,19 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     () => (workspace ? findNode(workspace.tree, selectedPath) : null),
     [selectedPath, workspace],
   );
+  // A refresh can drop selected entries, so only those still listed count.
+  const liveTreeSelection = useMemo(
+    () =>
+      workspace && treeSelection.size > 0
+        ? new Set([...treeSelection].filter((path) => findNode(workspace.tree, path)))
+        : NO_SELECTION,
+    [treeSelection, workspace],
+  );
+  const selectedNodes = useMemo(
+    () => selectedEntries(workspace?.tree ?? [], liveTreeSelection),
+    [liveTreeSelection, workspace],
+  );
+  useEffect(() => setTreeSelection(NO_SELECTION), [workspace?.vaultPath]);
   const allFiles = useMemo(
     () => (workspace ? flattenNodes(workspace.tree) : []),
     [workspace],
@@ -6985,7 +7027,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   });
 
   const rewriteLinksForMove = useCallback(
-    async (oldPath: string, newPath: string, name: string): Promise<LinkRewriteResult> => {
+    async (moves: readonly EntryMove[], name: string): Promise<LinkRewriteResult> => {
       const unchanged: LinkRewriteResult = {
         updates: new Map(), skippedCount: 0, truncated: false, failedCount: 0, declinedCount: 0,
       };
@@ -6995,8 +7037,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       const failures: string[] = [];
       const rewrites = await computeLinkRewriteUpdates(
         batch.documents,
-        oldPath,
-        newPath,
+        moves,
         batch.availablePaths,
       );
       if (
@@ -7006,7 +7047,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           title: "Update links?",
           message: `${rewrites.length} ${
             rewrites.length === 1 ? "file has" : "files have"
-          } links affected by moving or renaming “${name}”. Without an update, those links may stop working.`,
+          } links affected by moving or renaming ${
+            moves.length === 1 ? `“${name}”` : name
+          }. Without an update, those links may stop working.`,
           confirmLabel: "Update links",
           cancelLabel: "Keep old links",
           dangerous: false,
@@ -7059,16 +7102,15 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
 
   const rewriteMovedEntryLinks = useCallback(
     async (
-      oldPath: string,
-      newPath: string,
-      rewriteToken: string,
+      moves: readonly EntryMove[],
+      rewriteToken: string | null,
       action: EntryMoveAction,
       name: string,
     ): Promise<LinkRewriteResult | null> => {
       let result: LinkRewriteResult | null = null;
       const completedAction = `${action} ${name}`;
       try {
-        result = await rewriteLinksForMove(oldPath, newPath, name);
+        result = await rewriteLinksForMove(moves, name);
         if (result.failedCount > 0) {
           showError(
             `${completedAction}, but links in ${result.failedCount} file${
@@ -7082,7 +7124,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         );
       } finally {
         try {
-          await api.finishLinkRewrite(rewriteToken);
+          if (rewriteToken !== null) {
+            await api.finishLinkRewrite(rewriteToken);
+          }
         } catch (caught) {
           showError(
             `${completedAction}, but link update cleanup failed: ${errorMessage(caught)}`,
@@ -7302,14 +7346,11 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       const movedEntry = await api.renameEntry(node.path, newName);
       const newPath = movedEntry.path;
       const oldPath = node.path;
-      const replacePrefix = (path: string) =>
-        path === oldPath || path.startsWith(`${oldPath}/`)
-          ? `${newPath}${path.slice(oldPath.length)}`
-          : path;
+      const moves = [{ oldPath, newPath }];
+      const replacePrefix = (path: string) => rekeyMovedPath(path, moves);
       const initialErrorSequence = errorSequence.current;
       const rewritten = await rewriteMovedEntryLinks(
-        oldPath,
-        newPath,
+        moves,
         movedEntry.rewriteToken,
         "Renamed",
         node.name,
@@ -7489,13 +7530,15 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     }
   }, [renameNode, selectedNode]);
 
-  const moveNode = useCallback(
-    async (node: FileNode, targetParentPath: string) => {
+  const moveNodes = useCallback(
+    async (nodes: readonly FileNode[], targetParentPath: string) => {
       if (!workspace || workspaceLockedRef.current) {
         return;
       }
-      const currentParent = node.path.split("/").slice(0, -1).join("/");
-      if (targetParentPath === currentParent) {
+      const entries = nodes.filter(
+        (node) => parentPath(node.path) !== targetParentPath,
+      );
+      if (entries.length === 0) {
         return;
       }
       try {
@@ -7506,7 +7549,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         const affectedTabs = tabsRef.current.filter(
           (tab) =>
             !tab.placeholder &&
-            (tab.path === node.path || tab.path.startsWith(`${node.path}/`)),
+            entries.some((node) => workspacePathMatches(tab.path, node.path)),
         );
         for (const tab of affectedTabs) {
           if (!(await flushTab(tab.path))) {
@@ -7514,19 +7557,41 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             return;
           }
         }
-        const movedEntry = await api.moveEntry(node.path, targetParentPath);
-        const newPath = movedEntry.path;
-        const replacePrefix = (path: string) =>
-          path === node.path || path.startsWith(`${node.path}/`)
-            ? `${newPath}${path.slice(node.path.length)}`
-            : path;
+        const moves: EntryMove[] = [];
+        const movedNodes: FileNode[] = [];
+        const failures: EntryFailure[] = [];
+        let rewriteToken: string | null = null;
+        for (const node of entries) {
+          try {
+            // The next move waits for this lock, so only the last one is kept
+            // for the link rewrite that covers the whole batch.
+            if (rewriteToken !== null) {
+              const finished = rewriteToken;
+              rewriteToken = null;
+              await api.finishLinkRewrite(finished);
+            }
+            const movedEntry = await api.moveEntry(node.path, targetParentPath);
+            rewriteToken = movedEntry.rewriteToken;
+            moves.push({ oldPath: node.path, newPath: movedEntry.path });
+            movedNodes.push(node);
+          } catch (caught) {
+            failures.push({ node, error: caught });
+          }
+        }
+        if (moves.length === 0) {
+          showError(entryFailureMessage("move", failures));
+          return;
+        }
+        const replacePrefix = (path: string) => rekeyMovedPath(path, moves);
+        const movedPaths = moves.flatMap(({ oldPath, newPath }) => [oldPath, newPath]);
+        const movedLabel =
+          movedNodes.length === 1 ? movedNodes[0].name : entriesLabel(movedNodes);
         const initialErrorSequence = errorSequence.current;
         const rewritten = await rewriteMovedEntryLinks(
-          node.path,
-          newPath,
-          movedEntry.rewriteToken,
+          moves,
+          rewriteToken,
           "Moved",
-          node.name,
+          movedLabel,
         );
         const linkUpdates = rewritten?.updates ?? new Map<string, LinkRewriteSave>();
         commitTabs((current) =>
@@ -7565,11 +7630,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             };
           }),
         );
-        dispatchErrors({
-          type: "rekey-markdown-prefix",
-          oldPath: node.path,
-          newPath,
-        });
+        for (const move of moves) {
+          dispatchErrors({ type: "rekey-markdown-prefix", ...move });
+        }
         for (const tab of affectedTabs) {
           const path = replacePrefix(tab.path);
           if (kindFromPath(path) === "image") {
@@ -7600,18 +7663,26 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             activePath: pane.activePath ? replacePrefix(pane.activePath) : null,
           })),
         );
-        setSelectedPath(newPath);
+        setSelectedPath((current) =>
+          nodes.length === 1
+            ? moves[0].newPath
+            : current && replacePrefix(current),
+        );
+        setTreeSelection(new Set(failures.map(({ node }) => node.path)));
         for (const tab of affectedTabs) {
           cancelPendingPath(tab.path);
         }
         if (targetParentPath) {
           setExpandedPaths((current) => new Set(current).add(targetParentPath));
         }
-        const refreshed = await refreshAndReindex([node.path, newPath, ...linkUpdates.keys()]);
+        const refreshed = await refreshAndReindex([...movedPaths, ...linkUpdates.keys()]);
         if (errorSequence.current !== initialErrorSequence) {
           setStatus("Action failed");
         } else if (refreshed && rewritten) {
-          setStatus(entryMoveStatus("Moved", node.name, rewritten));
+          setStatus(entryMoveStatus("Moved", movedLabel, rewritten));
+        }
+        if (failures.length > 0) {
+          showError(`Moved ${movedLabel}. ${entryFailureMessage("move", failures)}`);
         }
       } catch (caught) {
         showError(caught);
@@ -7634,14 +7705,21 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     ],
   );
 
-  const requestMoveNode = useCallback(
-    async (node: FileNode) => {
-      const currentParent = node.path.split("/").slice(0, -1).join("/");
+  const requestMoveNodes = useCallback(
+    async (nodes: readonly FileNode[]) => {
+      if (nodes.length === 0) {
+        return;
+      }
+      const currentParent = parentPath(nodes[0].path);
+      const sharedParent = nodes.every(
+        (node) => parentPath(node.path) === currentParent,
+      );
       const entered = await requestText({
         title: "Move to folder",
-        message:
-          "Enter a vault-relative folder path. Use a single period for the vault root.",
-        initialValue: currentParent || ".",
+        message: `${
+          nodes.length === 1 ? "" : `Move ${entriesLabel(nodes)}. `
+        }Enter a vault-relative folder path. Use a single period for the vault root.`,
+        initialValue: (sharedParent && currentParent) || ".",
         confirmLabel: "Move",
       });
       if (!entered) {
@@ -7651,13 +7729,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         entered === "." || entered === "/"
           ? ""
           : entered.replace(/^\/+|\/+$/g, "");
-      await moveNode(node, targetParentPath);
+      await moveNodes(nodes, targetParentPath);
     },
-    [moveNode, requestText],
+    [moveNodes, requestText],
   );
 
-  const trashNode = useCallback(async (node: FileNode) => {
-    if (!workspace || workspaceLockedRef.current) {
+  const trashNodes = useCallback(async (nodes: readonly FileNode[]) => {
+    if (nodes.length === 0 || !workspace || workspaceLockedRef.current) {
       return;
     }
     const expectedGeneration = vaultGeneration.current;
@@ -7665,7 +7743,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     if (
       !(await requestConfirmation({
         title: "Move to trash",
-        message: `Move “${node.name}” to Denote Trash? It can be restored later.`,
+        message: `Move ${entriesLabel(nodes)} to Denote Trash? ${
+          nodes.length === 1 ? "It" : "They"
+        } can be restored later.`,
         confirmLabel: "Move to trash",
         dangerous: true,
       }))
@@ -7678,17 +7758,33 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     ) {
       return;
     }
-    const isAffected = (path: string) =>
-      workspacePathMatches(path, node.path);
     let mutationStarted = false;
     let trashed = false;
     try {
       invalidateOpenRequests();
-      if (!(await beginEntryMutation(expectedGeneration, isAffected))) {
+      if (!(await beginEntryMutation(expectedGeneration, (path) =>
+        nodes.some((node) => workspacePathMatches(path, node.path)),
+      ))) {
         return;
       }
       mutationStarted = true;
-      const trashItem = await api.trashEntry(node.path);
+      const trashItems: TrashItem[] = [];
+      const trashedNodes: FileNode[] = [];
+      const failures: EntryFailure[] = [];
+      for (const node of nodes) {
+        try {
+          trashItems.unshift(await api.trashEntry(node.path));
+          trashedNodes.push(node);
+        } catch (caught) {
+          failures.push({ node, error: caught });
+        }
+      }
+      if (trashedNodes.length === 0) {
+        showError(entryFailureMessage("move to trash", failures));
+        return;
+      }
+      const isAffected = (path: string) =>
+        trashedNodes.some((node) => workspacePathMatches(path, node.path));
       const activeWasAffected =
         activePathRef.current !== null && isAffected(activePathRef.current);
       let removedPaths: string[] = [];
@@ -7703,13 +7799,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       for (const tab of affectedOpenTabs) {
         releaseEditorTabPdf(tab);
       }
-      for (const tab of affectedOpenTabs) {
-        releaseEditorTabPdf(tab);
+      for (const node of trashedNodes) {
+        dispatchErrors({ type: "remove-markdown-prefix", path: node.path });
       }
-      dispatchErrors({
-        type: "remove-markdown-prefix",
-        path: node.path,
-      });
+      setTreeSelection(new Set(failures.map(({ node }) => node.path)));
       for (const path of removedPaths) {
         cancelPendingPath(path);
       }
@@ -7730,16 +7823,20 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       setWorkspace((current) =>
         current?.vaultPath === expectedVaultPath
           ? (() => {
-              const tree = removeWorkspacePath(current.tree, node.path);
+              const tree = trashedNodes.reduce(
+                (entries, node) => removeWorkspacePath(entries, node.path),
+                current.tree,
+              );
               const customPath =
                 current.welcomePage.customPath &&
                 isAffected(current.welcomePage.customPath)
                   ? null
                   : current.welcomePage.customPath;
               const projectConfiguration =
-                removeProjectConfigurationAtOrBelow(
+                trashedNodes.reduce(
+                  (configuration, node) =>
+                    removeProjectConfigurationAtOrBelow(configuration, node.path),
                   projectConfigurationFields(current),
-                  node.path,
                 );
               return {
                 ...current,
@@ -7756,14 +7853,16 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                 recent: current.recent.filter(
                   (item) => !isAffected(item.path),
                 ),
-                ignoredPaths: removeIgnoredPathsAtOrBelow(
+                ignoredPaths: trashedNodes.reduce(
+                  (ignored, node) => removeIgnoredPathsAtOrBelow(ignored, node.path),
                   current.ignoredPaths,
-                  node.path,
                 ),
                 ...projectConfiguration,
                 trash: [
-                  trashItem,
-                  ...current.trash.filter((item) => item.id !== trashItem.id),
+                  ...trashItems,
+                  ...current.trash.filter(
+                    (item) => !trashItems.some(({ id }) => id === item.id),
+                  ),
                 ],
               };
             })()
@@ -7772,19 +7871,30 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       projectConfigurationRevision.current += 1;
       setSearchDocumentBatch({
         generation: expectedGeneration,
-        batch: searchDocuments.current.removeRegions([node.path]),
+        batch: searchDocuments.current.removeRegions(
+          trashedNodes.map((node) => node.path),
+        ),
       });
       await searchIndex.current.removePaths(isAffected);
       setSearchResults((current) =>
         current.filter((result) => !isAffected(result.document.path)),
       );
-      setStatus(`Moved ${node.name} to Denote Trash`);
-      if (isGitignorePath(node.path)) {
-        await refreshIgnoredStatus(
-          expectedGeneration,
-          expectedVaultPath,
-          gitignoreRefreshScope(node.path),
+      const trashedLabel =
+        trashedNodes.length === 1 ? trashedNodes[0].name : entriesLabel(trashedNodes);
+      setStatus(`Moved ${trashedLabel} to Denote Trash`);
+      if (failures.length > 0) {
+        showError(
+          `Moved ${trashedLabel} to Denote Trash. ${entryFailureMessage("move to trash", failures)}`,
         );
+      }
+      for (const { path } of trashedNodes) {
+        if (isGitignorePath(path)) {
+          await refreshIgnoredStatus(
+            expectedGeneration,
+            expectedVaultPath,
+            gitignoreRefreshScope(path),
+          );
+        }
       }
       trashed = true;
     } catch (caught) {
@@ -7813,9 +7923,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
 
   const trashSelected = useCallback(async () => {
     if (selectedNode) {
-      await trashNode(selectedNode);
+      await trashNodes([selectedNode]);
     }
-  }, [selectedNode, trashNode]);
+  }, [selectedNode, trashNodes]);
 
   const importIntoFolder = useCallback(
     async (parentPath: string, source: FolderImportSource) => {
@@ -7978,6 +8088,50 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       showError(caught);
     }
   }, [refreshWorkspace, showError, workspace]);
+
+  const bookmarkNodes = useCallback(
+    async (nodes: readonly FileNode[], bookmarked: boolean) => {
+      const files = nodes.filter(
+        (node) => node.kind !== "folder" && node.bookmarked !== bookmarked,
+      );
+      if (!workspace || files.length === 0 || workspaceLockedRef.current) {
+        return;
+      }
+      try {
+        for (const node of files) {
+          await api.setBookmark(node.path, bookmarked);
+        }
+        setStatus(
+          bookmarked
+            ? `Bookmarked ${entriesLabel(files)}`
+            : `Removed bookmarks from ${entriesLabel(files)}`,
+        );
+      } catch (caught) {
+        showError(caught);
+      }
+      await refreshWorkspace(files.map((node) => node.path));
+    },
+    [refreshWorkspace, showError, workspace],
+  );
+
+  const pinNodes = useCallback(
+    async (nodes: readonly FileNode[], pinned: boolean) => {
+      const entries = nodes.filter((node) => node.pinned !== pinned);
+      if (!workspace || entries.length === 0 || workspaceLockedRef.current) {
+        return;
+      }
+      try {
+        for (const node of entries) {
+          await api.setEntryPinned(node.path, pinned);
+        }
+        setStatus(`${pinned ? "Pinned" : "Unpinned"} ${entriesLabel(entries)}`);
+      } catch (caught) {
+        showError(caught);
+      }
+      await refreshWorkspace();
+    },
+    [refreshWorkspace, showError, workspace],
+  );
 
   const setWelcomePageForNode = useCallback(
     async (node: FileNode | null) => {
@@ -9420,8 +9574,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     onReveal: (node) => void revealNode(node),
     onSetWelcomePage: (node) => void setWelcomePageForNode(node),
     onRename: (node) => void renameNode(node),
-    onMove: (node) => void requestMoveNode(node),
-    onDelete: (node) => void trashNode(node),
+    onMove: (node) => void requestMoveNodes([node]),
+    onDelete: (node) => void trashNodes([node]),
+  };
+  const selectionActions: SelectionActionHandlers = {
+    onBookmark: (nodes, bookmarked) => void bookmarkNodes(nodes, bookmarked),
+    onPin: (nodes, pinned) => void pinNodes(nodes, pinned),
+    onMove: (nodes) => void requestMoveNodes(nodes),
+    onDelete: (nodes) => void trashNodes(nodes),
   };
   const primaryKanbanBoard = kanbanBoards[0] ?? null;
   const primaryNoteGraph = noteGraphs[0] ?? null;
@@ -9932,7 +10092,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       description: "Move the active file elsewhere in this vault.",
       category: "File",
       disabled: activeNode === null,
-      run: () => (activeNode ? requestMoveNode(activeNode) : undefined),
+      run: () => (activeNode ? requestMoveNodes([activeNode]) : undefined),
     },
     {
       id: "file.move-up",
@@ -9974,7 +10134,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       description: "Move the active file to Denote Trash.",
       category: "File",
       disabled: activeNode === null,
-      run: () => (activeNode ? trashNode(activeNode) : undefined),
+      run: () => (activeNode ? trashNodes([activeNode]) : undefined),
     },
     {
       id: "file.reveal",
@@ -11519,7 +11679,22 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           </div>
         ) : sidebarView === "files" ? (
           <>
-            <div className="sidebar-toolbar" aria-label="File actions">
+            {liveTreeSelection.size > 0 ? (
+              <SelectionToolbar
+                nodes={selectedNodes}
+                count={liveTreeSelection.size}
+                handlers={selectionActions}
+                onClear={() => {
+                  setTreeSelection(NO_SELECTION);
+                  document.querySelector<HTMLElement>(".file-tree")?.focus();
+                }}
+              />
+            ) : null}
+            <div
+              className="sidebar-toolbar"
+              aria-label="File actions"
+              hidden={liveTreeSelection.size > 0}
+            >
               <button
                 type="button"
                 className="icon-button"
@@ -11671,6 +11846,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             <FileTree
               nodes={workspace.tree}
               selectedPath={selectedPath}
+              selection={liveTreeSelection}
+              selectedNodes={selectedNodes}
+              onSelectionChange={setTreeSelection}
+              selectionActions={selectionActions}
+              onMoveSelection={(targetParentPath) =>
+                void moveNodes(selectedNodes, targetParentPath)
+              }
               expandedPaths={expandedPaths}
               showDotfiles={showDotfiles}
               projectPaths={projectPaths}
@@ -11696,11 +11878,11 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                 void createEntry(directory, parentPath, { name })
               }
               onRename={(node) => void renameNode(node)}
-              onDelete={(node) => void trashNode(node)}
+              onDelete={(node) => void trashNodes([node])}
               onMove={(node, targetParentPath) =>
-                void moveNode(node, targetParentPath)
+                void moveNodes([node], targetParentPath)
               }
-              onRequestMove={(node) => void requestMoveNode(node)}
+              onRequestMove={(node) => void requestMoveNodes([node])}
               onFindInFolder={findInFolder}
               onPasteFiles={(parentPath) =>
                 void importIntoFolder(parentPath, "clipboard")

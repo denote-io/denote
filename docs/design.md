@@ -508,7 +508,12 @@ Dragging an entry highlights its destination folder or vault root and the
 hovered row. File rows and their surrounding row area target the containing
 folder rather than the file itself, including when the folder heading has
 scrolled out of view. Root-level files and genuine blank root space target the
-vault root. The menu move action preserves a keyboard path. The sidebar divider
+vault root. The menu move action preserves a keyboard path.
+A multi-selection uses the selected-row treatment on every picked row and
+replaces the file toolbar with its count, group actions, and **Clear selection**,
+so a single-item action cannot be mistaken for a group one. Selecting never opens
+a file. A context menu outside the selection clears it first.
+The sidebar divider
 is visually one pixel but keeps a larger pointer target and exposes arrow-key
 resizing.
 The vault switcher is a compact recent-folder list with clear current and

@@ -87,6 +87,7 @@ const mockApi = vi.hoisted(() => ({
   pluginClockSample: vi.fn(),
   pluginShowNotification: vi.fn(),
   trashEntry: vi.fn(),
+  setBookmark: vi.fn(),
   restoreTrashItem: vi.fn(),
   openExternalUri: vi.fn(),
   pluginAutomaticCommit: vi.fn(),
@@ -332,6 +333,7 @@ vi.mock("./components/FileTree", () => ({
     onDelete,
     onRename,
     onRequestMove,
+    onSelectionChange,
   }: {
     nodes: FileNode[];
     expandedPaths: Set<string>;
@@ -341,6 +343,7 @@ vi.mock("./components/FileTree", () => ({
     onDelete?: (node: FileNode) => void;
     onRename?: (node: FileNode) => void;
     onRequestMove?: (node: FileNode) => void;
+    onSelectionChange?: (paths: ReadonlySet<string>) => void;
   }) => {
     const entries = [...nodes];
     for (const node of entries) {
@@ -359,6 +362,14 @@ vi.mock("./components/FileTree", () => ({
             Mark synthetic project
           </button>
         ) : null}
+        <button
+          type="button"
+          onClick={() =>
+            onSelectionChange?.(new Set(entries.map((node) => node.path)))
+          }
+        >
+          Select every synthetic entry
+        </button>
         {onSelect && nodes[0] ? (
           <button type="button" onClick={() => onSelect(nodes[0])}>
             Select synthetic entry
@@ -524,6 +535,7 @@ function resetApp() {
   mockApi.createEntry.mockResolvedValue(fileNode(".gitignore"));
   mockApi.renameEntry.mockReset();
   mockApi.moveEntry.mockReset();
+  mockApi.setBookmark.mockReset();
   mockApi.listLinkRewriteDocuments.mockReset().mockResolvedValue({
     documents: [],
     availablePaths: [],
@@ -3288,6 +3300,96 @@ kanban-plugin: board
         "/synthetic-vault",
         [""],
       );
+    });
+  });
+
+  describe("with several entries selected", () => {
+    async function selectAll(tree: FileNode[]) {
+      mockApi.getLastVault.mockResolvedValue(workspaceSnapshot(tree));
+      render(<App />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Select every synthetic entry" }),
+      );
+      return within(await screen.findByRole("group", { name: "Selection actions" }));
+    }
+
+    it("trashes them after one confirmation and keeps the ones that failed selected", async () => {
+      mockApi.trashEntry.mockImplementation(async (path: string) => {
+        if (path === "b.md") throw new Error("Synthetic trash failure");
+        return { id: path.charCodeAt(0), originalPath: path, deletedAt: "2026-01-01T00:00:00Z" };
+      });
+      const toolbar = await selectAll(["a.md", "b.md", "c.md"].map((path) => fileNode(path)));
+      expect(toolbar.getByRole("status")).toHaveTextContent("3 selected");
+      fireEvent.click(toolbar.getByRole("button", { name: "Delete" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move to trash" });
+      expect(dialog).toHaveTextContent("Move 3 items to Denote Trash?");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Moved 2 items to Denote Trash. Could not move to trash “b.md”: Synthetic trash failure",
+      );
+      expect(mockApi.trashEntry.mock.calls).toEqual([["a.md"], ["b.md"], ["c.md"]]);
+      expect(screen.queryByRole("button", { name: "Open a.md" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Open b.md" })).toBeInTheDocument();
+      expect(toolbar.getByRole("status")).toHaveTextContent("1 selected");
+    });
+
+    it("moves them in one batch, releasing each lock before the next move", async () => {
+      const held = new Set<string>();
+      mockApi.moveEntry.mockImplementation(async (path: string, parent: string) => {
+        if (held.size > 0) throw new Error("Synthetic deadlock");
+        held.add(`token-${path}`);
+        return { path: `${parent}/${path}`, rewriteToken: `token-${path}` };
+      });
+      mockApi.finishLinkRewrite.mockImplementation(async (token: string) => {
+        held.delete(token);
+      });
+      mockApi.listLinkRewriteDocuments.mockResolvedValue({
+        documents: [linkRewriteDocument("index.md")],
+        availablePaths: ["index.md"],
+        skippedCount: 0,
+        truncated: false,
+      });
+      mockComputeLinkRewriteUpdates.mockResolvedValue([
+        { path: "index.md", content: "[Note](storage/a.md)" },
+      ]);
+      const toolbar = await selectAll([fileNode("a.md"), fileNode("b.md")]);
+      fireEvent.click(toolbar.getByRole("button", { name: "Move to folder…" }));
+      const dialog = await screen.findByRole("dialog", { name: "Move to folder" });
+      fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "storage" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move" }));
+      await answerLinkUpdate("Update links");
+
+      await waitFor(() =>
+        expectAppStatus("Moved 2 items and updated 1 linked file"),
+      );
+      expect(mockApi.moveEntry.mock.calls).toEqual([
+        ["a.md", "storage"],
+        ["b.md", "storage"],
+      ]);
+      expect(mockComputeLinkRewriteUpdates).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        [
+          { oldPath: "a.md", newPath: "storage/a.md" },
+          { oldPath: "b.md", newPath: "storage/b.md" },
+        ],
+        ["index.md"],
+      );
+      expect(held.size).toBe(0);
+      expect(screen.queryByRole("group", { name: "Selection actions" })).not.toBeInTheDocument();
+    });
+
+    it("bookmarks files, skips folders, and clears the selection on request", async () => {
+      const toolbar = await selectAll([folderNode("drafts", []), fileNode("a.md"), {
+        ...fileNode("b.md"),
+        bookmarked: true,
+      }]);
+      fireEvent.click(toolbar.getByRole("button", { name: "Add bookmarks" }));
+      await waitFor(() =>
+        expect(mockApi.setBookmark).toHaveBeenCalledExactlyOnceWith("a.md", true),
+      );
+      fireEvent.click(toolbar.getByRole("button", { name: "Clear selection" }));
+      expect(screen.queryByRole("group", { name: "Selection actions" })).not.toBeInTheDocument();
     });
   });
 

@@ -2857,6 +2857,12 @@ completed filesystem move. A dedicated cross-process link-rewrite lease starts
 before the filesystem move and remains held through those saves, preventing
 another Denote process from interleaving a second topology change.
 
+Moving several entries issues one filesystem move each, releasing the previous
+lease first because the next move waits for it. The last lease covers a single
+Worker pass that resolves links against all the moves together, so the user is
+asked once and each file gets at most one revision. Between two moves another
+process could change the vault; hash-checked saves then reject stale rewrites.
+
 Create, trash, and restore commands return the changed file node or trash
 record. The frontend updates the tree, Trash view, open tabs, navigation
 history, and expanded folders immediately after the filesystem mutation. Rust

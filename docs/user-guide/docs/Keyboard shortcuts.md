@@ -35,6 +35,9 @@
 | Previous tab | `Ctrl-Shift-Tab` | `Ctrl-Shift-Tab` |
 | Move tab left/right | `Option-Shift-Left/Right` | `Alt-Shift-Left/Right` |
 | Switch vault | `Shift-Command-O` | `Ctrl-Shift-O` |
+| Extend file-tree selection | `Shift-Up/Down` | `Shift-Up/Down` |
+| Add or remove the focused file-tree row | `Shift-Space` | `Shift-Space` |
+| Select all visible file-tree rows | `Command-A` | `Ctrl-A` |
 | Open focused folder context menu for project/workspace actions | `Shift-F10` or Context Menu key | `Shift-F10` or Context Menu key |
 
 The command palette lists assigned shortcuts beside their commands. Type a

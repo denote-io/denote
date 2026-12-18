@@ -106,6 +106,7 @@ const snapshot: WorkspaceSnapshot = {
 };
 const stats: NoteStats = { openCount: 1, editCount: 0, saveCount: 0, lastOpenedAt: null, lastEditedAt: null, lastSavedAt: null, bookmarked: false };
 const versions = new Map<string, number>();
+let trashedEntries = 0;
 const hash = (path: string) => `synthetic-${path}-${versions.get(path) ?? 0}`;
 function field(payload: unknown, name: string): unknown {
   return payload && typeof payload === "object" ? Reflect.get(payload, name) : undefined;
@@ -260,6 +261,7 @@ mockIPC((command, payload) => {
       return { path, content: state.documents[path], contentHash: hash(path), encoding: "utf8", lineEnding: "lf", stats };
     }
     case "list_note_drafts": return [];
+    case "trash_entry": return { id: ++trashedEntries, originalPath: argument(payload, "path"), deletedAt: "2026-01-01T00:00:00Z" };
     case "record_edit": return stats;
     case "save_note": {
       const path = argument(payload, "path");

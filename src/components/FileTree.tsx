@@ -39,10 +39,15 @@ import {
   projectWorkspaceAtPath,
   visibleWorkspaceRows,
 } from "../lib/workspaceTree";
+import { canMoveNodes, parentPath, selectionRange } from "../lib/treeSelection";
 import {
   FileActionMenuItems,
   type FileActionHandlers,
 } from "./FileActionsMenu";
+import {
+  SelectionMenuItems,
+  type SelectionActionHandlers,
+} from "./SelectionActions";
 
 const CONTEXT_MENU_WIDTH = 184;
 const CONTEXT_MENU_COMPACT_HEIGHT = 232;
@@ -62,6 +67,13 @@ interface CreateDraft {
 interface FileTreeProps {
   nodes: FileNode[];
   selectedPath: string | null;
+  /** Rows picked for a group action, separate from the open file's row. */
+  selection?: ReadonlySet<string>;
+  /** The picked entries, without those inside a picked folder. */
+  selectedNodes?: FileNode[];
+  onSelectionChange?: (paths: ReadonlySet<string>) => void;
+  onMoveSelection?: (targetParentPath: string) => void;
+  selectionActions?: SelectionActionHandlers;
   expandedPaths: Set<string>;
   onSelect: (node: FileNode) => void;
   onToggleFolder: (path: string) => void;
@@ -94,7 +106,8 @@ interface FileTreeProps {
   ignoredPaths?: ReadonlySet<string>;
 }
 
-const EMPTY_IGNORED_PATHS = new Set<string>();
+const EMPTY_PATHS: ReadonlySet<string> = new Set<string>();
+const NO_NODES: FileNode[] = [];
 
 /** An operating-system file drag at a viewport position in CSS pixels. */
 export type ExternalFileDropEvent =
@@ -121,6 +134,11 @@ type FileTreePointerPosition = Pick<PointerEvent, "clientX" | "clientY">;
 export function FileTree({
   nodes,
   selectedPath,
+  selection = EMPTY_PATHS,
+  selectedNodes = NO_NODES,
+  onSelectionChange,
+  onMoveSelection,
+  selectionActions,
   expandedPaths,
   onSelect,
   onToggleFolder,
@@ -143,7 +161,7 @@ export function FileTree({
   onUnmarkWorkspace,
   showDotfiles = true,
   projectPaths,
-  ignoredPaths = EMPTY_IGNORED_PATHS,
+  ignoredPaths = EMPTY_PATHS,
 }: FileTreeProps) {
   const navRef = useRef<HTMLElement>(null);
   const scrollFrame = useRef<number | null>(null);
@@ -160,6 +178,7 @@ export function FileTree({
   const contextOpener = useRef<HTMLElement | null>(null);
   const pointerDrag = useRef<{
     node: FileNode;
+    nodes: FileNode[];
     pointerId: number;
     startX: number;
     startY: number;
@@ -168,6 +187,7 @@ export function FileTree({
     dragging: boolean;
   } | null>(null);
   const suppressClickPath = useRef<string | null>(null);
+  const selectionAnchor = useRef<string | null>(null);
   const rowElements = useRef(new Map<string, HTMLButtonElement>());
   const [focusedRowPath, setFocusedRowPath] = useState<string | null>(null);
   const [pendingFocusPath, setPendingFocusPath] = useState<string | null>(null);
@@ -341,6 +361,64 @@ export function FileTree({
     setPendingFocusPath(null);
   }, [pendingFocusPath, renderedRowIndices, rowIndexByPath]);
 
+  const clearSelection = () => {
+    if (selection.size > 0) {
+      onSelectionChange?.(EMPTY_PATHS);
+    }
+  };
+
+  const currentAnchor = () =>
+    [selectionAnchor.current, selectedPath].find(
+      (path): path is string => path !== null && rowIndexByPath.has(path),
+    ) ?? null;
+
+  const selectRange = (targetPath: string, keepExisting: boolean) => {
+    const anchor = currentAnchor() ?? targetPath;
+    selectionAnchor.current = anchor;
+    const range = selectionRange(
+      rows.map(({ node }) => node.path),
+      anchor,
+      targetPath,
+    );
+    onSelectionChange?.(new Set(keepExisting ? [...selection, ...range] : range));
+  };
+
+  const toggleSelected = (path: string) => {
+    const next = new Set(selection);
+    // The open file's highlighted row is the start of a new selection.
+    if (
+      next.size === 0 &&
+      selectedPath !== null &&
+      selectedPath !== path &&
+      rowIndexByPath.has(selectedPath)
+    ) {
+      next.add(selectedPath);
+    }
+    if (!next.delete(path)) {
+      next.add(path);
+    }
+    selectionAnchor.current = path;
+    onSelectionChange?.(next);
+  };
+
+  const handleRowClick = (event: MouseEvent, node: FileNode) => {
+    const toggle = event.metaKey || event.ctrlKey;
+    if (onSelectionChange && event.shiftKey) {
+      selectRange(node.path, toggle);
+      return;
+    }
+    if (onSelectionChange && toggle) {
+      toggleSelected(node.path);
+      return;
+    }
+    clearSelection();
+    selectionAnchor.current = node.path;
+    onSelect(node);
+    if (node.kind === "folder") {
+      onToggleFolder(node.path);
+    }
+  };
+
   const closeContextMenu = (restoreFocus: boolean) => {
     setContextMenu(null);
     const opener = contextOpener.current;
@@ -354,7 +432,7 @@ export function FileTree({
     if (!contextMenu) {
       return;
     }
-    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
     const close = () => closeContextMenu(false);
     window.addEventListener("pointerdown", close);
     window.addEventListener("blur", close);
@@ -370,6 +448,9 @@ export function FileTree({
   ) => {
     event.preventDefault();
     event.stopPropagation();
+    if (!node || !selection.has(node.path)) {
+      clearSelection();
+    }
     contextOpener.current = event.currentTarget as HTMLElement;
     const menuHeight = node
       ? CONTEXT_MENU_ENTRY_HEIGHT
@@ -399,6 +480,9 @@ export function FileTree({
     }
     event.preventDefault();
     event.stopPropagation();
+    if (!node || !selection.has(node.path)) {
+      clearSelection();
+    }
     const opener = event.currentTarget;
     const bounds = opener.getBoundingClientRect();
     const menuHeight = node
@@ -457,6 +541,43 @@ export function FileTree({
     setPendingFocusPath(row.node.path);
   };
 
+  const handleSelectionKey = (
+    event: KeyboardEvent<HTMLElement>,
+    path: string,
+    rowIndex: number,
+  ): boolean => {
+    if (!onSelectionChange || event.altKey) {
+      return false;
+    }
+    const modified = event.metaKey || event.ctrlKey;
+    if (event.key === "Escape" && selection.size > 0) {
+      clearSelection();
+    } else if (modified && !event.shiftKey && event.key.toLowerCase() === "a") {
+      selectionAnchor.current = path;
+      onSelectionChange(new Set(rows.map(({ node }) => node.path)));
+    } else if (!modified && event.shiftKey && event.key === " ") {
+      toggleSelected(path);
+    } else if (
+      !modified &&
+      event.shiftKey &&
+      (event.key === "ArrowDown" || event.key === "ArrowUp")
+    ) {
+      const target = rows[rowIndex + (event.key === "ArrowDown" ? 1 : -1)];
+      if (target) {
+        if (selection.size === 0) {
+          selectionAnchor.current = path;
+        }
+        selectRange(target.node.path, false);
+        focusRowAtIndex(rowIndexByPath.get(target.node.path) ?? rowIndex);
+      }
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  };
+
   const handleRowKeyDown = (
     event: KeyboardEvent<HTMLElement>,
     node: FileNode,
@@ -466,7 +587,10 @@ export function FileTree({
     if (event.defaultPrevented) {
       return;
     }
-    if (pasteFilesFromShortcut(event, creationParent(node))) {
+    if (
+      pasteFilesFromShortcut(event, creationParent(node)) ||
+      handleSelectionKey(event, node.path, rowIndex)
+    ) {
       return;
     }
     const targetIndex =
@@ -544,9 +668,9 @@ export function FileTree({
   );
 
   const updateDropTarget = useCallback(
-    (node: FileNode, point: FileTreePointerPosition) => {
+    (dragged: FileNode[], point: FileTreePointerPosition) => {
       const target = dropTargetAtPointer(point);
-      const nextTarget = target && canMoveNode(node, target.parentPath)
+      const nextTarget = target && canMoveNodes(dragged, target.parentPath)
         ? target
         : null;
       setDropTarget((current) =>
@@ -562,7 +686,7 @@ export function FileTree({
   useLayoutEffect(() => {
     const drag = pointerDrag.current;
     if (drag?.dragging) {
-      updateDropTarget(drag.node, { clientX: drag.lastX, clientY: drag.lastY });
+      updateDropTarget(drag.nodes, { clientX: drag.lastX, clientY: drag.lastY });
     }
   }, [scrollTop, viewportHeight, updateDropTarget]);
 
@@ -595,6 +719,10 @@ export function FileTree({
     [subscribeExternalDrops],
   );
 
+  /** The whole selection when the entry is part of one, otherwise null. */
+  const groupFor = (node: FileNode | null): FileNode[] | null =>
+    node && selection.size > 1 && selection.has(node.path) ? selectedNodes : null;
+
   const startPointerDrag = (
     event: PointerEvent<HTMLButtonElement>,
     node: FileNode,
@@ -604,6 +732,7 @@ export function FileTree({
     }
     pointerDrag.current = {
       node,
+      nodes: groupFor(node) ?? [node],
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
@@ -630,7 +759,7 @@ export function FileTree({
     event.preventDefault();
     drag.dragging = true;
     setDraggedPath(drag.node.path);
-    updateDropTarget(drag.node, event);
+    updateDropTarget(drag.nodes, event);
   };
 
   const finishPointerDrag = (event: PointerEvent<HTMLButtonElement>) => {
@@ -646,9 +775,13 @@ export function FileTree({
           suppressClickPath.current = null;
         }
       }, 0);
-      if (target !== null && canMoveNode(drag.node, target.parentPath)) {
+      if (target !== null && canMoveNodes(drag.nodes, target.parentPath)) {
         event.preventDefault();
-        onMove(drag.node, target.parentPath);
+        if (groupFor(drag.node) && onMoveSelection) {
+          onMoveSelection(target.parentPath);
+        } else {
+          onMove(drag.node, target.parentPath);
+        }
       }
     }
     if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
@@ -657,6 +790,7 @@ export function FileTree({
     clearPointerDrag();
   };
 
+  const contextGroup = groupFor(contextMenuNode);
   const renderedTreeRows: ReactNode[] = [];
   if (createDraft?.parentPath === "") {
     renderedTreeRows.push(createDraftRow(0));
@@ -680,10 +814,15 @@ export function FileTree({
         key={node.path}
         node={node}
         depth={depth}
-        selectedPath={selectedPath}
-        expandedPaths={expandedPaths}
-        onSelect={onSelect}
-        onToggleFolder={onToggleFolder}
+        selected={
+          selection.size > 0
+            ? selection.has(node.path)
+            : selectedPath === node.path
+        }
+        current={selectedPath === node.path}
+        inSelection={selection.has(node.path)}
+        expanded={node.kind === "folder" && expandedPaths.has(node.path)}
+        onClick={handleRowClick}
         onContextMenu={openContextMenu}
         onKeyDown={(event) => handleRowKeyDown(event, node, rowIndex)}
         rowIndex={rowIndex}
@@ -700,14 +839,19 @@ export function FileTree({
             current === node.path ? null : current,
           )
         }
-        draggedPath={draggedPath}
+        dragging={
+          draggedPath === node.path ||
+          (draggedPath !== null &&
+            selection.has(draggedPath) &&
+            selection.has(node.path))
+        }
         dropTarget={dropTarget}
         onPointerDown={startPointerDrag}
         onPointerMove={updatePointerDrag}
         onPointerUp={finishPointerDrag}
         onPointerCancel={clearPointerDrag}
         suppressClickPath={suppressClickPath}
-        ignoredPaths={ignoredPaths}
+        ignored={ignoredPaths.has(node.path)}
       />,
     );
     if (createDraft !== null && createDraft.parentPath === node.path) {
@@ -830,7 +974,9 @@ export function FileTree({
               ref={menuRef}
               className="file-tree-context-menu"
               role="menu"
-              aria-label="File actions"
+              aria-label={
+                contextGroup ? `Actions for ${selection.size} selected` : "File actions"
+              }
               style={{ left: contextMenu.x, top: contextMenu.y }}
               onPointerDown={(event) => event.stopPropagation()}
               onKeyDown={(event) => {
@@ -845,190 +991,200 @@ export function FileTree({
                 }
               }}
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  closeContextMenu(true);
-                  startCreate(contextMenu.parentPath, false);
-                }}
-              >
-                <FilePlus2 aria-hidden="true" size={15} />
-                New file
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  closeContextMenu(true);
-                  startCreate(contextMenu.parentPath, true);
-                }}
-              >
-                <FolderPlus aria-hidden="true" size={15} />
-                New folder
-              </button>
-              {onPasteFiles ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    closeContextMenu(true);
-                    onPasteFiles(contextMenu.parentPath);
-                  }}
-                >
-                  <ClipboardPaste aria-hidden="true" size={15} />
-                  Paste files
-                </button>
-              ) : null}
-              {onAddFile ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    closeContextMenu(true);
-                    onAddFile(contextMenu.parentPath);
-                  }}
-                >
-                  <FileUp aria-hidden="true" size={15} />
-                  Add file…
-                </button>
-              ) : null}
-              {contextProjectPath !== null &&
-              onMarkProject &&
-              onUnmarkProject ? (
+              {contextGroup && selectionActions ? (
+                <SelectionMenuItems
+                  nodes={contextGroup}
+                  handlers={selectionActions}
+                  onBeforeAction={() => closeContextMenu(true)}
+                />
+              ) : (
                 <>
-                  <div className="file-tree-context-menu__separator" role="separator" />
                   <button
                     type="button"
                     role="menuitem"
                     onClick={() => {
                       closeContextMenu(true);
-                      if (contextExplicitProjectRoot) {
-                        onUnmarkProject(contextExplicitProjectRoot);
-                      } else {
-                        onMarkProject(contextProjectPath);
-                      }
+                      startCreate(contextMenu.parentPath, false);
                     }}
                   >
-                    {contextExplicitProjectRoot ? (
-                      <FolderX aria-hidden="true" size={15} />
-                    ) : (
-                      <FolderCheck aria-hidden="true" size={15} />
-                    )}
-                    {contextExplicitProjectRoot
-                      ? "Unmark project"
-                      : "Mark as project"}
+                    <FilePlus2 aria-hidden="true" size={15} />
+                    New file
                   </button>
-                </>
-              ) : null}
-              {contextProjectPath !== null &&
-              onMarkWorkspace &&
-              onUnmarkWorkspace ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    closeContextMenu(true);
-                    if (contextProjectWorkspace) {
-                      onUnmarkWorkspace(contextProjectWorkspace);
-                    } else {
-                      onMarkWorkspace(contextProjectPath);
-                    }
-                  }}
-                >
-                  {contextProjectWorkspace ? (
-                    <FolderX aria-hidden="true" size={15} />
-                  ) : (
-                    <FolderCheck aria-hidden="true" size={15} />
-                  )}
-                  {contextProjectWorkspace
-                    ? "Unmark workspace"
-                    : "Mark as workspace"}
-                </button>
-              ) : null}
-              {contextMenu.node ? (
-                <>
-                  <div className="file-tree-context-menu__separator" role="separator" />
-                  {contextMenu.node.kind !== "folder" && fileActions ? (
-                   <FileActionMenuItems
-                     node={contextMenu.node}
-                     handlers={fileActions}
-                     onBeforeAction={() => closeContextMenu(true)}
-                   />
-                  ) : (
-                   <>
-                     {contextMenuNode?.kind === "folder" ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      closeContextMenu(true);
+                      startCreate(contextMenu.parentPath, true);
+                    }}
+                  >
+                    <FolderPlus aria-hidden="true" size={15} />
+                    New folder
+                  </button>
+                  {onPasteFiles ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeContextMenu(true);
+                        onPasteFiles(contextMenu.parentPath);
+                      }}
+                    >
+                      <ClipboardPaste aria-hidden="true" size={15} />
+                      Paste files
+                    </button>
+                  ) : null}
+                  {onAddFile ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeContextMenu(true);
+                        onAddFile(contextMenu.parentPath);
+                      }}
+                    >
+                      <FileUp aria-hidden="true" size={15} />
+                      Add file…
+                    </button>
+                  ) : null}
+                  {contextProjectPath !== null &&
+                  onMarkProject &&
+                  onUnmarkProject ? (
+                    <>
+                      <div className="file-tree-context-menu__separator" role="separator" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          closeContextMenu(true);
+                          if (contextExplicitProjectRoot) {
+                            onUnmarkProject(contextExplicitProjectRoot);
+                          } else {
+                            onMarkProject(contextProjectPath);
+                          }
+                        }}
+                      >
+                        {contextExplicitProjectRoot ? (
+                          <FolderX aria-hidden="true" size={15} />
+                        ) : (
+                          <FolderCheck aria-hidden="true" size={15} />
+                        )}
+                        {contextExplicitProjectRoot
+                          ? "Unmark project"
+                          : "Mark as project"}
+                      </button>
+                    </>
+                  ) : null}
+                  {contextProjectPath !== null &&
+                  onMarkWorkspace &&
+                  onUnmarkWorkspace ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        closeContextMenu(true);
+                        if (contextProjectWorkspace) {
+                          onUnmarkWorkspace(contextProjectWorkspace);
+                        } else {
+                          onMarkWorkspace(contextProjectPath);
+                        }
+                      }}
+                    >
+                      {contextProjectWorkspace ? (
+                        <FolderX aria-hidden="true" size={15} />
+                      ) : (
+                        <FolderCheck aria-hidden="true" size={15} />
+                      )}
+                      {contextProjectWorkspace
+                        ? "Unmark workspace"
+                        : "Mark as workspace"}
+                    </button>
+                  ) : null}
+                  {contextMenu.node ? (
+                    <>
+                      <div className="file-tree-context-menu__separator" role="separator" />
+                      {contextMenu.node.kind !== "folder" && fileActions ? (
+                       <FileActionMenuItems
+                         node={contextMenu.node}
+                         handlers={fileActions}
+                         onBeforeAction={() => closeContextMenu(true)}
+                       />
+                      ) : (
                        <>
-                         {onFindInFolder ? (
-                           <button
-                             type="button"
-                             role="menuitem"
-                             onClick={() => {
-                               closeContextMenu(true);
-                               onFindInFolder(contextMenuNode.path);
-                             }}
-                           >
-                             <Search aria-hidden="true" size={15} />
-                             Find in folder
-                           </button>
+                         {contextMenuNode?.kind === "folder" ? (
+                           <>
+                             {onFindInFolder ? (
+                               <button
+                                 type="button"
+                                 role="menuitem"
+                                 onClick={() => {
+                                   closeContextMenu(true);
+                                   onFindInFolder(contextMenuNode.path);
+                                 }}
+                               >
+                                 <Search aria-hidden="true" size={15} />
+                                 Find in folder
+                               </button>
+                             ) : null}
+                             <button
+                               type="button"
+                               role="menuitem"
+                               onClick={() => {
+                                 closeContextMenu(true);
+                                 onToggleFolder(contextMenuNode.path);
+                               }}
+                             >
+                               {expandedPaths.has(contextMenuNode.path) ? (
+                                 <ChevronDown aria-hidden="true" size={15} />
+                               ) : (
+                                 <ChevronRight aria-hidden="true" size={15} />
+                               )}
+                               {expandedPaths.has(contextMenuNode.path)
+                                 ? "Collapse folder"
+                                 : "Expand folder"}
+                             </button>
+                           </>
                          ) : null}
                          <button
                            type="button"
                            role="menuitem"
                            onClick={() => {
                              closeContextMenu(true);
-                             onToggleFolder(contextMenuNode.path);
+                             onRename(contextMenu.node as FileNode);
                            }}
                          >
-                           {expandedPaths.has(contextMenuNode.path) ? (
-                             <ChevronDown aria-hidden="true" size={15} />
-                           ) : (
-                             <ChevronRight aria-hidden="true" size={15} />
-                           )}
-                           {expandedPaths.has(contextMenuNode.path)
-                             ? "Collapse folder"
-                             : "Expand folder"}
+                           <Pencil aria-hidden="true" size={15} />
+                           Rename
+                         </button>
+                         <button
+                           type="button"
+                           role="menuitem"
+                           onClick={() => {
+                             closeContextMenu(true);
+                             onRequestMove(contextMenu.node as FileNode);
+                           }}
+                         >
+                           <FolderInput aria-hidden="true" size={15} />
+                           Move to folder…
+                         </button>
+                         <button
+                           type="button"
+                           role="menuitem"
+                           className="file-tree-context-menu__danger"
+                           onClick={() => {
+                             closeContextMenu(true);
+                             onDelete(contextMenu.node as FileNode);
+                           }}
+                         >
+                           <Trash2 aria-hidden="true" size={15} />
+                           Delete
                          </button>
                        </>
-                     ) : null}
-                     <button
-                       type="button"
-                       role="menuitem"
-                       onClick={() => {
-                         closeContextMenu(true);
-                         onRename(contextMenu.node as FileNode);
-                       }}
-                     >
-                       <Pencil aria-hidden="true" size={15} />
-                       Rename
-                     </button>
-                     <button
-                       type="button"
-                       role="menuitem"
-                       onClick={() => {
-                         closeContextMenu(true);
-                         onRequestMove(contextMenu.node as FileNode);
-                       }}
-                     >
-                       <FolderInput aria-hidden="true" size={15} />
-                       Move to folder…
-                     </button>
-                     <button
-                       type="button"
-                       role="menuitem"
-                       className="file-tree-context-menu__danger"
-                       onClick={() => {
-                         closeContextMenu(true);
-                         onDelete(contextMenu.node as FileNode);
-                       }}
-                     >
-                       <Trash2 aria-hidden="true" size={15} />
-                       Delete
-                     </button>
-                   </>
-                  )}
+                      )}
+                    </>
+                  ) : null}
                 </>
-              ) : null}
+              )}
             </div>,
             document.body,
           )
@@ -1037,20 +1193,22 @@ export function FileTree({
   );
 }
 
-interface FileTreeRowProps
-  extends Omit<
-    FileTreeProps,
-    "nodes" | "onCreate" | "onRename" | "onDelete" | "onMove" | "onRequestMove"
-  > {
+interface FileTreeRowProps {
   node: FileNode;
   depth: number;
+  selected: boolean;
+  current: boolean;
+  inSelection: boolean;
+  expanded: boolean;
+  ignored: boolean;
+  dragging: boolean;
+  onClick: (event: MouseEvent, node: FileNode) => void;
   onContextMenu: (event: MouseEvent, node: FileNode) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   rowIndex: number;
   rowRef: RefCallback<HTMLButtonElement>;
   onFocus: () => void;
   onBlur: () => void;
-  draggedPath: string | null;
   dropTarget: FileTreeDropTarget | null;
   onPointerDown: (event: PointerEvent<HTMLButtonElement>, node: FileNode) => void;
   onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void;
@@ -1062,27 +1220,27 @@ interface FileTreeRowProps
 function FileTreeRow({
   node,
   depth,
-  selectedPath,
-  expandedPaths,
-  onSelect,
-  onToggleFolder,
+  selected,
+  current,
+  inSelection,
+  expanded,
+  ignored,
+  dragging,
+  onClick,
   onContextMenu,
   onKeyDown,
   rowIndex,
   rowRef,
   onFocus,
   onBlur,
-  draggedPath,
   dropTarget,
   onPointerDown,
   onPointerMove,
   onPointerUp,
   onPointerCancel,
   suppressClickPath,
-  ignoredPaths,
 }: FileTreeRowProps) {
   const isFolder = node.kind === "folder";
-  const expanded = isFolder && expandedPaths.has(node.path);
   const Icon = isFolder
     ? expanded
       ? FolderOpen
@@ -1091,7 +1249,6 @@ function FileTreeRow({
       ? FileImage
       : FileText;
   const style = { "--tree-depth": depth } as CSSProperties;
-  const ignored = ignoredPaths?.has(node.path) ?? false;
 
   return (
     <button
@@ -1099,14 +1256,14 @@ function FileTreeRow({
       type="button"
       data-tree-row-index={rowIndex}
       data-tree-row-path={node.path}
-      data-selected={selectedPath === node.path}
-      data-dragging={draggedPath === node.path}
+      data-selected={selected}
+      data-dragging={dragging}
       data-drop-target={
         dropTarget?.rowPath === node.path ||
         (isFolder && dropTarget?.parentPath === node.path)
       }
       data-ignored={ignored ? "true" : undefined}
-      aria-current={selectedPath === node.path ? "true" : undefined}
+      aria-current={current ? "true" : undefined}
       aria-expanded={isFolder ? expanded : undefined}
       className="file-tree__row"
       style={style}
@@ -1118,15 +1275,12 @@ function FileTreeRow({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerCancel}
-      onClick={() => {
+      onClick={(event) => {
         if (suppressClickPath.current === node.path) {
           suppressClickPath.current = null;
           return;
         }
-        onSelect(node);
-        if (isFolder) {
-          onToggleFolder(node.path);
-        }
+        onClick(event, node);
       }}
     >
       <span className="file-tree__chevron" aria-hidden="true">
@@ -1145,6 +1299,7 @@ function FileTreeRow({
         strokeWidth={1.8}
       />
       <span className="file-tree__name">{node.name}</span>
+      {inSelection ? <span className="sr-only">, Selected</span> : null}
       {ignored ? (
         <span className="sr-only">, Ignored by .gitignore</span>
       ) : null}
@@ -1174,24 +1329,12 @@ function creationParent(node: FileNode | null): string {
   }
   return node.kind === "folder"
     ? node.path
-    : node.path.split("/").slice(0, -1).join("/");
-}
-
-function canMoveNode(node: FileNode, targetParentPath: string): boolean {
-  const currentParent = node.path.split("/").slice(0, -1).join("/");
-  if (targetParentPath === currentParent) {
-    return false;
-  }
-  return !(
-    node.kind === "folder" &&
-    (targetParentPath === node.path ||
-      targetParentPath.startsWith(`${node.path}/`))
-  );
+    : parentPath(node.path);
 }
 
 function moveMenuFocus(event: KeyboardEvent<HTMLDivElement>) {
   const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-    '[role="menuitem"]',
+    '[role="menuitem"]:not(:disabled)',
   )];
   const current = items.indexOf(document.activeElement as HTMLButtonElement);
   const next =

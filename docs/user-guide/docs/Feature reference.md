@@ -54,6 +54,8 @@ more detail and examples.
 - Restore trashed entries or permanently empty Trash.
 - Drag files or folders onto another folder or empty tree space to move them.
 - Use **Move to folder…** as the keyboard alternative.
+- Select several entries with Shift-click, Command/Ctrl-click, or the keyboard,
+  then bookmark, pin, move, or delete them together.
 - Pin entries above siblings.
 - Reorder pinned and ordinary siblings independently.
 - Copy active content, an attachment-ready file, or the absolute file path.

@@ -18,8 +18,7 @@ describe("link rewriting after moves", () => {
         "[Next](<Optional plugins.md>)",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/Optional plugins.md",
-        "reference/Optional plugins.md",
+        [{ oldPath: "docs/Optional plugins.md", newPath: "reference/Optional plugins.md" }],
         paths,
       ),
     ).toBe("[Next](<../reference/Optional plugins.md>)");
@@ -31,8 +30,7 @@ describe("link rewriting after moves", () => {
         "\uFEFF[Next](<Optional plugins.md>)",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/Optional plugins.md",
-        "reference/Optional plugins.md",
+        [{ oldPath: "docs/Optional plugins.md", newPath: "reference/Optional plugins.md" }],
         paths,
       ),
     ).toBe("\uFEFF[Next](<../reference/Optional plugins.md>)");
@@ -44,8 +42,7 @@ describe("link rewriting after moves", () => {
         "![Orbit](../assets/orbit.svg)",
         "docs/Guide.md",
         "archive/deep/Guide.md",
-        "docs/Guide.md",
-        "archive/deep/Guide.md",
+        [{ oldPath: "docs/Guide.md", newPath: "archive/deep/Guide.md" }],
         paths,
       ),
     ).toBe("![Orbit](../../assets/orbit.svg)");
@@ -57,8 +54,7 @@ describe("link rewriting after moves", () => {
         "[Next][plugin]\n\n[plugin]: <Optional plugins.md#setup>",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/Optional plugins.md",
-        "reference/Optional plugins.md",
+        [{ oldPath: "docs/Optional plugins.md", newPath: "reference/Optional plugins.md" }],
         paths,
       ),
     ).toBe(
@@ -72,8 +68,7 @@ describe("link rewriting after moves", () => {
         "[foo:bar]:\n <Optional plugins.md>",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/Optional plugins.md",
-        "reference/Optional plugins.md",
+        [{ oldPath: "docs/Optional plugins.md", newPath: "reference/Optional plugins.md" }],
         paths,
       ),
     ).toBe("[foo:bar]:\n <../reference/Optional plugins.md>");
@@ -82,8 +77,7 @@ describe("link rewriting after moves", () => {
         "[x](\n <Optional plugins.md>)",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/Optional plugins.md",
-        "reference/Optional plugins.md",
+        [{ oldPath: "docs/Optional plugins.md", newPath: "reference/Optional plugins.md" }],
         paths,
       ),
     ).toBe(
@@ -97,8 +91,7 @@ describe("link rewriting after moves", () => {
         "[x](<a%23b.md>)",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/a#b.md",
-        "reference/a#b.md",
+        [{ oldPath: "docs/a#b.md", newPath: "reference/a#b.md" }],
         [...paths, "docs/a#b.md"],
       ),
     ).toBe("[x](<../reference/a%23b.md>)");
@@ -107,8 +100,7 @@ describe("link rewriting after moves", () => {
         "[x](<Optional plugins.md#foo\\>bar>)",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/Optional plugins.md",
-        "reference/Optional plugins.md",
+        [{ oldPath: "docs/Optional plugins.md", newPath: "reference/Optional plugins.md" }],
         paths,
       ),
     ).toBe("[x](<../reference/Optional plugins.md#foo\\>bar>)");
@@ -120,8 +112,7 @@ describe("link rewriting after moves", () => {
         "[x](a%29b.md)",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/a)b.md",
-        "reference/a)b.md",
+        [{ oldPath: "docs/a)b.md", newPath: "reference/a)b.md" }],
         [...paths, "docs/a)b.md"],
       ),
     ).toBe("[x](../reference/a%29b.md)");
@@ -133,8 +124,7 @@ describe("link rewriting after moves", () => {
         "[x](<a\\>b.md>)\n\n[ref]: <a\\>b.md>",
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/a>b.md",
-        "reference/a>b.md",
+        [{ oldPath: "docs/a>b.md", newPath: "reference/a>b.md" }],
         [...paths, "docs/a>b.md"],
       ),
     ).toBe(
@@ -148,8 +138,7 @@ describe("link rewriting after moves", () => {
         "[upper](Foo.md) [lower](foo.md)",
         "Guide.md",
         "Guide.md",
-        "foo.md",
-        "archive/foo.md",
+        [{ oldPath: "foo.md", newPath: "archive/foo.md" }],
         ["Guide.md", "Foo.md", "foo.md"],
       ),
     ).toBe("[upper](Foo.md) [lower](archive/foo.md)");
@@ -161,8 +150,7 @@ describe("link rewriting after moves", () => {
         "[Web](Https://example.com)",
         "docs/Guide.md",
         "archive/Guide.md",
-        "docs/Guide.md",
-        "archive/Guide.md",
+        [{ oldPath: "docs/Guide.md", newPath: "archive/Guide.md" }],
         paths,
       ),
     ).toBe("[Web](Https://example.com)");
@@ -174,8 +162,7 @@ describe("link rewriting after moves", () => {
         '---\ndescription: "Use [old](Optional plugins.md) literally"\n---\n\n[Next](<Optional plugins.md>)',
         "docs/Guide.md",
         "docs/Guide.md",
-        "docs/Optional plugins.md",
-        "reference/Optional plugins.md",
+        [{ oldPath: "docs/Optional plugins.md", newPath: "reference/Optional plugins.md" }],
         paths,
       ),
     ).toBe(
@@ -184,7 +171,28 @@ describe("link rewriting after moves", () => {
   });
 
   it("maps moved and previous paths", () => {
-    expect(rekeyMovedPath("docs/a.md", "docs", "guide")).toBe("guide/a.md");
-    expect(oldPathBeforeMove("guide/a.md", "docs", "guide")).toBe("docs/a.md");
+    expect(rekeyMovedPath("docs/a.md", [{ oldPath: "docs", newPath: "guide" }])).toBe("guide/a.md");
+    expect(oldPathBeforeMove("guide/a.md", [{ oldPath: "docs", newPath: "guide" }])).toBe("docs/a.md");
+  });
+
+  it("rewrites links between entries moved together and to the rest of the vault", () => {
+    const moves = [
+      { oldPath: "docs/Guide.md", newPath: "archive/Guide.md" },
+      { oldPath: "assets", newPath: "archive/assets" },
+    ];
+    const rewrite = (markdown: string, oldSource: string) =>
+      rewriteMarkdownLinksAfterMove(
+        markdown,
+        oldSource,
+        rekeyMovedPath(oldSource, moves),
+        moves,
+        paths,
+      );
+    expect(
+      rewrite("![Orbit](../assets/orbit.svg) [Next](<Optional plugins.md>)", "docs/Guide.md"),
+    ).toBe("![Orbit](assets/orbit.svg) [Next](<../docs/Optional plugins.md>)");
+    expect(
+      rewrite("[Guide](Guide.md) ![Orbit](/assets/orbit.svg)", "docs/Optional plugins.md"),
+    ).toBe("[Guide](../archive/Guide.md) ![Orbit](/archive/assets/orbit.svg)");
   });
 });

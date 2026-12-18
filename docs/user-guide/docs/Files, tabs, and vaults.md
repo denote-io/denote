@@ -132,6 +132,21 @@ and destination folder or root are highlighted. Use **Move to folder…** from t
 context menu for the keyboard-accessible equivalent. Dropping beside a file moves
 into its folder; it does not change sibling order or replace that file.
 
+### Select several files or folders
+
+- **Shift-click** selects everything between the last row you clicked and this one.
+- **Command-click** (macOS) or **Ctrl-click** adds or removes one row.
+- From the keyboard, `Shift-Up` and `Shift-Down` extend the selection,
+  `Shift-Space` adds or removes the focused row, and `Command-A` / `Ctrl-A`
+  selects every visible row.
+
+While rows are selected, the buttons above the tree act on all of them: add or
+remove bookmarks, pin, **Move to folder…**, and **Delete**. Right-click a
+selected row for the same actions, or drag one to move them all. Delete asks once
+for the whole selection, and so does updating links after a move. If some items
+cannot be moved or deleted, Denote does the rest, says why, and keeps those items
+selected. Clicking a row, or pressing `Escape` in the tree, clears the selection.
+
 ### Add images and other files to a folder
 
 Copy files in Finder, File Explorer, or your file manager, or copy an image from
