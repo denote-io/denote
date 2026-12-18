@@ -26,8 +26,10 @@ const MAX_REDIRECTS: usize = 5;
 const OFFICIAL_REPOSITORIES: [&str; 2] = ["mbianchidev/denote", "denote-io/denote"];
 const DEVELOPMENT_IDENTIFIER: &str = "dev.mbianchi.denote.development";
 const UPDATE_MANIFEST_NAME: &str = "latest.json";
-const RELEASE_LIST_PAGE_SIZE: usize = 30;
-const MAX_RELEASE_LIST_BYTES: usize = 2 * 1024 * 1024;
+// GitHub lists every asset of a release with its uploader, about 75 KiB per
+// release at 42 assets, so read a short page under a generous byte cap.
+const RELEASE_LIST_PAGE_SIZE: usize = 10;
+const MAX_RELEASE_LIST_BYTES: usize = 16 * 1024 * 1024;
 
 /// The stable channel reads the latest full release. The opt-in beta channel
 /// also considers prereleases, then reads that release's signed manifest.
@@ -332,12 +334,16 @@ async fn beta_endpoint(stable_endpoint: &Url) -> AppResult<Url> {
         }
         body.extend_from_slice(&chunk);
     }
-    let releases: Vec<GithubRelease> = serde_json::from_slice(&body)
-        .map_err(|error| AppError::Update(format!("Invalid Denote beta release list: {error}")))?;
+    let releases = parse_release_list(&body)?;
     match newest_release_tag(&releases) {
         Some(tag) => tagged_endpoint(repository, &tag),
         None => Ok(stable_endpoint.clone()),
     }
+}
+
+fn parse_release_list(body: &[u8]) -> AppResult<Vec<GithubRelease>> {
+    serde_json::from_slice(body)
+        .map_err(|error| AppError::Update(format!("Invalid Denote beta release list: {error}")))
 }
 
 fn newest_release_tag(releases: &[GithubRelease]) -> Option<String> {
@@ -877,6 +883,45 @@ mod tests {
         ];
         assert_eq!(newest_release_tag(&with_final).as_deref(), Some("v1.0.0"));
         assert_eq!(newest_release_tag(&[]), None);
+    }
+
+    #[test]
+    fn beta_release_list_page_fits_its_size_limit_with_many_assets() {
+        // Shaped like the GitHub API, with three times the assets of v1.1.6.
+        let uploader = serde_json::json!({
+            "login": "synthetic-bot", "id": 1, "node_id": "x".repeat(20),
+            "avatar_url": format!("https://example.test/{}", "a".repeat(40)),
+            "url": "https://example.test/users/synthetic-bot", "type": "Bot",
+            "html_url": "https://example.test/synthetic-bot", "site_admin": false,
+            "followers_url": "https://example.test/followers", "repos_url": "https://example.test/repos",
+            "events_url": "https://example.test/events", "gists_url": "https://example.test/gists",
+        });
+        let release = |index: usize| {
+            let assets: Vec<_> = (0..126)
+                .map(|asset| serde_json::json!({
+                    "name": if asset == 0 { UPDATE_MANIFEST_NAME.to_string() } else { format!("Denote_{asset}.dmg") },
+                    "url": format!("https://example.test/assets/{index}/{asset}"),
+                    "browser_download_url": format!("https://example.test/download/{index}/{asset}/{}", "d".repeat(60)),
+                    "label": "", "state": "uploaded", "content_type": "application/octet-stream",
+                    "size": 123_456_789, "digest": format!("sha256:{}", "f".repeat(64)),
+                    "download_count": 1, "created_at": "2026-12-17T00:00:00Z",
+                    "updated_at": "2026-12-17T00:00:00Z", "uploader": uploader,
+                }))
+                .collect();
+            serde_json::json!({
+                "tag_name": format!("v1.{index}.0"), "draft": false, "prerelease": index == 0,
+                "body": "Synthetic release notes. ".repeat(400), "author": uploader, "assets": assets,
+            })
+        };
+        let page: Vec<_> = (0..RELEASE_LIST_PAGE_SIZE).map(release).collect();
+        let body = serde_json::to_vec(&page).expect("release list");
+        assert!(body.len() <= MAX_RELEASE_LIST_BYTES, "{} bytes", body.len());
+        let releases = parse_release_list(&body).expect("parsed release list");
+        assert_eq!(
+            newest_release_tag(&releases).as_deref(),
+            Some(format!("v1.{}.0", RELEASE_LIST_PAGE_SIZE - 1).as_str())
+        );
+        assert!(parse_release_list(b"{}").is_err());
     }
 
     #[test]
