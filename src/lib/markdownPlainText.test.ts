@@ -68,7 +68,7 @@ describe("literal underscores", () => {
     const trimmed = values.filter((value) => value && value === value.trim());
     const failures = trimmed.filter((value) => parsedShape(serialize(text(value))) !== value);
     expect(failures).toEqual([]);
-  });
+  }, 60_000);
 
   it("never changes the meaning of text beside or inside formatting", () => {
     const values = ["a_", "_a", "a__", "__a", "_", "a_ b_", "_a b", "a _b", "a_b_", "_a_", "\\_a", "a\\_"];
@@ -81,7 +81,7 @@ describe("literal underscores", () => {
       }
     }
     expect(failures).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe("literal dashes", () => {

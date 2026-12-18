@@ -104,8 +104,8 @@ discarding a failed flow removes it.
 The renderer passes only a `stable` or `beta` channel, stored in local
 preferences and defaulting to stable. Stable reads the fixed
 `releases/latest/download/latest.json` endpoint, which GitHub resolves only to
-full releases. Beta lists at most 30 releases from the same official
-repository through `api.github.com`, with a 2 MiB response limit and redirects
+full releases. Beta lists the 10 newest releases from the same official
+repository through `api.github.com`, with a 16 MiB response limit and redirects
 confined to that host. It selects the highest semantic version among
 non-draft releases that publish `latest.json`, including prereleases and
 stable releases, and falls back to the stable endpoint when none qualify. The
