@@ -4392,6 +4392,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   }, [drafts, flushTab, showError]);
   flushAllTabsRef.current = flushAllTabs;
 
+  /** Unlike `flushAllTabs`, a stored draft does not count as a saved file. */
+  const saveAllFiles = useCallback(
+    async (): Promise<boolean> =>
+      (await flushAllTabs()) && !tabsRef.current.some(tabHasUnsavedChanges),
+    [flushAllTabs],
+  );
+
   const beginWorkspaceOperation = useCallback(async (): Promise<boolean> => {
     await acquireWorkspaceLockAndDrainProjectMutations(
       acquireWorkspaceLock,
@@ -11468,7 +11475,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           <Suspense fallback={<p role="status">Loading project tools…</p>}>
             <ProjectToolPanel provider={activeProjectTool} host={toolingHost} projectId={activeProject?.id ?? null}
               documentPath={activeFileTab?.path ?? null} encrypted={workspace.encryption.enabled}
-              onSaveAll={() => flushAllTabsRef.current()} onNavigate={openCodeLocation} />
+              onSaveAll={saveAllFiles} onNavigate={openCodeLocation} />
           </Suspense>
         ) : activePluginSidebarView ? (
           <div className="sidebar-view plugin-sidebar-view">
