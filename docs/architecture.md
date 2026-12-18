@@ -1572,8 +1572,21 @@ from the Welcome and locked-vault screens when no sidebar exists, and
 `denote://sync-applied` (preferences, open-vault refresh through the external
 change path, and settings-reload restarts of affected plugins). Every worker
 stop, including an orderly disable or update, calls `stop_sensitive_tools` so a
-running cycle is cancelled. The host side lives in `src-tauri/src/sync/`; the
-protocol, scope, and command contract are in [sync.md](sync.md).
+running cycle is cancelled. The engine lives in the platform-neutral
+`denote-core` crate (`src-tauri/core/src/sync/`); the desktop commands and the
+Git transport live in `src-tauri/src/sync/`. The protocol, scope, and command
+contract are in [sync.md](sync.md).
+
+`denote-core` (`src-tauri/core/`) holds the code the desktop application shares
+with [denote-android](https://github.com/denote-io/denote-android): the
+application metadata database (`db`), vault cryptography (`crypto`), the shared
+models and error type, vault path safety, locking, and trash primitives
+(`vault_fs`), and the sync engine with its folder, WebDAV, S3-compatible, and
+Google Drive transports. It has no Tauri, plugin-host, keychain, or Git
+dependency. A host supplies those through `SyncEnvironment`: the desktop
+implementation in `src-tauri/src/sync/commands.rs` adds the Git transport,
+which needs the host's Git executable. `AppState`, which ties the database path
+to app lock and the open vault, stays in the desktop crate.
 
 `src-tauri/src/sensitive/` fences operations by enabled permission, canonical
 active vault, unlock state, and opaque session/operation identity. Native

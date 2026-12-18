@@ -360,7 +360,7 @@ settings surface, network, storage, or workspace capability. The SDK and the
 host refuse a manifest that combines `sync` with any other permission and a
 registration whose feature was not approved.
 
-The trusted host owns everything else. `src-tauri/src/sync/` owns enrollment,
+The trusted host owns everything else. `src-tauri/core/src/sync/` owns enrollment,
 backends, credentials, encryption, scanning, merging, scheduling, and file
 application; the renderer owns the host-rendered **Sync** panel
 (`src/components/SyncPanel.tsx`) and the preference bridge. The

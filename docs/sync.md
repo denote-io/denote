@@ -10,7 +10,8 @@ The feature is enabled by the optional `denote.sync` plugin from
 [denote-io/denote-sync](https://github.com/denote-io/denote-sync). Like
 `speech` and `credential-store`, its `sync` permission is an isolated
 sensitive-tool permission: the downloaded worker only registers the tool. The
-trusted host in `src-tauri/src/sync/` owns enrollment, credentials, encryption,
+trusted host in `src-tauri/core/src/sync/` (the `denote-core` crate, shared
+with the Android app) owns enrollment, credentials, encryption,
 transports, scanning, merging, and file application, and the renderer owns the
 host-rendered **Sync** panel. Downloaded code never receives vault content,
 paths, preferences, plugin data, secrets, or the passphrase.
@@ -73,13 +74,13 @@ decimal counter. A retirement record is the sealed JSON
 
 ### Backend contract
 
-`src-tauri/src/sync/backend.rs` defines:
+`src-tauri/core/src/sync/backend.rs` defines:
 
 ```rust
-pub(crate) enum PutMode { CreateOnly, Overwrite }
-pub(crate) enum PutOutcome { Written, AlreadyExists }
+pub enum PutMode { CreateOnly, Overwrite }
+pub enum PutOutcome { Written, AlreadyExists }
 
-pub(crate) trait Backend: Send + Sync {
+pub trait Backend: Send + Sync {
     fn get(&self, key: &str) -> AppResult<Option<Vec<u8>>>;
     fn put(&self, key: &str, bytes: &[u8], mode: PutMode) -> AppResult<PutOutcome>;
     /// Every key under `prefix`, following all pagination. Order is unspecified.
@@ -93,7 +94,7 @@ pub(crate) trait Backend: Send + Sync {
 ```
 
 Requirements every backend meets and the conformance suite in
-`src-tauri/src/sync/backend_tests.rs` checks:
+`src-tauri/core/src/sync/backend_tests.rs` checks:
 
 - `put` never exposes a partially written value under its key.
 - `CreateOnly` returns `AlreadyExists` instead of replacing a value. Backends

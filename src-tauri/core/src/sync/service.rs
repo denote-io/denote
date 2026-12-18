@@ -55,13 +55,12 @@ const MAX_PASSPHRASE_BYTES: usize = 1024;
 const PROGRESS_EVENT_INTERVAL: Duration = Duration::from_millis(250);
 
 /// Host services the sync service needs from the running application.
-pub(crate) trait SyncEnvironment: Send + Sync {
+pub trait SyncEnvironment: Send + Sync {
     /// The plugin's enabled `sync` permission, an unlocked app, and no safe mode.
     fn authorize(&self, plugin_id: &str) -> AppResult<()>;
     fn plugin_data(&self) -> Option<&dyn PluginDataSource>;
     fn secrets(&self) -> AppResult<&dyn SecretStore>;
     fn vault_lock(&self) -> AppResult<&dyn VaultLock>;
-    fn backend_plugins(&self) -> Option<crate::plugins::PluginManager>;
     fn open_url(&self, url: &str) -> AppResult<()>;
     fn emit_status(&self, status: &SyncStatusView);
     fn emit_applied(&self, applied: &SyncAppliedEvent);
@@ -78,7 +77,7 @@ pub(crate) trait SyncEnvironment: Send + Sync {
 }
 
 /// The operating-system credential store, under the reserved `host-sync.` namespace.
-pub(crate) trait SecretStore: Send + Sync {
+pub trait SecretStore: Send + Sync {
     fn get(&self, plugin_id: &str, name: &str) -> AppResult<Option<Zeroizing<String>>>;
     fn set(&self, plugin_id: &str, name: &str, value: &str) -> AppResult<()>;
     fn delete(&self, plugin_id: &str, name: &str) -> AppResult<()>;
@@ -96,7 +95,7 @@ static NEXT_SERVICE_ID: AtomicU64 = AtomicU64::new(1);
 
 /// Cancels in-flight sync operations at their next file boundary or storage
 /// request (all plugins for `None`). Nothing outlives the operations it hits.
-pub(crate) fn cancel_running(plugin_id: Option<&str>) {
+pub fn cancel_running(plugin_id: Option<&str>) {
     let active = ACTIVE.lock().unwrap_or_else(PoisonError::into_inner);
     for registration in active.iter() {
         if plugin_id.is_none_or(|plugin_id| plugin_id == registration.plugin_id) {
@@ -146,6 +145,22 @@ impl Drop for Operation {
     }
 }
 
+/// A registered, cancellable operation for hosts testing how their vault
+/// transitions cancel sync.
+#[cfg(any(test, feature = "test-support"))]
+pub struct TestOperation(Operation);
+
+#[cfg(any(test, feature = "test-support"))]
+impl TestOperation {
+    pub fn begin(plugin_id: &str) -> Self {
+        Self(Operation::begin(u64::MAX, plugin_id))
+    }
+
+    pub fn token(&self) -> Arc<AtomicBool> {
+        self.0.token().clone()
+    }
+}
+
 #[derive(Default)]
 struct Runtime {
     master: Option<MasterKey>,
@@ -171,7 +186,7 @@ struct Inner {
 }
 
 #[derive(Clone)]
-pub(crate) struct SyncService {
+pub struct SyncService {
     inner: Arc<Inner>,
 }
 
@@ -202,7 +217,7 @@ fn canonical_or_self(path: &Path) -> PathBuf {
 }
 
 impl SyncService {
-    pub(crate) fn new(
+    pub fn new(
         app_data_dir: &Path,
         app_db: PathBuf,
         environment: Arc<dyn SyncEnvironment>,
@@ -223,7 +238,7 @@ impl SyncService {
         })
     }
 
-    pub(crate) fn start_scheduler(&self) -> AppResult<()> {
+    pub fn start_scheduler(&self) -> AppResult<()> {
         let service = self.clone();
         thread::Builder::new()
             .name("denote-sync".into())
@@ -232,7 +247,7 @@ impl SyncService {
             .map_err(|error| AppError::State(format!("Unable to start sync: {error}")))
     }
 
-    pub(crate) fn shutdown(&self) {
+    pub fn shutdown(&self) {
         self.cancel_operations();
         let mut runtime = self
             .inner
@@ -361,7 +376,6 @@ impl SyncService {
             plugin_id: plugin_id.to_string(),
             sync_dir: self.inner.sync_dir.clone(),
             cancel: operation.token().clone(),
-            plugins: self.environment().backend_plugins(),
             vault_roots: self.vault_roots()?,
         })
     }
@@ -408,11 +422,11 @@ impl SyncService {
     // ----- Status -----
 
     /// Checks only the caller's enabled `sync` permission (for host pickers).
-    pub(crate) fn authorize_plugin(&self, plugin_id: &str) -> AppResult<()> {
+    pub fn authorize_plugin(&self, plugin_id: &str) -> AppResult<()> {
         self.authorize(plugin_id).map(|_| ())
     }
 
-    pub(crate) fn status(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
+    pub fn status(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
         self.authorize(plugin_id)?;
         self.build_status()
     }
@@ -770,7 +784,7 @@ impl SyncService {
     }
 
     /// Creates or joins a repository. The passphrase never leaves this device.
-    pub(crate) fn configure(
+    pub fn configure(
         &self,
         plugin_id: &str,
         request: SyncSetupRequest,
@@ -863,7 +877,7 @@ impl SyncService {
 
     /// Signs in to Google Drive. The refresh token stays in host memory under an
     /// opaque token until `configure` consumes it.
-    pub(crate) fn connect_google(
+    pub fn connect_google(
         &self,
         plugin_id: &str,
         client_id: Option<String>,
@@ -901,7 +915,7 @@ impl SyncService {
         })
     }
 
-    pub(crate) fn unlock(
+    pub fn unlock(
         &self,
         plugin_id: &str,
         passphrase: &str,
@@ -1026,7 +1040,7 @@ impl SyncService {
     }
 
     /// Runs a cycle now and returns when it ends.
-    pub(crate) fn run_now(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
+    pub fn run_now(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
         let operation = self.begin(plugin_id);
         let config = self.configured(plugin_id)?;
         let keys = self.keys(&config)?.ok_or_else(needs_passphrase)?;
@@ -1034,7 +1048,7 @@ impl SyncService {
         self.build_status()
     }
 
-    pub(crate) fn cancel(&self, plugin_id: &str) -> AppResult<()> {
+    pub fn cancel(&self, plugin_id: &str) -> AppResult<()> {
         self.authorize(plugin_id)?;
         self.cancel_operations();
         Ok(())
@@ -1105,11 +1119,7 @@ impl SyncService {
 
     // ----- Options, vaults, conflicts, preferences -----
 
-    pub(crate) fn set_options(
-        &self,
-        plugin_id: &str,
-        options: SyncOptions,
-    ) -> AppResult<SyncStatusView> {
+    pub fn set_options(&self, plugin_id: &str, options: SyncOptions) -> AppResult<SyncStatusView> {
         let mut config = self.configured(plugin_id)?;
         options.validate()?;
         config.options = options;
@@ -1211,7 +1221,7 @@ impl SyncService {
         Ok(fs::canonicalize(&path)?)
     }
 
-    pub(crate) fn map_vault(
+    pub fn map_vault(
         &self,
         plugin_id: &str,
         request: SyncVaultRequest,
@@ -1381,7 +1391,7 @@ impl SyncService {
         Ok(status)
     }
 
-    pub(crate) fn resolve(
+    pub fn resolve(
         &self,
         plugin_id: &str,
         conflict_id: &str,
@@ -1407,7 +1417,7 @@ impl SyncService {
     }
 
     /// Records the renderer's portable preferences; `None` means not set here.
-    pub(crate) fn put_preferences(
+    pub fn put_preferences(
         &self,
         plugin_id: &str,
         preferences: BTreeMap<String, Option<String>>,
@@ -1440,11 +1450,7 @@ impl SyncService {
         })
     }
 
-    pub(crate) fn retire_device(
-        &self,
-        plugin_id: &str,
-        writer_id: &str,
-    ) -> AppResult<SyncStatusView> {
+    pub fn retire_device(&self, plugin_id: &str, writer_id: &str) -> AppResult<SyncStatusView> {
         let config = self.configured(plugin_id)?;
         validate_writer_id(writer_id)?;
         let keys = self.keys(&config)?.ok_or_else(needs_passphrase)?;
@@ -1485,7 +1491,7 @@ impl SyncService {
     /// Rejoins sync after another device removed this one, under a new device
     /// identity whose local state is compared as concurrent with every other
     /// device, so nothing is lost.
-    pub(crate) fn rejoin(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
+    pub fn rejoin(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
         self.configured(plugin_id)?;
         {
             let _cycle = self.cycle_guard()?;
@@ -1498,7 +1504,7 @@ impl SyncService {
     }
 
     /// Rewraps the same master key; it does not revoke devices that knew the old passphrase.
-    pub(crate) fn change_passphrase(
+    pub fn change_passphrase(
         &self,
         plugin_id: &str,
         current: &str,
@@ -1538,7 +1544,7 @@ impl SyncService {
 
     /// Removes the local configuration, index, and keychain entries. Remote
     /// data and local files are left untouched.
-    pub(crate) fn disconnect(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
+    pub fn disconnect(&self, plugin_id: &str) -> AppResult<SyncStatusView> {
         let config = self.configured(plugin_id)?;
         self.cancel_operations();
         let _cycle = self.cycle_guard()?;

@@ -993,12 +993,12 @@ dependencies = [
  "clipboard-rs",
  "command-group",
  "dbus-secret-service-keyring-store",
+ "denote-core",
  "dispatch2",
  "flate2",
  "fs2",
  "getrandom 0.4.4",
  "hex",
- "hmac 0.13.0",
  "ignore",
  "jiff 1.1.1",
  "keyring-core",
@@ -1045,6 +1045,37 @@ dependencies = [
  "xattr",
  "zeroize",
  "zip",
+]
+
+[[package]]
+name = "denote-core"
+version = "0.1.0"
+dependencies = [
+ "argon2",
+ "atomic-write-file",
+ "base64 0.23.1",
+ "chacha20poly1305",
+ "flate2",
+ "fs2",
+ "getrandom 0.4.4",
+ "hex",
+ "hmac 0.13.0",
+ "jiff 1.1.1",
+ "libc",
+ "quick-xml 0.42.0",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "unicode-normalization",
+ "uuid",
+ "walkdir 3.1.0",
+ "windows-sys 0.101.0",
+ "zeroize",
 ]
 
 [[package]]

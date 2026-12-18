@@ -20,7 +20,7 @@ use crate::error::{AppError, AppResult};
 
 /// The disk state a write may replace, as observed by the scan.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Expected {
+pub enum Expected {
     Absent,
     File {
         disk_path: PathBuf,
@@ -29,7 +29,7 @@ pub(crate) enum Expected {
     },
 }
 
-pub(crate) enum Change<'a> {
+pub enum Change<'a> {
     Write {
         staged: &'a Path,
         mode: u32,
@@ -44,7 +44,7 @@ pub(crate) enum Change<'a> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Outcome {
+pub enum Outcome {
     /// Applied; the new disk fingerprint, or `None` after a removal.
     Applied(Option<Fingerprint>),
     /// Left alone and retried on a later cycle.
@@ -54,7 +54,7 @@ pub(crate) enum Outcome {
 /// Writes or removes one vault file. Immediately before changing anything, the
 /// current file is revalidated against `expected`; a file that changed since
 /// the scan is left alone.
-pub(crate) fn apply_file(
+pub fn apply_file(
     root: &Path,
     key_path: &str,
     expected: &Expected,
@@ -116,7 +116,7 @@ pub(crate) fn apply_file(
                 )));
             }
             let renamed = match expected {
-                Expected::Absent => crate::vault::rename_no_replace(&temporary, &target),
+                Expected::Absent => crate::vault_fs::rename_no_replace(&temporary, &target),
                 Expected::File { .. } => fs::rename(&temporary, &target),
             };
             if let Err(error) = renamed {
@@ -194,7 +194,7 @@ fn folded(name: &str) -> String {
 
 /// Directory listings consulted for collision checks during one apply pass.
 #[derive(Default)]
-pub(crate) struct DirectoryCache {
+pub struct DirectoryCache {
     listings: HashMap<PathBuf, Vec<String>>,
 }
 

@@ -11,26 +11,26 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use super::model::{Entry, EntryValue, VersionVector};
 use crate::error::{AppError, AppResult};
 
-pub(crate) const STORE_FILE: &str = "sync.sqlite3";
+pub const STORE_FILE: &str = "sync.sqlite3";
 
-pub(crate) const META_CONFIG: &str = "config";
-pub(crate) const META_IDENTITY: &str = "identity";
-pub(crate) const META_LAST_RUN: &str = "last-run";
-pub(crate) const META_HISTORY_WATERMARKS: &str = "history-watermarks";
+pub const META_CONFIG: &str = "config";
+pub const META_IDENTITY: &str = "identity";
+pub const META_LAST_RUN: &str = "last-run";
+pub const META_HISTORY_WATERMARKS: &str = "history-watermarks";
 /// Set when the index changed outside a cycle and must be published.
-pub(crate) const META_PUBLISH_PENDING: &str = "publish-pending";
+pub const META_PUBLISH_PENDING: &str = "publish-pending";
 /// Sync IDs of vaults whose folder held Denote's `.denote` folder when scanned.
-pub(crate) const META_VAULT_MARKERS: &str = "vault-markers";
+pub const META_VAULT_MARKERS: &str = "vault-markers";
 /// Set when this device found its own removal record; cleared by a rejoin.
-pub(crate) const META_DEVICE_REMOVED: &str = "device-removed";
+pub const META_DEVICE_REMOVED: &str = "device-removed";
 /// Deletions held back per vault sync ID; see [`DeletionHold`].
-pub(crate) const META_DELETION_HOLDS: &str = "deletion-holds";
+pub const META_DELETION_HOLDS: &str = "deletion-holds";
 
 /// A scan that would delete most of a vault publishes nothing for it until the
 /// files come back or the user confirms the deletions.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DeletionHold {
+pub struct DeletionHold {
     /// Synced files missing from the folder.
     pub missing: usize,
     /// Synced files the folder held before.
@@ -40,7 +40,7 @@ pub(crate) struct DeletionHold {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Fingerprint {
+pub struct Fingerprint {
     pub size: u64,
     pub mtime_ns: i64,
 }
@@ -49,13 +49,13 @@ pub(crate) struct Fingerprint {
 /// that state corresponds to. A new local change descends from this version.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Observed {
+pub struct Observed {
     pub value: EntryValue,
     pub vv: VersionVector,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct IndexRow {
+pub struct IndexRow {
     /// The merged entry this device publishes.
     pub entry: Entry,
     pub observed: Option<Observed>,
@@ -67,7 +67,7 @@ pub(crate) struct IndexRow {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Identity {
+pub struct Identity {
     pub writer_id: String,
     /// Highest version-vector counter this writer has assigned.
     pub counter: u64,
@@ -77,7 +77,7 @@ pub(crate) struct Identity {
 
 /// A publish in progress: written before the head, cleared with the commit.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Journal {
+pub struct Journal {
     pub writer_id: String,
     pub generation: u64,
     pub counter: u64,
@@ -85,7 +85,7 @@ pub(crate) struct Journal {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct WriterRow {
+pub struct WriterRow {
     pub writer_id: String,
     pub name: String,
     pub last_applied: u64,
@@ -95,7 +95,7 @@ pub(crate) struct WriterRow {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum VaultState {
+pub enum VaultState {
     Synced,
     PendingMapping,
     Skipped,
@@ -128,7 +128,7 @@ impl VaultState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct VaultRow {
+pub struct VaultRow {
     pub sync_id: String,
     /// Local `vaults.plugin_scope_id` once mapped.
     pub scope_id: Option<String>,
@@ -140,14 +140,14 @@ pub(crate) struct VaultRow {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ConflictKind {
+pub enum ConflictKind {
     EncryptionManifest,
     PluginSetting,
     PluginState,
 }
 
 impl ConflictKind {
-    pub(crate) fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::EncryptionManifest => "encryption-manifest",
             Self::PluginSetting => "plugin-setting",
@@ -170,7 +170,7 @@ impl ConflictKind {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ConflictRow {
+pub struct ConflictRow {
     pub id: String,
     pub kind: ConflictKind,
     pub key: String,
@@ -183,12 +183,12 @@ pub(crate) struct ConflictRow {
 }
 
 #[derive(Clone)]
-pub(crate) struct Store {
+pub struct Store {
     path: PathBuf,
 }
 
 impl Store {
-    pub(crate) fn open(directory: &Path) -> AppResult<Self> {
+    pub fn open(directory: &Path) -> AppResult<Self> {
         std::fs::create_dir_all(directory)?;
         let store = Self {
             path: directory.join(STORE_FILE),
@@ -255,13 +255,13 @@ impl Store {
         Ok(store)
     }
 
-    pub(crate) fn connection(&self) -> AppResult<Connection> {
+    pub fn connection(&self) -> AppResult<Connection> {
         let connection = Connection::open(&self.path)?;
         connection.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;")?;
         Ok(connection)
     }
 
-    pub(crate) fn transaction<T>(
+    pub fn transaction<T>(
         &self,
         operation: impl FnOnce(&Transaction<'_>) -> AppResult<T>,
     ) -> AppResult<T> {
@@ -273,7 +273,7 @@ impl Store {
     }
 
     /// Removes every configuration, index, and journal row (Disconnect).
-    pub(crate) fn reset(&self) -> AppResult<()> {
+    pub fn reset(&self) -> AppResult<()> {
         self.transaction(|transaction| {
             transaction.execute_batch(
                 "DELETE FROM meta; DELETE FROM writers; DELETE FROM vaults; DELETE FROM entries;
@@ -285,10 +285,7 @@ impl Store {
     }
 }
 
-pub(crate) fn get_meta<T: DeserializeOwned>(
-    connection: &Connection,
-    key: &str,
-) -> AppResult<Option<T>> {
+pub fn get_meta<T: DeserializeOwned>(connection: &Connection, key: &str) -> AppResult<Option<T>> {
     connection
         .query_row(
             "SELECT value FROM meta WHERE key = ?1",
@@ -304,7 +301,7 @@ pub(crate) fn get_meta<T: DeserializeOwned>(
         .transpose()
 }
 
-pub(crate) fn set_meta<T: Serialize + ?Sized>(
+pub fn set_meta<T: Serialize + ?Sized>(
     connection: &Connection,
     key: &str,
     value: &T,
@@ -338,7 +335,7 @@ fn to_u64(value: i64) -> u64 {
     u64::try_from(value).unwrap_or(0)
 }
 
-pub(crate) fn load_index(connection: &Connection) -> AppResult<BTreeMap<String, IndexRow>> {
+pub fn load_index(connection: &Connection) -> AppResult<BTreeMap<String, IndexRow>> {
     let mut statement = connection
         .prepare("SELECT key, entry, observed, fp_size, fp_mtime, unconfirmed FROM entries")?;
     let rows = statement.query_map([], |row| {
@@ -375,7 +372,7 @@ pub(crate) fn load_index(connection: &Connection) -> AppResult<BTreeMap<String, 
 }
 
 /// Writes only rows that differ between `before` and `after`.
-pub(crate) fn write_index_changes(
+pub fn write_index_changes(
     connection: &Connection,
     before: &BTreeMap<String, IndexRow>,
     after: &BTreeMap<String, IndexRow>,
@@ -410,7 +407,7 @@ pub(crate) fn write_index_changes(
     Ok(changed)
 }
 
-pub(crate) fn delete_entries_with_prefix(connection: &Connection, prefix: &str) -> AppResult<()> {
+pub fn delete_entries_with_prefix(connection: &Connection, prefix: &str) -> AppResult<()> {
     connection.execute(
         "DELETE FROM entries WHERE substr(key, 1, length(?1)) = ?1",
         params![prefix],
@@ -418,7 +415,7 @@ pub(crate) fn delete_entries_with_prefix(connection: &Connection, prefix: &str) 
     Ok(())
 }
 
-pub(crate) fn list_writers(connection: &Connection) -> AppResult<Vec<WriterRow>> {
+pub fn list_writers(connection: &Connection) -> AppResult<Vec<WriterRow>> {
     let mut statement = connection.prepare(
         "SELECT writer_id, name, last_applied, highest_seen, last_seen_at, retired
          FROM writers ORDER BY writer_id",
@@ -436,7 +433,7 @@ pub(crate) fn list_writers(connection: &Connection) -> AppResult<Vec<WriterRow>>
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
-pub(crate) fn upsert_writer(connection: &Connection, writer: &WriterRow) -> AppResult<()> {
+pub fn upsert_writer(connection: &Connection, writer: &WriterRow) -> AppResult<()> {
     connection.execute(
         "INSERT INTO writers(writer_id, name, last_applied, highest_seen, last_seen_at, retired)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -455,7 +452,7 @@ pub(crate) fn upsert_writer(connection: &Connection, writer: &WriterRow) -> AppR
     Ok(())
 }
 
-pub(crate) fn list_vaults(connection: &Connection) -> AppResult<Vec<VaultRow>> {
+pub fn list_vaults(connection: &Connection) -> AppResult<Vec<VaultRow>> {
     let mut statement = connection.prepare(
         "SELECT sync_id, scope_id, name, state, paused, message FROM vaults
          ORDER BY name COLLATE NOCASE, sync_id",
@@ -485,7 +482,7 @@ pub(crate) fn list_vaults(connection: &Connection) -> AppResult<Vec<VaultRow>> {
     Ok(vaults)
 }
 
-pub(crate) fn upsert_vault(connection: &Connection, vault: &VaultRow) -> AppResult<()> {
+pub fn upsert_vault(connection: &Connection, vault: &VaultRow) -> AppResult<()> {
     if let Some(scope_id) = &vault.scope_id {
         connection.execute(
             "UPDATE vaults SET scope_id = NULL WHERE scope_id = ?1 AND sync_id <> ?2",
@@ -509,7 +506,7 @@ pub(crate) fn upsert_vault(connection: &Connection, vault: &VaultRow) -> AppResu
     Ok(())
 }
 
-pub(crate) fn list_conflicts(connection: &Connection) -> AppResult<Vec<ConflictRow>> {
+pub fn list_conflicts(connection: &Connection) -> AppResult<Vec<ConflictRow>> {
     let mut statement = connection.prepare(
         "SELECT id, kind, key, vault_sync_id, plugin_id, local_entry, remote_entry,
                 remote_device, detected_at
@@ -549,10 +546,7 @@ pub(crate) fn list_conflicts(connection: &Connection) -> AppResult<Vec<ConflictR
 
 /// Replaces every pending conflict with `conflicts`, keeping the detection
 /// time of conflicts that are still present.
-pub(crate) fn replace_conflicts(
-    connection: &Connection,
-    conflicts: &[ConflictRow],
-) -> AppResult<()> {
+pub fn replace_conflicts(connection: &Connection, conflicts: &[ConflictRow]) -> AppResult<()> {
     let existing: BTreeMap<String, String> = list_conflicts(connection)?
         .into_iter()
         .map(|conflict| (conflict.id, conflict.detected_at))
@@ -579,19 +573,19 @@ pub(crate) fn replace_conflicts(
     Ok(())
 }
 
-pub(crate) fn delete_conflicts_for_key(connection: &Connection, key: &str) -> AppResult<()> {
+pub fn delete_conflicts_for_key(connection: &Connection, key: &str) -> AppResult<()> {
     connection.execute("DELETE FROM conflicts WHERE key = ?1", params![key])?;
     Ok(())
 }
 
-pub(crate) fn list_suggestions(connection: &Connection) -> AppResult<Vec<(String, String)>> {
+pub fn list_suggestions(connection: &Connection) -> AppResult<Vec<(String, String)>> {
     let mut statement =
         connection.prepare("SELECT plugin_id, from_device FROM suggestions ORDER BY plugin_id")?;
     let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
-pub(crate) fn set_suggestion(
+pub fn set_suggestion(
     connection: &Connection,
     plugin_id: &str,
     from_device: Option<&str>,
@@ -611,7 +605,7 @@ pub(crate) fn set_suggestion(
 }
 
 /// Renderer-pushed portable preferences; `None` means "not set on this device".
-pub(crate) fn list_preferences(
+pub fn list_preferences(
     connection: &Connection,
 ) -> AppResult<BTreeMap<String, (Option<String>, i64)>> {
     let mut statement = connection.prepare("SELECT key, value, updated_at FROM preferences")?;
@@ -622,7 +616,7 @@ pub(crate) fn list_preferences(
 }
 
 /// Records a preference value; returns whether it changed.
-pub(crate) fn set_preference(
+pub fn set_preference(
     connection: &Connection,
     key: &str,
     value: Option<&str>,
@@ -648,7 +642,7 @@ pub(crate) fn set_preference(
     Ok(true)
 }
 
-pub(crate) fn get_journal(connection: &Connection) -> AppResult<Option<Journal>> {
+pub fn get_journal(connection: &Connection) -> AppResult<Option<Journal>> {
     Ok(connection
         .query_row(
             "SELECT writer_id, generation, counter, started_at FROM journal WHERE id = 1",
@@ -665,7 +659,7 @@ pub(crate) fn get_journal(connection: &Connection) -> AppResult<Option<Journal>>
         .optional()?)
 }
 
-pub(crate) fn set_journal(connection: &Connection, journal: &Journal) -> AppResult<()> {
+pub fn set_journal(connection: &Connection, journal: &Journal) -> AppResult<()> {
     connection.execute(
         "INSERT INTO journal(id, writer_id, generation, counter, started_at)
          VALUES (1, ?1, ?2, ?3, ?4)
@@ -682,7 +676,7 @@ pub(crate) fn set_journal(connection: &Connection, journal: &Journal) -> AppResu
     Ok(())
 }
 
-pub(crate) fn clear_journal(connection: &Connection) -> AppResult<()> {
+pub fn clear_journal(connection: &Connection) -> AppResult<()> {
     connection.execute("DELETE FROM journal WHERE id = 1", [])?;
     Ok(())
 }

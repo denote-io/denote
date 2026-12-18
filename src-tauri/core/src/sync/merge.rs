@@ -10,14 +10,14 @@ use super::model::{Entry, EntryKind, VersionVector, file_key, is_manifest_key};
 const MAX_COPY_ROUNDS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum VvOrder {
+pub enum VvOrder {
     Equal,
     Dominates,
     DominatedBy,
     Concurrent,
 }
 
-pub(crate) fn compare(left: &VersionVector, right: &VersionVector) -> VvOrder {
+pub fn compare(left: &VersionVector, right: &VersionVector) -> VvOrder {
     let mut greater = false;
     let mut less = false;
     for writer in left.keys().chain(right.keys()) {
@@ -37,7 +37,7 @@ pub(crate) fn compare(left: &VersionVector, right: &VersionVector) -> VvOrder {
     }
 }
 
-pub(crate) fn pointwise_max(left: &VersionVector, right: &VersionVector) -> VersionVector {
+pub fn pointwise_max(left: &VersionVector, right: &VersionVector) -> VersionVector {
     let mut merged = left.clone();
     for (writer, counter) in right {
         let slot = merged.entry(writer.clone()).or_insert(0);
@@ -47,7 +47,7 @@ pub(crate) fn pointwise_max(left: &VersionVector, right: &VersionVector) -> Vers
 }
 
 /// `<stem>.sync-conflict-<first 8 hex of the object id>.<ext>` beside the original.
-pub(crate) fn conflict_copy_path(path: &str, object_id: &str) -> String {
+pub fn conflict_copy_path(path: &str, object_id: &str) -> String {
     let tag = object_id.get(..8).unwrap_or(object_id);
     let (directory, name) = match path.rsplit_once('/') {
         Some((directory, name)) => (Some(directory), name),
@@ -66,7 +66,7 @@ pub(crate) fn conflict_copy_path(path: &str, object_id: &str) -> String {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct KeyMerge {
+pub struct KeyMerge {
     /// `None` keeps the key absent.
     pub entry: Option<Entry>,
     pub conflict_copies: Vec<(String, Entry)>,
@@ -89,7 +89,7 @@ fn later(left: &Entry, right: &Entry) -> Ordering {
 
 /// Merges one key. `local_unconfirmed` makes the local entry concurrent with every
 /// remote entry (restored, cloned, or newly mapped state).
-pub(crate) fn merge_key(
+pub fn merge_key(
     key: &str,
     local: Option<&Entry>,
     local_unconfirmed: bool,
@@ -218,7 +218,7 @@ pub(crate) fn merge_key(
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct StateMerge {
+pub struct StateMerge {
     pub entries: BTreeMap<String, Entry>,
     pub pending: Vec<(String, Entry)>,
     pub paused_vaults: BTreeSet<String>,
@@ -229,7 +229,7 @@ pub(crate) struct StateMerge {
 /// Merges the local index with every remote snapshot for the keys `include` admits.
 /// Keys outside `include` keep their local entry. The result is independent of the
 /// order of `remotes`.
-pub(crate) fn merge_state(
+pub fn merge_state(
     local: &BTreeMap<String, Entry>,
     unconfirmed: &dyn Fn(&str) -> bool,
     remotes: &[&BTreeMap<String, Entry>],

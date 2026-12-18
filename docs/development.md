@@ -1442,6 +1442,23 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib sync
 npx tsc --noEmit
 ```
 
+The engine, the metadata database, and vault cryptography live in the
+`denote-core` workspace crate (`src-tauri/core/`), which
+[denote-android](https://github.com/denote-io/denote-android) also builds.
+Keep it free of Tauri, plugin-host, keychain, and Git dependencies; host
+services reach it through `SyncEnvironment`. It is a default workspace member,
+so the commands above test it. CI also checks that it compiles for Android.
+To run that check locally, install the Android NDK, then:
+
+```bash
+rustup target add aarch64-linux-android
+cargo install cargo-ndk --locked
+cargo ndk -t arm64-v8a -P 30 check --manifest-path src-tauri/Cargo.toml -p denote-core --locked
+```
+
+Android API 30 is the floor because `renameat2`, which create-only writes rely
+on, first appears in that NDK platform level.
+
 Tests use invented device names, paths, and passphrases and mock only native
 IPC. They cover setup validation for every backend, that secrets are cleared
 after submit and failure, unlock, conflicts, vault mapping, device removal,

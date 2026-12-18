@@ -1,13 +1,10 @@
 mod app_links;
 mod app_lock;
 mod commands;
-mod crypto;
 mod db;
 mod default_vault;
 mod dialogs;
-mod error;
 mod gitignore;
-mod models;
 mod paths;
 mod plugins;
 mod sensitive;
@@ -18,6 +15,7 @@ mod vault_watcher;
 
 use app_lock::ipc::GuardedPlugin;
 use db::AppState;
+use denote_core::{crypto, error, models};
 pub use plugins::git::gpg_signer::run_gpg_signer_if_requested;
 pub use sensitive::speech_helper::run_if_requested as run_speech_helper_if_requested;
 use tauri::{Emitter, Manager, RunEvent};

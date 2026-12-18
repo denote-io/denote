@@ -17,9 +17,9 @@ use crate::{
     error::{AppError, AppResult},
 };
 
-pub(crate) const FORMAT_VERSION: u32 = 1;
-pub(crate) const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
-pub(crate) const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
+pub const FORMAT_VERSION: u32 = 1;
+pub const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+pub const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const OBJECT_MAGIC: &[u8; 4] = b"DSO1";
 const HEAD_MAGIC: &[u8; 4] = b"DSH1";
@@ -37,7 +37,7 @@ type HmacSha256 = Hmac<Sha256>;
 /// Plaintext `repository.json`.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct RepositoryHeader {
+pub struct RepositoryHeader {
     pub format: u32,
     pub repository_id: String,
     pub kdf: HeaderKdf,
@@ -48,7 +48,7 @@ pub(crate) struct RepositoryHeader {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct HeaderKdf {
+pub struct HeaderKdf {
     pub algorithm: String,
     pub memory_kib: u32,
     pub iterations: u32,
@@ -96,22 +96,22 @@ impl Default for HeaderKdf {
 }
 
 /// The unwrapped 32-byte repository master key.
-pub(crate) struct MasterKey(Zeroizing<[u8; 32]>);
+pub struct MasterKey(Zeroizing<[u8; 32]>);
 
 impl MasterKey {
-    pub(crate) fn from_bytes(bytes: [u8; 32]) -> Self {
+    pub fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(Zeroizing::new(bytes))
     }
 
-    pub(crate) fn bytes(&self) -> &[u8; 32] {
+    pub fn bytes(&self) -> &[u8; 32] {
         &self.0
     }
 
-    pub(crate) fn to_base64(&self) -> Zeroizing<String> {
+    pub fn to_base64(&self) -> Zeroizing<String> {
         Zeroizing::new(STANDARD.encode(*self.0))
     }
 
-    pub(crate) fn from_base64(value: &str) -> AppResult<Self> {
+    pub fn from_base64(value: &str) -> AppResult<Self> {
         let decoded = Zeroizing::new(
             STANDARD
                 .decode(value.trim())
@@ -126,7 +126,7 @@ impl MasterKey {
 }
 
 /// Subkeys derived from the master key for one repository.
-pub(crate) struct Keys {
+pub struct Keys {
     repository_id: String,
     enc: Zeroizing<[u8; 32]>,
     mac: Zeroizing<[u8; 32]>,
@@ -134,7 +134,7 @@ pub(crate) struct Keys {
 }
 
 impl Keys {
-    pub(crate) fn derive(master: &MasterKey, repository_id: &str) -> AppResult<Self> {
+    pub fn derive(master: &MasterKey, repository_id: &str) -> AppResult<Self> {
         validate_repository_id(repository_id)?;
         Ok(Self {
             repository_id: repository_id.to_string(),
@@ -144,29 +144,29 @@ impl Keys {
         })
     }
 
-    pub(crate) fn repository_id(&self) -> &str {
+    pub fn repository_id(&self) -> &str {
         &self.repository_id
     }
 
     /// Keyed content identifier: equal plaintext deduplicates without exposing a plain hash.
-    pub(crate) fn object_id(&self, plaintext: &[u8]) -> AppResult<String> {
+    pub fn object_id(&self, plaintext: &[u8]) -> AppResult<String> {
         let mut hasher = self.object_hasher()?;
         hasher.update(plaintext);
         Ok(hasher.finish())
     }
 
-    pub(crate) fn object_hasher(&self) -> AppResult<ObjectHasher> {
+    pub fn object_hasher(&self) -> AppResult<ObjectHasher> {
         Ok(ObjectHasher(new_mac(&self.mac[..])?))
     }
 
-    pub(crate) fn seal_object(&self, id: &str, plaintext: &[u8]) -> AppResult<Vec<u8>> {
+    pub fn seal_object(&self, id: &str, plaintext: &[u8]) -> AppResult<Vec<u8>> {
         validate_object_id(id)?;
         let aad = self.aad(OBJECT_MAGIC, &[id.as_bytes()]);
         seal(&self.enc, OBJECT_MAGIC, &aad, plaintext)
     }
 
     /// Decrypts and then recomputes the object ID in constant time.
-    pub(crate) fn open_object(&self, id: &str, envelope: &[u8]) -> AppResult<Vec<u8>> {
+    pub fn open_object(&self, id: &str, envelope: &[u8]) -> AppResult<Vec<u8>> {
         validate_object_id(id)?;
         if envelope.len() as u64
             > MAX_FILE_BYTES + (OBJECT_MAGIC.len() + NONCE_BYTES + TAG_BYTES) as u64
@@ -186,12 +186,7 @@ impl Keys {
         Ok(plaintext)
     }
 
-    pub(crate) fn seal_head(
-        &self,
-        writer: &str,
-        generation: u64,
-        plaintext: &[u8],
-    ) -> AppResult<Vec<u8>> {
+    pub fn seal_head(&self, writer: &str, generation: u64, plaintext: &[u8]) -> AppResult<Vec<u8>> {
         let generation = generation.to_string();
         let aad = self.aad(
             HEAD_MAGIC,
@@ -200,12 +195,7 @@ impl Keys {
         seal(&self.head, HEAD_MAGIC, &aad, plaintext)
     }
 
-    pub(crate) fn open_head(
-        &self,
-        writer: &str,
-        generation: u64,
-        envelope: &[u8],
-    ) -> AppResult<Vec<u8>> {
+    pub fn open_head(&self, writer: &str, generation: u64, envelope: &[u8]) -> AppResult<Vec<u8>> {
         let generation = generation.to_string();
         let aad = self.aad(
             HEAD_MAGIC,
@@ -214,12 +204,12 @@ impl Keys {
         open(&self.head, HEAD_MAGIC, &aad, envelope)
     }
 
-    pub(crate) fn seal_retirement(&self, writer: &str, plaintext: &[u8]) -> AppResult<Vec<u8>> {
+    pub fn seal_retirement(&self, writer: &str, plaintext: &[u8]) -> AppResult<Vec<u8>> {
         let aad = self.aad(HEAD_MAGIC, &[b"retired", writer.as_bytes()]);
         seal(&self.head, HEAD_MAGIC, &aad, plaintext)
     }
 
-    pub(crate) fn open_retirement(&self, writer: &str, envelope: &[u8]) -> AppResult<Vec<u8>> {
+    pub fn open_retirement(&self, writer: &str, envelope: &[u8]) -> AppResult<Vec<u8>> {
         let aad = self.aad(HEAD_MAGIC, &[b"retired", writer.as_bytes()]);
         open(&self.head, HEAD_MAGIC, &aad, envelope)
     }
@@ -235,23 +225,23 @@ impl Keys {
     }
 }
 
-pub(crate) struct ObjectHasher(HmacSha256);
+pub struct ObjectHasher(HmacSha256);
 
 impl ObjectHasher {
-    pub(crate) fn update(&mut self, bytes: &[u8]) {
+    pub fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes);
     }
 
-    pub(crate) fn finish(self) -> String {
+    pub fn finish(self) -> String {
         hex::encode(self.0.finalize().into_bytes())
     }
 }
 
-pub(crate) fn create_header(passphrase: &str) -> AppResult<(RepositoryHeader, MasterKey)> {
+pub fn create_header(passphrase: &str) -> AppResult<(RepositoryHeader, MasterKey)> {
     create_header_with_kdf(passphrase, HeaderKdf::default())
 }
 
-pub(crate) fn create_header_with_kdf(
+pub fn create_header_with_kdf(
     passphrase: &str,
     kdf: HeaderKdf,
 ) -> AppResult<(RepositoryHeader, MasterKey)> {
@@ -263,7 +253,7 @@ pub(crate) fn create_header_with_kdf(
     Ok((header, master))
 }
 
-pub(crate) fn parse_header(bytes: &[u8]) -> AppResult<RepositoryHeader> {
+pub fn parse_header(bytes: &[u8]) -> AppResult<RepositoryHeader> {
     if bytes.len() > MAX_HEADER_BYTES {
         return Err(AppError::InvalidData(
             "Sync repository header is too large".into(),
@@ -285,12 +275,12 @@ pub(crate) fn parse_header(bytes: &[u8]) -> AppResult<RepositoryHeader> {
     Ok(header)
 }
 
-pub(crate) fn serialize_header(header: &RepositoryHeader) -> AppResult<Vec<u8>> {
+pub fn serialize_header(header: &RepositoryHeader) -> AppResult<Vec<u8>> {
     serde_json::to_vec_pretty(header)
         .map_err(|error| AppError::InvalidData(format!("Unable to encode sync header: {error}")))
 }
 
-pub(crate) fn unwrap_master(header: &RepositoryHeader, passphrase: &str) -> AppResult<MasterKey> {
+pub fn unwrap_master(header: &RepositoryHeader, passphrase: &str) -> AppResult<MasterKey> {
     header.kdf.validate()?;
     let salt = decode_fixed::<16>(&header.salt, "salt")?;
     let nonce = decode_fixed::<NONCE_BYTES>(&header.nonce, "nonce")?;
@@ -317,7 +307,7 @@ pub(crate) fn unwrap_master(header: &RepositoryHeader, passphrase: &str) -> AppR
 }
 
 /// Rewraps the same master key under a new passphrase and fresh salt.
-pub(crate) fn rewrap(
+pub fn rewrap(
     header: &RepositoryHeader,
     master: &MasterKey,
     passphrase: &str,
@@ -363,7 +353,7 @@ fn wrap_aad(repository_id: &str) -> String {
     format!("{WRAP_AAD}\0{repository_id}")
 }
 
-pub(crate) fn validate_object_id(id: &str) -> AppResult<()> {
+pub fn validate_object_id(id: &str) -> AppResult<()> {
     if id.len() == 64
         && id
             .bytes()
@@ -377,7 +367,7 @@ pub(crate) fn validate_object_id(id: &str) -> AppResult<()> {
     }
 }
 
-pub(crate) fn validate_writer_id(id: &str) -> AppResult<()> {
+pub fn validate_writer_id(id: &str) -> AppResult<()> {
     if id.len() == 32
         && id
             .bytes()
@@ -396,7 +386,7 @@ fn validate_repository_id(id: &str) -> AppResult<()> {
         .map_err(|_| AppError::InvalidData("Invalid sync repository identifier".into()))
 }
 
-pub(crate) fn random_hex_id() -> AppResult<String> {
+pub fn random_hex_id() -> AppResult<String> {
     Ok(hex::encode(random_array::<16>()?))
 }
 
@@ -470,7 +460,7 @@ fn decode_fixed<const N: usize>(value: &str, label: &str) -> AppResult<[u8; N]> 
 }
 
 #[cfg(test)]
-pub(crate) fn test_keys() -> Keys {
+pub fn test_keys() -> Keys {
     Keys::derive(
         &MasterKey::from_bytes([7u8; 32]),
         "0123456789abcdef0123456789abcdef",

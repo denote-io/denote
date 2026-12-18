@@ -19,12 +19,12 @@ use crate::{
 };
 
 /// Bounds one vault's walk; larger vaults are reported instead of synced.
-pub(crate) const MAX_VAULT_FILES: usize = 500_000;
+pub const MAX_VAULT_FILES: usize = 500_000;
 /// Name suffix of temporary files sync writes beside their destination.
-pub(crate) const TEMPORARY_SUFFIX: &str = ".denote-sync";
+pub const TEMPORARY_SUFFIX: &str = ".denote-sync";
 const CANCEL_CHECK_INTERVAL: usize = 256;
 
-pub(crate) struct LocalFile {
+pub struct LocalFile {
     /// Path relative to the vault root as it exists on disk.
     pub disk_path: PathBuf,
     pub fingerprint: Fingerprint,
@@ -33,7 +33,7 @@ pub(crate) struct LocalFile {
 }
 
 #[derive(Default)]
-pub(crate) struct VaultWalk {
+pub struct VaultWalk {
     /// Regular files by NFC relative path.
     pub files: BTreeMap<String, LocalFile>,
     /// Paths that exist but cannot be synced right now. They never become tombstones.
@@ -44,7 +44,7 @@ pub(crate) struct VaultWalk {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Availability {
+pub enum Availability {
     Ready,
     Unavailable(String),
     /// Encryption is being enabled or disabled.
@@ -53,7 +53,7 @@ pub(crate) enum Availability {
 
 /// Whether `root` holds Denote's `.denote` folder. Denote creates it, with its
 /// lock files, in every vault it opens or writes.
-pub(crate) fn has_marker(root: &Path) -> bool {
+pub fn has_marker(root: &Path) -> bool {
     fs::symlink_metadata(root.join(".denote"))
         .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
 }
@@ -62,7 +62,7 @@ pub(crate) fn has_marker(root: &Path) -> bool {
 /// `marked` says the folder held Denote's `.denote` folder before. When that
 /// is gone the folder counts as unavailable: an unmounted drive or an offline
 /// cloud folder looks like an existing, empty folder.
-pub(crate) fn availability(root: &Path, marked: bool) -> Availability {
+pub fn availability(root: &Path, marked: bool) -> Availability {
     match fs::symlink_metadata(root) {
         Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
         Ok(_) => {
@@ -132,7 +132,7 @@ fn is_temporary_name(name: &str) -> bool {
 
 /// Device-local paths sync never reads or writes: Git metadata at any depth,
 /// Denote's trash, locks, and journals, temporary files, and OS junk.
-pub(crate) fn is_excluded(relative: &str) -> bool {
+pub fn is_excluded(relative: &str) -> bool {
     let parts: Vec<&str> = relative.split('/').collect();
     if parts.iter().any(|part| eq_ignore_case(part, ".git")) {
         return true;
@@ -167,11 +167,11 @@ fn is_atomic_write_temporary(directory: &Path, name: &str) -> bool {
         && directory.join(base).exists()
 }
 
-pub(crate) fn nfc(value: &str) -> String {
+pub fn nfc(value: &str) -> String {
     value.nfc().collect()
 }
 
-pub(crate) fn fingerprint(metadata: &fs::Metadata) -> Fingerprint {
+pub fn fingerprint(metadata: &fs::Metadata) -> Fingerprint {
     fingerprint_of(metadata.len(), metadata.modified())
 }
 
@@ -194,7 +194,7 @@ fn modified_ns(modified: io::Result<SystemTime>) -> i64 {
     }
 }
 
-pub(crate) fn file_mode(metadata: &walkdir::Metadata) -> u32 {
+pub fn file_mode(metadata: &walkdir::Metadata) -> u32 {
     #[cfg(unix)]
     {
         use walkdir::os::unix::PermissionsExt;
@@ -208,7 +208,7 @@ pub(crate) fn file_mode(metadata: &walkdir::Metadata) -> u32 {
 }
 
 /// Walks `root` without following links.
-pub(crate) fn walk_vault(root: &Path, cancel: &AtomicBool) -> AppResult<VaultWalk> {
+pub fn walk_vault(root: &Path, cancel: &AtomicBool) -> AppResult<VaultWalk> {
     let mut walk = VaultWalk {
         complete: true,
         ..VaultWalk::default()
@@ -331,13 +331,13 @@ pub(crate) fn walk_vault(root: &Path, cancel: &AtomicBool) -> AppResult<VaultWal
     Ok(walk)
 }
 
-pub(crate) fn cancelled() -> AppError {
+pub fn cancelled() -> AppError {
     AppError::State("Sync was cancelled.".into())
 }
 
 /// Joins `relative` under `root`, refusing any existing link along the way.
 /// Missing trailing components are allowed.
-pub(crate) fn confined(root: &Path, relative: &Path) -> AppResult<PathBuf> {
+pub fn confined(root: &Path, relative: &Path) -> AppResult<PathBuf> {
     let mut current = root.to_path_buf();
     let mut missing = false;
     for component in relative.components() {
@@ -363,7 +363,7 @@ pub(crate) fn confined(root: &Path, relative: &Path) -> AppResult<PathBuf> {
 }
 
 /// Reads a regular file under `root`, at most `limit` bytes.
-pub(crate) fn read_file(root: &Path, relative: &Path, limit: u64) -> AppResult<Vec<u8>> {
+pub fn read_file(root: &Path, relative: &Path, limit: u64) -> AppResult<Vec<u8>> {
     let path = confined(root, relative)?;
     let file = fs::File::open(&path)?;
     let metadata = file.metadata()?;
