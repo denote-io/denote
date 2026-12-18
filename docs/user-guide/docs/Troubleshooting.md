@@ -126,6 +126,8 @@ stays editable as Markdown. Remove or rewrite the named syntax to use Rich view.
 Select **Sanitize** next to the message to clean the note up. It:
 
 - removes stray backslashes before `-`, `` ` ``, `*`, `<`, and hashtags
+- repairs table rows whose `|` separators were escaped, and keeps a `\|` that is
+  a literal pipe inside a cell
 - turns simple HTML, such as bold, italic, links, images, headings, and line
   breaks, into Markdown
 - removes other text tags, such as `<u>`, and keeps their text

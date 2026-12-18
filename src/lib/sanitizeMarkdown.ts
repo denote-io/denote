@@ -56,7 +56,10 @@ interface Edit {
  */
 export function sanitizeMarkdown(markdown: string): string {
   const parse = createMarkdownParser();
-  return removeMarkup(removeEscapes(markdown, parse), parse);
+  return removeMarkup(
+    removeTablePipeEscapes(removeEscapes(markdown, parse), parse),
+    parse,
+  );
 }
 
 function removeEscapes(markdown: string, parse: MarkdownParser): string {
@@ -67,6 +70,68 @@ function removeEscapes(markdown: string, parse: MarkdownParser): string {
       // An even run is made of literal backslashes and escapes nothing.
       slashes.length % 2 === 0 || isCode(offset) ? slashes : "",
   );
+}
+
+const TABLE_DELIMITER = /^\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?$/;
+
+/**
+ * Repairs table rows whose column separators were escaped. A `\|` that is a
+ * literal pipe inside a cell stays, because its row already has every column.
+ */
+function removeTablePipeEscapes(
+  markdown: string,
+  parse: MarkdownParser,
+): string {
+  if (!markdown.includes("\\|")) return markdown;
+  const isCode = codeLookup(markdown, parse);
+  const lines = markdown.split("\n");
+  let offset = 0;
+  for (let index = 0; index < lines.length; index += 1) {
+    const start = offset;
+    offset += lines[index].length + 1;
+    const delimiter = unescapePipes(lines[index]);
+    if (
+      index === 0 ||
+      !delimiter.includes("|") ||
+      !TABLE_DELIMITER.test(tableRow(delimiter)) ||
+      isCode(start)
+    ) {
+      continue;
+    }
+    const columns = columnCount(delimiter);
+    const repair = (row: string) => {
+      const repaired = unescapePipes(row);
+      return columnCount(row) !== columns && columnCount(repaired) === columns
+        ? repaired
+        : row;
+    };
+    const header = repair(lines[index - 1]);
+    if (columnCount(header) !== columns) continue;
+    lines[index - 1] = header;
+    lines[index] = delimiter;
+    while (index + 1 < lines.length && tableRow(lines[index + 1])) {
+      index += 1;
+      offset += lines[index].length + 1;
+      lines[index] = repair(lines[index]);
+    }
+  }
+  return lines.join("\n");
+}
+
+function unescapePipes(line: string): string {
+  return line.replace(/(\\+)(?=\|)/g, (slashes) =>
+    slashes.length % 2 === 0 ? slashes : "",
+  );
+}
+
+/** A line without its indentation, quote markers, or trailing space. */
+function tableRow(line: string): string {
+  return line.replace(/^[ \t>]+/, "").trimEnd();
+}
+
+function columnCount(line: string): number {
+  const separators = tableRow(line).replace(/\\[\s\S]/g, "  ");
+  return separators.replace(/^\|/, "").replace(/\|$/, "").split("|").length;
 }
 
 function removeMarkup(markdown: string, parse: MarkdownParser): string {
