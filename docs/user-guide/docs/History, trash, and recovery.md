@@ -18,7 +18,8 @@ Restore returns an item to its original location, choosing a safe non-conflictin
 name if necessary. **Empty Trash** permanently removes its contents.
 
 Saves use same-directory atomic replacement. If another application changes an
-open file, Denote reports a conflict instead of overwriting that edit.
+open file, Denote keeps both versions and asks which one to use. See
+[Troubleshooting](<Troubleshooting.md>).
 
 ## Back up note comments
 

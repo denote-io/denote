@@ -87,9 +87,35 @@ when the system reports that the app is damaged.
 
 ## A save conflicts with another application
 
-When another application changes an open file, Denote reports a conflict
-instead of overwriting either version. Compare both versions and keep the one
-you want. Use **History** to restore one of the last ten saved versions.
+When another application changes a file while you are editing it, Denote keeps
+your draft and leaves the file alone. A bar above the editor offers:
+
+- **Compare…** shows what differs between the two versions.
+- **Save mine as copy** saves your draft as a new file, then shows the version
+  on disk.
+- **Use disk version** discards your draft after asking.
+- **Keep mine** saves your draft to the file. The version that was on disk is
+  kept as a copy next to it.
+
+You can keep working in other tabs, switch vaults, or quit first. Denote stores
+the draft and shows it again when you reopen the vault. Closing the tab asks
+before it discards the draft. Use **History** to restore one of the last ten
+saved versions.
+
+## An open file was deleted or cannot be read
+
+The bar above the editor offers **Recreate file**, which writes the text in the
+tab back to the same place. If the file exists but cannot be read, Denote keeps
+it as a copy first.
+
+If the file is inside a Git repository, **Restore from Git…** shows the version
+in your last local commit. **Look in remote default branch** then checks the
+remote, if you want that. Nothing is written until you choose **Restore this
+version**, and only that file changes. Your current branch, other files, and
+commits stay as they are. An unsaved draft is saved as a copy first.
+
+If Denote says live refresh is unavailable, use **Refresh vault** in the sidebar
+or return to the Denote window to pick up outside changes.
 
 ## A note opens as source only
 

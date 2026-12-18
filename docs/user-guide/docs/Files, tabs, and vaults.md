@@ -225,10 +225,15 @@ Known vaults open from their cached file tree and become usable immediately.
 Denote refreshes disk changes and search content in the background. A first-time
 vault open can take longer because it creates that cache.
 
-When you return to Denote after changing files in another editor, terminal, or
-Git client, Denote refreshes the active vault. New and renamed files appear,
-removed files disappear, and clean open tabs reload or close as needed. Unsaved
-tabs are never overwritten or closed by this refresh. If a file disappears just
+When another editor, terminal, or Git client changes files in the open vault,
+Denote notices and refreshes. New and renamed files appear, removed files
+disappear, and open tabs without unsaved changes reload or close as needed. The
+tab you are looking at stays open if its file was deleted, so you can still
+recreate it. Use **Refresh vault** at the top of the sidebar to refresh now.
+
+A refresh never replaces or closes a tab with unsaved changes. If its file also
+changed, that tab asks which version to keep; see
+[Troubleshooting](<Troubleshooting.md>). If a file disappears just
 before you open it, Denote refreshes the tree instead of showing the operating
 system's missing-file error.
 

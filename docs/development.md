@@ -1808,7 +1808,7 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-17**.
+Last vendored-library check: **2026-12-18**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
 compatible upstream fix was found.** crates.io still lists notification 2.8.1,
 opener 2.7.3, and single-instance 2.5.5 as the newest stable releases, and they
@@ -1821,12 +1821,12 @@ still open. RustSec still publishes
 [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370),
 [RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371), and
 [RUSTSEC-2026-0372](https://rustsec.org/advisories/RUSTSEC-2026-0372)
-([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/34c4348eb368207fb6b5322181ae126a39881ce6/crates)).
+([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/d1dd20eee77ca1ca60ed63d7bc9c0d1db691e284/crates)).
 The 2026-12-12 check retired the GLib, GLib-macros, GTK3-macros, and URLPattern
 backports with the Tauri 2.13 family; see [Retired backports](#retired-backports).
 
 The three D-Bus plugin backports remain. The same records list notification
-2.8.1, opener 2.7.3, single-instance 2.5.5, notify-rust 4.19.0, and zbus 6.6.0.
+2.8.1, opener 2.7.3, single-instance 2.5.5, notify-rust 4.19.0, and zbus 6.7.0.
 The stable plugins still depend on zbus 5 directly (`^5.9`, notification `^5`),
 and the `v2` branch of
 [plugins-workspace](https://github.com/tauri-apps/plugins-workspace/blob/v2/Cargo.toml)
@@ -1840,7 +1840,7 @@ branch, not a pull request; the open
 [opener change](https://github.com/tauri-apps/plugins-workspace/pull/3725)
 keeps zbus 5.9. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
 candidates. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/9af89d8dc6de67777f9d58b78106c8add835ea2b/crates)
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/d1dd20eee77ca1ca60ed63d7bc9c0d1db691e284/crates)
 still marks standalone `zvariant`
 ([RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370)),
 `zbus_names` ([RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371)),

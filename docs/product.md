@@ -89,10 +89,22 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
 - Previously opened vaults use a cached file tree for immediate switching, then
   refresh disk state and search content in the background. First-time vault
   registration may perform the slower complete scan.
-- Returning to Denote refreshes the active vault after another application may
-  have created, renamed, moved, removed, or edited files. Clean open files
-  reload, clean tabs whose paths disappeared close, and unsaved tabs remain
-  untouched. A stale file-tree row refreshes instead of exposing the operating
+- Denote watches the open vault and picks up files that another application
+  creates, renames, moves, removes, or edits. **Refresh vault** in the sidebar
+  and returning to Denote do the same on demand. Clean open files reload and
+  clean background tabs whose paths disappeared close. The visible tab of a
+  deleted note stays open, because it may hold the last copy.
+- A draft is never replaced by a refresh. When its file changed outside Denote,
+  the tab offers **Compare…**, **Save mine as copy**, **Use disk version**, and
+  **Keep mine**, which first copies the version on disk. When the file is gone
+  it offers **Recreate file** or **Discard…**. Other tabs, quitting, and vault
+  switching keep working: the draft is stored outside the file and returns when
+  the vault opens again.
+- A missing or unreadable note inside a Git repository can be restored from the
+  last local commit or, on request, from the remote's default branch. Denote
+  shows the version first and writes only that file. It never pulls, resets, or
+  switches branches.
+- A stale file-tree row refreshes instead of exposing the operating
   system's missing-file error.
 - Non-current user vaults can be removed from the recent list, with a separate
   explicit option to move the folder and all contents to system Trash.
