@@ -1,13 +1,20 @@
-import type { FileEncoding, FileLineEnding } from "../types";
+import type { FileEncoding, FileLineEnding, SearchMatch } from "../types";
 
-export type ReplaceScope = "current" | "vault";
+/** `files` narrows the vault to paths that match a regular expression. */
+export type ReplaceScope = "current" | "vault" | "files";
 
-export interface ReplaceRequest {
+export interface FindQuery {
   find: string;
-  replacement: string;
   matchCase: boolean;
   wholeWord: boolean;
+  regex: boolean;
+}
+
+export interface ReplaceRequest extends FindQuery {
+  replacement: string;
+  preserveCase: boolean;
   scope: ReplaceScope;
+  pathPattern: string;
 }
 
 export interface ReplaceSource {
@@ -30,19 +37,108 @@ export interface ReplacePreview {
   afterSnippet: string;
 }
 
+/** A file as a replacement left it, with the text to put back. */
+export interface ReplaceUndo {
+  path: string;
+  occurrences: number;
+  content: string;
+  /** The file is restored only while it still has this version. */
+  contentHash: string;
+  encoding: FileEncoding;
+  lineEnding: FileLineEnding;
+}
+
 export interface ReplaceApplySummary {
   appliedFiles: number;
   failedFiles: number;
   replacedOccurrences: number;
+  /** How much longer the files got; negative when they got shorter. */
+  addedCharacters: number;
+  undo: ReplaceUndo[];
 }
 
 const MAX_REPLACEMENTS_PER_FILE = 100_000;
 const MAX_PREVIEW_CHARACTERS = 64 * 1024 * 1024;
 const MAX_WHOLE_WORD_CHARACTERS = 8 * 1024 * 1024;
 
+export function findPattern({ find, matchCase, regex }: FindQuery): RegExp {
+  return compilePattern(
+    regex ? find : escapePattern(find),
+    matchCase ? "gmu" : "gimu",
+  );
+}
+
+export function escapePattern(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Matches vault-relative paths such as `docs/plan.md`, in any letter case. */
+export function pathMatcher(pattern: string): (path: string) => boolean {
+  if (!pattern.trim()) {
+    throw new Error("Enter a pattern for the files to change.");
+  }
+  const expression = compilePattern(pattern, "iu");
+  return (path) => expression.test(path);
+}
+
+function compilePattern(source: string, flags: string): RegExp {
+  try {
+    return new RegExp(source, flags);
+  } catch (caught) {
+    const reason = caught instanceof Error ? caught.message : String(caught);
+    throw new Error(
+      `Invalid regular expression: ${reason.slice(reason.lastIndexOf(": ") + 1).trim()}.`,
+    );
+  }
+}
+
+/** Every match in order, up to the number one file can have replaced. */
+export function findMatches(content: string, query: FindQuery): SearchMatch[] {
+  if (!query.find) {
+    return [];
+  }
+  const matches: SearchMatch[] = [];
+  for (const match of matchesOf(content, query)) {
+    matches.push({ from: match.index, to: match.index + match[0].length });
+    if (matches.length >= MAX_REPLACEMENTS_PER_FILE) {
+      break;
+    }
+  }
+  return matches;
+}
+
+function* matchesOf(content: string, query: FindQuery): Generator<RegExpExecArray> {
+  if (query.wholeWord && content.length > MAX_WHOLE_WORD_CHARACTERS) {
+    throw new Error(
+      "Whole-word matching is limited to 8 MB per file. Turn it off for larger files.",
+    );
+  }
+  const pattern = findPattern(query);
+  const graphemeBoundaries = query.wholeWord
+    ? createGraphemeBoundaries(content)
+    : null;
+  for (let match = pattern.exec(content); match; match = pattern.exec(content)) {
+    if (!match[0]) {
+      pattern.lastIndex += (content.codePointAt(match.index) ?? 0) > 0xffff ? 2 : 1;
+    }
+    if (
+      !graphemeBoundaries ||
+      isWholeWordMatch(
+        content,
+        { index: match.index, length: match[0].length },
+        graphemeBoundaries,
+      )
+    ) {
+      yield match;
+    }
+  }
+}
+
+/** `only` limits the replacement to the one match that starts there. */
 export function previewReplacements(
   sources: ReplaceSource[],
   request: ReplaceRequest,
+  only?: number,
 ): ReplacePreview[] {
   if (!request.find) {
     return [];
@@ -58,6 +154,7 @@ export function previewReplacements(
       source.content,
       request,
       remainingOutputCharacters,
+      only,
     );
     if (replacement.occurrences === 0) {
       continue;
@@ -79,12 +176,12 @@ export function previewReplacements(
       beforeSnippet: snippetAround(
         source.content,
         replacement.firstIndex,
-        request.find.length,
+        replacement.firstLength,
       ),
       afterSnippet: snippetAround(
         replacement.content,
         replacement.firstIndex,
-        request.replacement.length,
+        replacement.firstReplacementLength,
       ),
     });
   }
@@ -95,34 +192,25 @@ interface ReplacementResult {
   content: string;
   occurrences: number;
   firstIndex: number;
+  firstLength: number;
+  firstReplacementLength: number;
 }
 
 function replaceContent(
   content: string,
   request: ReplaceRequest,
   maxOutputCharacters: number,
+  only?: number,
 ): ReplacementResult {
-  if (request.wholeWord && content.length > MAX_WHOLE_WORD_CHARACTERS) {
-    throw new Error(
-      "Whole-word replacement is limited to 8 MB per file. Use literal replacement for larger files.",
-    );
-  }
-  const escaped = request.find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(escaped, request.matchCase ? "gu" : "giu");
-  const graphemeBoundaries = request.wholeWord
-    ? createGraphemeBoundaries(content)
-    : null;
   const parts: string[] = [];
   let cursor = 0;
   let occurrences = 0;
-  let firstIndex = -1;
+  let firstIndex = 0;
+  let firstLength = 0;
+  let firstReplacementLength = 0;
   let projectedLength = content.length;
-  for (let match = pattern.exec(content); match; match = pattern.exec(content)) {
-    const range = { index: match.index, length: match[0].length };
-    if (
-      request.wholeWord &&
-      !isWholeWordMatch(content, range, graphemeBoundaries ?? new Set())
-    ) {
+  for (const match of matchesOf(content, request)) {
+    if (only !== undefined && match.index !== only) {
       continue;
     }
     occurrences += 1;
@@ -131,23 +219,71 @@ function replaceContent(
         `More than ${MAX_REPLACEMENTS_PER_FILE.toLocaleString()} replacements match in one file. Narrow the search text.`,
       );
     }
-    if (firstIndex < 0) {
-      firstIndex = range.index;
+    const replacement = replacementText(match, request);
+    if (occurrences === 1) {
+      firstIndex = match.index;
+      firstLength = match[0].length;
+      firstReplacementLength = replacement.length;
     }
-    projectedLength += request.replacement.length - range.length;
+    projectedLength += replacement.length - match[0].length;
     if (projectedLength > maxOutputCharacters) {
       throw new Error(
         "Replace preview exceeds the 64 MB safety limit. Narrow the scope, search text, or replacement.",
       );
     }
-    parts.push(content.slice(cursor, range.index), request.replacement);
-    cursor = range.index + range.length;
-  }
-  if (occurrences === 0) {
-    return { content, occurrences: 0, firstIndex: 0 };
+    parts.push(content.slice(cursor, match.index), replacement);
+    cursor = match.index + match[0].length;
+    if (only !== undefined) {
+      break;
+    }
   }
   parts.push(content.slice(cursor));
-  return { content: parts.join(""), occurrences, firstIndex };
+  return {
+    content: parts.join(""),
+    occurrences,
+    firstIndex,
+    firstLength,
+    firstReplacementLength,
+  };
+}
+
+function replacementText(match: RegExpExecArray, request: ReplaceRequest): string {
+  const text = request.regex
+    ? expandReplacement(match, request.replacement)
+    : request.replacement;
+  return request.preserveCase ? withCaseOf(match[0], text) : text;
+}
+
+/** `$1`, `$<name>`, `$&`, and `$$` as in JavaScript, plus `\n` and `\t`. */
+function expandReplacement(match: RegExpExecArray, template: string): string {
+  return template.replace(
+    /\\([nt\\])|\$(?:([$&])|(\d{1,2})|<([^>]+)>)/g,
+    (token, escape: string, symbol: string, digits: string, name: string) => {
+      if (escape) return escape === "n" ? "\n" : escape === "t" ? "\t" : "\\";
+      if (symbol) return symbol === "$" ? "$" : match[0];
+      if (name) return match.groups ? (match.groups[name] ?? "") : token;
+      if (Number(digits) > 0 && Number(digits) < match.length) {
+        return match[Number(digits)] ?? "";
+      }
+      // `$12` with fewer groups is `$1` followed by a 2.
+      return digits.length === 2 && Number(digits[0]) > 0 && Number(digits[0]) < match.length
+        ? (match[Number(digits[0])] ?? "") + digits[1]
+        : token;
+    },
+  );
+}
+
+function withCaseOf(found: string, text: string): string {
+  const upper = found.toLocaleUpperCase();
+  const lower = found.toLocaleLowerCase();
+  if (upper === lower) return text;
+  const [first = ""] = found;
+  if (found === upper && [...found].length > 1) return text.toLocaleUpperCase();
+  if (found === lower) return text.toLocaleLowerCase();
+  const [initial = ""] = text;
+  return first !== first.toLocaleLowerCase()
+    ? initial.toLocaleUpperCase() + text.slice(initial.length)
+    : text;
 }
 
 interface MatchRange {

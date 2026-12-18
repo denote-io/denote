@@ -150,7 +150,9 @@ export default defineConfig(async ({ command }) => ({
   test: {
     pool: "forks",
     isolate: true,
-    // Bound cold jsdom startup without sharing globals or weakening timeouts.
+    // Leaves room for more than one slow query. See asyncUtilTimeout in setup.ts.
+    testTimeout: 30_000,
+    // Bound cold jsdom startup without sharing globals.
     maxWorkers: Math.max(1, Math.min(2, availableParallelism() - 1)),
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

@@ -145,6 +145,7 @@ import {
   tagColorStyle,
   type TagColorMap,
 } from "../lib/tagColors";
+import { highlightCurrentMatch, locateInRichText, sourceRange } from "../lib/editorFind";
 import type { EditorSearchNavigation, FileLineEnding } from "../types";
 import type { EmojiEditorBinding } from "../lib/emojiHost";
 import {
@@ -1086,6 +1087,10 @@ export const MarkdownEditor = forwardRef<
     const reveal = () => {
       if (activeViewMode !== "source") {
         const result = revealRichTextSearch(shell, markdown, searchNavigation);
+        if (result === "source-required" && searchNavigation.find?.explicit === false) {
+          handledSearchRequest.current = searchNavigation.request;
+          return;
+        }
         if (result === "source-required") {
           searchForcedSourceRef.current = true;
           if (switchToSourceMode(shell)) {
@@ -1519,6 +1524,17 @@ function revealSourceSearch(
   if (!view) {
     return false;
   }
+  if (navigation.find) {
+    const range = sourceRange(view, navigation);
+    if (!range) {
+      return false;
+    }
+    view.dispatch({
+      selection: { anchor: range.from, head: range.to },
+      effects: EditorView.scrollIntoView(range.from, { y: "center" }),
+    });
+    return true;
+  }
   const source = view.state.doc.toString();
   const from = Math.max(0, Math.min(navigation.from, source.length));
   const to = Math.max(from, Math.min(navigation.to, source.length));
@@ -1558,6 +1574,18 @@ function revealRichTextSearch(
   const root = shell.querySelector<HTMLElement>(".denote-editor-content");
   if (!root || !navigation.text) {
     return "not-ready";
+  }
+  if (navigation.find) {
+    if (!root.textContent && markdown) {
+      return "not-ready";
+    }
+    const range = locateInRichText(root, markdown, navigation, navigation.find.query);
+    if (!range) {
+      return "source-required";
+    }
+    highlightCurrentMatch(range);
+    range.startContainer.parentElement?.scrollIntoView?.({ block: "center" });
+    return "revealed";
   }
   const entries: Array<{ node: Text; start: number; end: number }> = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);

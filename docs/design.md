@@ -540,8 +540,8 @@ Vault search separates **Where to search** from search text. The location field
 uses compact helper copy for `*`, exact paths, and globs such as `*.html`.
 **Filters** is an ordinary disclosure button with visible state and a contained,
 scrollable form for tags, types, recency, bookmarks, filename, path, and content.
-Command-F / Control-F keeps the active file path as the scope and moves keyboard
-focus to the search-text field. Every matching content occurrence has its own
+Command-Shift-F / Control-Shift-F sets the scope to `*` and moves keyboard focus
+to the search-text field. Every matching content occurrence has its own
 result control, which opens the file and selects that exact term in the editor.
 
 The editable Rich document uses a native context menu for Undo, Redo, Cut, Copy,
@@ -656,13 +656,21 @@ values, actions, functions, variables, and control blocks without executing
 templates. Ordinary Helm `.yaml` files stay YAML under Automatic because their
 path alone is not enough to distinguish them safely.
 
-### Replace Preview
+### Find and Replace
 
-Find and replace uses a wide modal with paired fields, explicit scope controls,
-and selectable per-file source snippets. Its primary actions are **Find** and
-**Replace**. Successful replacement keeps the modal open and announces the
-number of replaced instances. Destructive text is shown in measured danger;
-replacement text uses the moss accent.
+Find and replace is a small non-modal bar at the top right of the focused pane,
+below Rich view's toolbar. It opens with one row: the find field with its case,
+word, and regular-expression toggles, the match count, previous and next,
+**Advanced options**, and close. A disclosure arrow adds the replace row. Advanced
+options widen the bar and add the scope, the path pattern, and **Preview
+changes**. Any scope beyond the current file keeps them visible, so a vault-wide
+**Replace all** is never a surprise. Icon buttons carry the same text in their
+accessible name and tooltip.
+
+Keyboard focus stays in the bar's fields while matches are marked in the editor:
+amber for the current match and a quieter amber for the others. Results, errors,
+and **Undo replace** share one status line. In previews, removed text is shown in
+measured danger and replacement text uses the moss accent.
 
 ### Binary Editor Notice
 

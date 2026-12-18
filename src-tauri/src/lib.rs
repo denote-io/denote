@@ -106,19 +106,20 @@ fn configure_macos_menu<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result
             &PredefinedMenuItem::paste(handle, None)?,
             &PredefinedMenuItem::select_all(handle, None)?,
             &PredefinedMenuItem::separator(handle)?,
-            &MenuItem::with_id(
-                handle,
-                "vault.search",
-                "Search Current File",
-                true,
-                Some("CmdOrCtrl+F"),
-            )?,
+            &MenuItem::with_id(handle, "editor.find", "Find...", true, Some("CmdOrCtrl+F"))?,
             &MenuItem::with_id(
                 handle,
                 "editor.replace",
                 "Find and Replace...",
                 true,
                 Some("CmdOrCtrl+H"),
+            )?,
+            &MenuItem::with_id(
+                handle,
+                "vault.search",
+                "Search Vault",
+                true,
+                Some("CmdOrCtrl+Shift+F"),
             )?,
         ],
     )?;

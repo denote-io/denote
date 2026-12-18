@@ -26,6 +26,7 @@ import type {
   SourceViewport,
 } from "../lib/sourceOutline";
 import { findCaseInsensitiveMatches } from "../lib/textMatch";
+import { sourceRange } from "../lib/editorFind";
 import type { EditorSearchNavigation, FileLineEnding } from "../types";
 import type { EmojiEditorBinding } from "../lib/emojiHost";
 import { createEmojiSourceExtension } from "../lib/emojiSource";
@@ -347,10 +348,9 @@ export function PlainTextEditor({
     if (!editor || !searchNavigation || searchNavigation.request <= 0) {
       return;
     }
-    const range = resolveSearchRange(
-      editor.state.doc.toString(),
-      searchNavigation,
-    );
+    const range = searchNavigation.find
+      ? sourceRange(editor, searchNavigation)
+      : resolveSearchRange(editor.state.doc.toString(), searchNavigation);
     if (!range) {
       return;
     }
@@ -358,7 +358,9 @@ export function PlainTextEditor({
       selection: { anchor: range.from, head: range.to },
       effects: EditorView.scrollIntoView(range.from, { y: "center" }),
     });
-    editor.focus();
+    if (!searchNavigation.find) {
+      editor.focus();
+    }
   }, [searchNavigation]);
 
   useEffect(() => {

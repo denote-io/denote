@@ -125,7 +125,11 @@ stays editable as Markdown. Remove or rewrite the named syntax to use Rich view.
 
 Select **Sanitize** next to the message to clean the note up. It:
 
-- removes stray backslashes before `-`, `` ` ``, `*`, `<`, and hashtags
+- removes stray backslashes before punctuation, so `\[word]\(url)` is a link again
+- turns character codes such as `&#xA;` and `&#x20;` back into line breaks and
+  spaces
+- removes `**` and `__` at the edge of a line when nothing closes them, and turns
+  `**# Title**` into a heading
 - repairs table rows whose `|` separators were escaped, and keeps a `\|` that is
   a literal pipe inside a cell
 - turns simple HTML, such as bold, italic, links, images, headings, and line
@@ -139,7 +143,10 @@ the partial result, and editing the note also keeps it. Closing the note without
 choosing resets it. Tables, scripts, comments, footnotes, and math are never
 removed.
 
-A backslash can be deliberate, as in `\*not italic\*`. Check the result, and use
+Backslashes stay where they carry meaning: in link targets and math, before
+footnotes and link definitions, and in names such as `\_\_init\_\_`.
+
+A backslash can also be deliberate, as in `\*not italic\*`. Check the result, and use
 the note's history to go back after a save.
 
 ## Sync reports a problem

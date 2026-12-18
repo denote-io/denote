@@ -150,6 +150,24 @@ test("large Markdown pages become visibly ready within the render budget", async
   expect(warm, "warm large-page opening").toBeLessThan(1500);
 });
 
+test("the placeholder of an empty page lines up with the caret at any pane width", async ({ page }) => {
+  await page.addInitScript(() => { window.__DENOTE_REMOTE_IMAGE_NOTE__ = ""; });
+  await page.addInitScript({ content: fixture });
+  await page.reload();
+  await page.getByRole("button", { name: "Small.md", exact: true }).click();
+  const placeholder = page.getByText("Start writing…", { exact: true });
+  const line = page.getByRole("textbox", { name: "editable markdown", exact: true }).locator("p");
+  // Below and above the 820px text column, which is centred in a wider pane.
+  for (const width of [1000, 1440, 2000]) {
+    await page.setViewportSize({ width, height: 900 });
+    await painted(page);
+    const [shown, caret] = await Promise.all([placeholder.boundingBox(), line.boundingBox()]);
+    expect(caret, `empty line at ${width}px`).not.toBeNull();
+    expect(shown?.x, `placeholder at ${width}px`).toBeCloseTo(caret!.x, 0);
+    expect(shown?.y, `placeholder at ${width}px`).toBeCloseTo(caret!.y, 0);
+  }
+});
+
 test("plain source typing remains responsive in a large synthetic document", async ({ page }, info) => {
   await page.getByRole("button", { name: "Source.txt", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Edit Source.txt", exact: true });

@@ -29,7 +29,7 @@ describe("speech shortcut preferences", () => {
     (value) => expect(() => parseSpeechShortcut(value, "MacIntel")).toThrow(),
   );
 
-  it.each(["Ctrl+S", "Ctrl+Alt+W", "Ctrl+F", "Ctrl+P", "Ctrl+N", "Ctrl+Shift+O", "Ctrl+C", "Ctrl+Shift+H"])(
+  it.each(["Ctrl+S", "Ctrl+Alt+W", "Ctrl+F", "Ctrl+Shift+F", "Ctrl+P", "Ctrl+N", "Ctrl+Shift+O", "Ctrl+C", "Ctrl+Shift+H"])(
     "does not replace existing Windows/Linux action %s",
     (value) => expect(() => parseSpeechShortcut(value, "Win32")).toThrow(/already used/),
   );

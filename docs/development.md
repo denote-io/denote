@@ -1487,8 +1487,11 @@ one upstream module, not a main-thread chunk.
 
 The frontend bundle integration tests run real in-memory Vite builds with a
 file-local 30-second timeout so full-suite worker contention does not exhaust
-the ordinary five-second deadline. Other test deadlines and byte limits stay
-unchanged.
+their deadline. Every other test has the same 30 seconds from `vite.config.ts`,
+and `src/test/setup.ts` gives each Testing Library query up to 10. Queries return
+as soon as they match, so these only bound a stuck test. Do not add shorter
+timeouts to single tests: a cold render on the slowest CI runner exceeds one
+second. Byte limits stay unchanged.
 
 ```bash
 npx vitest run scripts/frontend-bundle.test.ts \
@@ -1812,7 +1815,8 @@ Last vendored-library check: **2026-12-18**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
 compatible upstream fix was found.** crates.io still lists notification 2.8.1,
 opener 2.7.3, and single-instance 2.5.5 as the newest stable releases, and they
-still require zbus `^5`, `^5.9`, and `^5.9`. Pull requests
+still require zbus `^5`, `^5.9`, and `^5.9`. A second check the same day found the
+same versions, open pull requests, and RustSec snapshot. Pull requests
 [#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759),
 [#3792](https://github.com/tauri-apps/plugins-workspace/pull/3792), and
 [#3725](https://github.com/tauri-apps/plugins-workspace/pull/3725) and

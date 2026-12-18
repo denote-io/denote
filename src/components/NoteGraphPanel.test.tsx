@@ -530,7 +530,6 @@ describe("NoteGraphPanel", () => {
 
     await waitFor(
       () => expect(indexNoteGraph).toHaveBeenCalledTimes(2),
-      { timeout: 2_000 },
     );
     expect(indexNoteGraph.mock.calls[0]?.[2]).toMatchObject({
       mode: "replace",
@@ -582,7 +581,6 @@ describe("NoteGraphPanel", () => {
 
     await waitFor(
       () => expect(indexNoteGraph).toHaveBeenCalledTimes(4),
-      { timeout: 2_000 },
     );
     expect(
       indexNoteGraph.mock.calls.map((call) => call[2].mode),
