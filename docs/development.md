@@ -2416,6 +2416,15 @@ their architectures and minimum-OS settings remain unchanged. Use only
 [supported runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners),
 not invented floating Intel-macOS or ARM-Linux aliases.
 
+The CI macOS job runs on `macos-26-intel`. GitHub cancels a job that gets no
+runner within 15 minutes, which a workflow cannot change, and Apple Silicon
+capacity [runs out often](https://github.com/actions/runner-images/issues/15291)
+(checked 2026-12-18). Intel runners are affected only occasionally. CI therefore
+does not test on Apple Silicon: run the Rust tests on an Apple Silicon Mac before
+changing architecture-specific code. The release workflow still builds on
+`macos-latest`; if it is cancelled with "not acquired by Runner", re-run its
+failed jobs.
+
 The validation job runs `npm run fetch:plugins` before the tests, verifying every
 catalog archive's size, SHA-256 digest, manifest, and guide at its plugin
 repository release, then runs `check:plugins`. Denote releases do not rehost
