@@ -151,6 +151,8 @@ more detail and examples.
   as a real line-leading blockquote.
 - Treat angle-bracket comparisons, hearts, and placeholders in `.md` as standard
   Markdown text; keep `.mdx` and `.jsx` as non-executing JSX-highlighted source.
+- Clean up stray backslashes and HTML tags that keep a note in Source with
+  **Sanitize**, which saves only a result Rich view can read.
 - Render canonical `<!-- toc -->` / `<!-- /toc -->` link lists as tables of
   contents and preserve their generator markers across Rich and Source edits.
 - Render safe `<details>` / `<summary>` disclosure blocks with Markdown content.

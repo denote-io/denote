@@ -54,6 +54,26 @@ async function selectRichText(page: Page, phrase: string) {
   }).toPass({ timeout: 5000 });
 }
 
+test("Sanitize opens a source-only note in Rich and resets one it cannot clean", async ({ page }) => {
+  const note = () => page.evaluate(() => window.__DENOTE_AUTHORING__.documents["Authoring.md"]);
+  const messy = "\\- A <u>synthetic</u> item\n\n\\*\\*Bold\\*\\* words\n\nText[^1]\n";
+  await page.evaluate((source) => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = source; }, messy);
+  await page.getByRole("button", { name: "Authoring.md", exact: true }).click();
+  await page.getByRole("button", { name: "Sanitize", exact: true }).click();
+  const result = page.getByRole("region", { name: "Sanitize result for Authoring.md" });
+  await expect(result).toContainText("Line 5 contains a footnote.");
+  await expect(page.locator(".cm-content:visible")).toContainText("**Bold** words");
+  await result.getByRole("button", { name: "Reset file" }).click();
+  await expect(result).toBeHidden();
+  await expect(page.locator(".cm-content:visible")).toContainText("<u>synthetic</u>");
+  expect(await note()).toBe(messy);
+
+  await page.locator(".cm-content:visible").fill(messy.replace("[^1]", ""));
+  await page.getByRole("button", { name: "Sanitize", exact: true }).click();
+  await expect(page.locator(".denote-editor-content:visible strong")).toHaveText("Bold");
+  await expect.poll(note).toBe("- A synthetic item\n\n**Bold** words\n\nText\n");
+});
+
 test("Rich edits and autosave preserve literal equals signs, trailing spaces, tabs, and hard breaks", async ({ page }) => {
   const source = "= literal. \t\n\nKept. \n\nHard break.  \nNext line.\t\n\nEdit here";
   await page.evaluate((source) => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = source; }, source);

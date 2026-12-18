@@ -95,6 +95,7 @@ import { PaneDockOverlay } from "./components/PaneDockOverlay";
 import { PaneResizer } from "./components/PaneResizer";
 import { SidebarResizer } from "./components/SidebarResizer";
 import { DiskConflictBanner } from "./components/DiskConflictBanner";
+import { SanitizeBanner } from "./components/SanitizeBanner";
 import { DiskVersionDialog } from "./components/DiskVersionDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import type { MarkdownEditorDiagnostic } from "./components/MarkdownEditor";
@@ -386,6 +387,10 @@ import {
 } from "./lib/links";
 import { listenForAppLinks } from "./lib/appLinks";
 import { markdownErrorSourceIdentity } from "./lib/markdownErrors";
+import {
+  useMarkdownSanitizer,
+  withoutSanitizeAttempt,
+} from "./lib/useMarkdownSanitizer";
 import {
   bytesToBase64,
   decodeBase64Bytes,
@@ -4345,6 +4350,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         window.clearTimeout(timer);
         saveTimers.current.delete(path);
       }
+      // Nothing but the user's own choice may write an undecided attempt.
+      if (tabsRef.current.some((tab) => tab.path === path && tab.sanitizeAttempt)) {
+        commitTabs((current) =>
+          current.map((tab) =>
+            tab.path === path ? withoutSanitizeAttempt(tab) : tab,
+          ),
+        );
+      }
       await editQueues.current.get(path);
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const pending = saveQueues.current.get(path);
@@ -4363,8 +4376,19 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       showError(`Unable to settle concurrent edits for ${path}. Try again.`);
       return false;
     },
-    [drafts, saveTab, showError],
+    [commitTabs, drafts, saveTab, showError],
   );
+
+  const sanitizer = useMarkdownSanitizer({
+    tabsRef,
+    workspaceLockedRef,
+    commitTabs,
+    flushTab,
+    saveTab,
+    clearMarkdownError,
+    setStatus,
+    showError,
+  });
 
   /**
    * Settles every tab before the workspace changes. A tab that cannot reach its
@@ -5724,6 +5748,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             ? {
                 ...tab,
                 content,
+                sanitizeAttempt: undefined,
                 saveState:
                   content === tab.savedContent ? "saved" : ("dirty" as const),
                 editRecorded:
@@ -10964,6 +10989,12 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             }
             onViewModeChange={updateMarkdownViewMode}
             onImageUpload={uploadAttachment}
+            onSanitize={
+              paneTab.sanitizeAttempt
+                ? undefined
+                : () => void sanitizer.sanitize(paneTab.path)
+            }
+            onImported={(error) => sanitizer.imported(paneTab.path, error)}
           />
         ) : (
           <>
@@ -12126,6 +12157,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                         onAction={(action) =>
                           void externalChanges.resolve(paneActiveTab.path, action)
                         }
+                      />
+                    ) : null}
+                    {paneActiveTab?.sanitizeAttempt ? (
+                      <SanitizeBanner
+                        tab={paneActiveTab}
+                        disabled={workspaceLocked}
+                        onKeep={() => sanitizer.keep(paneActiveTab.path)}
+                        onReset={() => sanitizer.reset(paneActiveTab.path)}
                       />
                     ) : null}
                     <ErrorBoundary

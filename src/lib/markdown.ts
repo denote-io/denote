@@ -1128,6 +1128,21 @@ function maskSupportedDetailsTags(
   );
 }
 
+/** Blanks the HTML and link definitions Rich mode can show, keeping offsets. */
+export function maskSupportedRichMarkup(
+  markdown: string,
+  parse: MarkdownParser,
+): string {
+  const masked = maskSupportedDetailsTags(
+    maskReferenceDefinitions(markdown, parse),
+    parse,
+  );
+  // Next to collapsible details, no other HTML can be shown.
+  return hasSupportedDetailsMarkdown(markdown, parse)
+    ? masked
+    : maskSafeRichHtml(masked, parse);
+}
+
 interface RichDetailsBlock {
   start: number;
   end: number;

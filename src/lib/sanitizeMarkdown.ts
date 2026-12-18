@@ -1,0 +1,264 @@
+import { maskSupportedRichMarkup } from "./markdown";
+import { createMarkdownParser, type MarkdownParser } from "./markdownParser";
+import { markdownCodeRanges } from "./mdxCompatibility";
+import {
+  isSafeRichHtmlImageSrc,
+  isSafeRichHtmlLinkHref,
+} from "./safeRichHtml";
+
+const DELIMITERS: Record<string, string> = {
+  b: "**",
+  strong: "**",
+  i: "*",
+  em: "*",
+  s: "~~",
+  del: "~~",
+  strike: "~~",
+  code: "`",
+};
+
+/**
+ * Tags whose text reads the same without them. Anything else, such as a table
+ * or a script, stays in the source because removing it would lose content.
+ */
+const REMOVABLE_TAGS = new Set(
+  "abbr address article aside big center cite dfn div figcaption figure font footer header ins kbd main mark nav nobr p q samp section small span sub sup time tt u var wbr".split(
+    " ",
+  ),
+);
+
+const SUPERSCRIPT = digits("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻");
+const SUBSCRIPT = digits("₀₁₂₃₄₅₆₇₈₉₊₋");
+
+const TAG =
+  /<(\/?)([a-z][a-z0-9]*)((?:\s+[a-z_:@][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/gi;
+const AUTOLINK =
+  /<((?:https?:\/\/|mailto:|tel:)[^<>\s]+|[^<>\s@:/]+@[^<>\s@]+)>/gi;
+
+interface Tag {
+  start: number;
+  end: number;
+  closing: boolean;
+  name: string;
+  attributes: string;
+}
+
+interface Edit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/**
+ * Removes the stray escapes and HTML tags that keep a note in Source mode.
+ * Code and frontmatter are left alone. The result can still hold syntax Rich
+ * mode does not support, so check it before saving.
+ */
+export function sanitizeMarkdown(markdown: string): string {
+  const parse = createMarkdownParser();
+  return removeMarkup(removeEscapes(markdown, parse), parse);
+}
+
+function removeEscapes(markdown: string, parse: MarkdownParser): string {
+  const isCode = codeLookup(markdown, parse);
+  return markdown.replace(
+    /(\\+)(?=[-`*<]|#[\p{L}\p{N}\p{M}_/-])/gu,
+    (slashes: string, _group: string, offset: number) =>
+      // An even run is made of literal backslashes and escapes nothing.
+      slashes.length % 2 === 0 || isCode(offset) ? slashes : "",
+  );
+}
+
+function removeMarkup(markdown: string, parse: MarkdownParser): string {
+  if (!markdown.includes("<")) return markdown;
+  const masked = maskSupportedRichMarkup(markdown, parse);
+  const isCode = codeLookup(markdown, parse);
+  const edits: Edit[] = [];
+  for (const match of masked.matchAll(AUTOLINK)) {
+    const target = match[1];
+    if (
+      isCode(match.index) ||
+      isLinkDestination(markdown, match.index) ||
+      /[()[\]]/.test(target)
+    ) {
+      continue;
+    }
+    const href = /^(?:https?|mailto|tel):/i.test(target)
+      ? target
+      : `mailto:${target}`;
+    edits.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      text: `[${target}](${href})`,
+    });
+  }
+
+  const open: Tag[] = [];
+  for (const match of masked.matchAll(TAG)) {
+    if (isCode(match.index) || isLinkDestination(markdown, match.index)) {
+      continue;
+    }
+    const tag: Tag = {
+      start: match.index,
+      end: match.index + match[0].length,
+      closing: match[1] === "/",
+      name: match[2].toLowerCase(),
+      attributes: match[3],
+    };
+    if (tag.name === "br") {
+      edits.push(lineBreakEdit(markdown, tag));
+    } else if (tag.name === "img") {
+      const image = imageMarkdown(tag);
+      if (image !== null) edits.push({ ...tag, text: image });
+    } else if (!tag.closing) {
+      open.push(tag);
+    } else {
+      const index = open.map((item) => item.name).lastIndexOf(tag.name);
+      if (index >= 0) {
+        const [opening] = open.splice(index, 1);
+        edits.push(...pairEdits(markdown, opening, tag));
+      } else if (isRemovable(tag)) {
+        edits.push({ ...tag, text: "" });
+      }
+    }
+  }
+  for (const tag of open) {
+    if (isRemovable(tag)) edits.push({ ...tag, text: "" });
+  }
+  return applyEdits(markdown, edits);
+}
+
+/** Whether an angle bracket wraps a link target, as in `[text](<a b.md>)`. */
+function isLinkDestination(markdown: string, offset: number): boolean {
+  return /\]\(\s*$/.test(markdown.slice(Math.max(0, offset - 16), offset));
+}
+
+function isRemovable({ name, attributes }: Tag): boolean {
+  return (
+    REMOVABLE_TAGS.has(name) ||
+    name in DELIMITERS ||
+    /^h[1-6]$/.test(name) ||
+    (name === "a" && attribute(attributes, "href") === null)
+  );
+}
+
+function pairEdits(markdown: string, opening: Tag, closing: Tag): Edit[] {
+  const { name } = opening;
+  const inner = markdown.slice(opening.end, closing.start);
+  const replace = (before: string, after: string): Edit[] => [
+    { ...opening, text: before },
+    { ...closing, text: after },
+  ];
+  const href = name === "a" ? attribute(opening.attributes, "href") : null;
+  if (href !== null) {
+    return isSafeRichHtmlLinkHref(href) && isPlainDestination(href) && inner.trim()
+      ? replace("[", `](${href})`)
+      : [];
+  }
+  if (!isRemovable(opening)) return [];
+  if (/^h[1-6]$/.test(name) && startsLine(markdown, opening.start)) {
+    return replace(`${"#".repeat(Number(name[1]))} `, "");
+  }
+  const script =
+    name === "sup" ? SUPERSCRIPT : name === "sub" ? SUBSCRIPT : null;
+  if (script && inner && [...inner].every((character) => script.has(character))) {
+    return [
+      {
+        start: opening.start,
+        end: closing.end,
+        text: [...inner].map((character) => script.get(character)).join(""),
+      },
+    ];
+  }
+  const delimiter = DELIMITERS[name];
+  const fits =
+    delimiter !== undefined &&
+    /^\S(?:[\s\S]*\S)?$/.test(inner) &&
+    !/\n[ \t]*\r?\n/.test(inner) &&
+    !(delimiter === "`" ? /[`<]/ : /^[*~]|[*~]$/).test(inner);
+  return fits ? replace(delimiter, delimiter) : replace("", "");
+}
+
+function lineBreakEdit(markdown: string, tag: Tag): Edit {
+  const lineStart = markdown.lastIndexOf("\n", tag.start - 1) + 1;
+  const before = markdown.slice(lineStart, tag.start);
+  const after = /^[ \t]*(\r?\n|$)?([ \t]*(?:\r?\n|$))?/.exec(
+    markdown.slice(tag.end),
+  )!;
+  if (!before.trim() || (after[1] !== undefined && after[2] !== undefined)) {
+    return { ...tag, text: "" };
+  }
+  // A table row and a heading each end at the line break.
+  if (/^\s*(?:\||#{1,6}\s)/.test(before) || markdown.slice(tag.end).split("\n", 1)[0].includes("|")) {
+    return { ...tag, text: " " };
+  }
+  const newline = markdown.includes("\r\n") ? "\r\n" : "\n";
+  return after[1] !== undefined
+    ? { ...tag, text: "\\" }
+    : { start: tag.start, end: tag.end + after[0].length, text: `\\${newline}` };
+}
+
+function imageMarkdown({ attributes }: Tag): string | null {
+  const source = attribute(attributes, "src");
+  if (
+    source === null ||
+    !isSafeRichHtmlImageSrc(source) ||
+    !isPlainDestination(source)
+  ) {
+    return null;
+  }
+  const alt = (attribute(attributes, "alt") ?? "").replace(/[[\]\\]/g, "\\$&");
+  return `![${alt}](${source})`;
+}
+
+function attribute(attributes: string, name: string): string | null {
+  const match = new RegExp(
+    `\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"']+))`,
+    "i",
+  ).exec(attributes);
+  return match ? (match[1] ?? match[2] ?? match[3]) : null;
+}
+
+function isPlainDestination(value: string): boolean {
+  return /^[^\s()<>\\]+$/.test(value);
+}
+
+function startsLine(markdown: string, offset: number): boolean {
+  return !markdown
+    .slice(markdown.lastIndexOf("\n", offset - 1) + 1, offset)
+    .trim();
+}
+
+function digits(characters: string): Map<string, string> {
+  return new Map(
+    [...characters].map((character, index) => ["0123456789+-"[index], character]),
+  );
+}
+
+function codeLookup(
+  markdown: string,
+  parse: MarkdownParser,
+): (offset: number) => boolean {
+  const ranges = markdownCodeRanges(markdown, parse).sort(
+    (left, right) => left[0] - right[0],
+  );
+  let index = 0;
+  let previous = 0;
+  return (offset) => {
+    if (offset < previous) index = 0;
+    previous = offset;
+    while (index < ranges.length && ranges[index][1] <= offset) index += 1;
+    return index < ranges.length && ranges[index][0] <= offset;
+  };
+}
+
+function applyEdits(markdown: string, edits: Edit[]): string {
+  let result = "";
+  let cursor = 0;
+  for (const edit of edits.sort((left, right) => left.start - right.start)) {
+    if (edit.start < cursor) continue;
+    result += markdown.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
+  }
+  return result + markdown.slice(cursor);
+}

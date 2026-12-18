@@ -2922,6 +2922,41 @@ describe("MarkdownEditor links", () => {
     expect(container.querySelector(".safe-rich-html")).toBeNull();
   });
 
+  it("offers Sanitize only for editable source-only notes and reports the import", async () => {
+    const onSanitize = vi.fn();
+    const onImported = vi.fn();
+    const editor = (markdown: string, readOnly: boolean) => (
+      <MarkdownEditor
+        key={markdown + readOnly}
+        notePath="note.md"
+        markdown={markdown}
+        lineEnding="lf"
+        displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
+        preferredViewMode="rich-text"
+        readOnly={readOnly}
+        onChange={vi.fn()}
+        onError={vi.fn()}
+        onLinkOpen={vi.fn()}
+        onViewModeChange={vi.fn()}
+        onImageUpload={vi.fn()}
+        onSanitize={onSanitize}
+        onImported={onImported}
+      />
+    );
+    const { rerender } = render(editor("A <u>word</u>", false));
+    fireEvent.click(await screen.findByRole("button", { name: "Sanitize" }));
+    expect(onSanitize).toHaveBeenCalledOnce();
+
+    rerender(editor("A <u>word</u>", true));
+    await screen.findByText("Source only: HTML or an angle-bracket link on line 1");
+    expect(screen.queryByRole("button", { name: "Sanitize" })).toBeNull();
+
+    onImported.mockClear();
+    rerender(editor("A word", false));
+    await waitFor(() => expect(onImported).toHaveBeenCalledWith(null));
+    expect(screen.queryByRole("button", { name: "Sanitize" })).toBeNull();
+  });
+
   it("surfaces safe local HTML image loading failures", async () => {
     const readImage = vi
       .spyOn(api, "readImageDataUrl")

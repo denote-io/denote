@@ -496,6 +496,8 @@ export interface EditorTab {
   diskState?: TabDiskState;
   /** A missing or unreadable file that Git may still hold. */
   gitRestorable?: boolean;
+  /** A sanitized version on screen that has not been accepted or saved. */
+  sanitizeAttempt?: { original: string; failure?: string };
   transient?: "diff" | "note-graph";
   noteGraph?: {
     pluginId: string;

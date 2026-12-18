@@ -658,6 +658,74 @@ async function openConflict(changes: Partial<DiskPathStatus> = { contentHash: "o
   return screen.findByRole("region", { name: "File status for draft.txt" }, AUTOSAVE_WAIT);
 }
 
+async function openSourceOnly(content: string) {
+  const snapshot = workspaceSnapshot([fileNode("messy.md", "markdown")]);
+  mockApi.getLastVault.mockResolvedValue(snapshot);
+  mockApi.refreshVault.mockResolvedValue(snapshot);
+  mockApi.readNote.mockImplementation(async (path: string) => ({
+    path, content, contentHash: "messy-hash", encoding: "utf8", lineEnding: "lf", stats: noteStats(),
+  }));
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "Open messy.md" }));
+  return screen.findByRole("button", { name: "Sanitize" });
+}
+
+describe("sanitizing a source-only note", () => {
+  beforeEach(resetApp);
+
+  it("saves the cleaned note once Rich view can read it", async () => {
+    const button = await openSourceOnly("\\- one <u>two</u>\n");
+    expect(mockApi.saveNote).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    await waitFor(() => expect(mockApi.saveNote).toHaveBeenCalledWith(
+      "messy.md", "- one two\n", "utf8", "lf", "sanitize", "messy-hash",
+    ));
+    expect(mockApi.saveNote).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Sanitize" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /Sanitize result/ })).not.toBeInTheDocument();
+  });
+
+  it("does not save an incomplete result, and resets it", async () => {
+    await userEvent.click(await openSourceOnly("<u>one</u>\n\nText[^1]\n"));
+    const banner = await screen.findByRole("region", { name: "Sanitize result for messy.md" });
+    expect(banner).toHaveTextContent("Line 3 contains a footnote.");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+    expect(mockApi.saveNote).not.toHaveBeenCalled();
+
+    await userEvent.click(within(banner).getByRole("button", { name: "Reset file" }));
+    expect(await screen.findByText(/HTML or an angle-bracket link on line 1|a footnote on line 3/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sanitize" })).toBeInTheDocument();
+    expect(banner).not.toBeInTheDocument();
+    expect(mockApi.saveNote).not.toHaveBeenCalled();
+  });
+
+  it("saves an incomplete result only when asked to keep it", async () => {
+    await userEvent.click(await openSourceOnly("<u>one</u>\n\nText[^1]\n"));
+    await userEvent.click(await screen.findByRole("button", { name: "Keep changes" }));
+    await waitFor(() => expect(mockApi.saveNote).toHaveBeenCalledWith(
+      "messy.md", "one\n\nText[^1]\n", "utf8", "lf", "sanitize", "messy-hash",
+    ));
+  });
+
+  it("drops an undecided result when the tab closes", async () => {
+    await userEvent.click(await openSourceOnly("<u>one</u>\n\nText[^1]\n"));
+    await screen.findByRole("button", { name: "Reset file" });
+    await userEvent.click(screen.getByRole("button", { name: "Close messy.md" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Close messy.md" })).not.toBeInTheDocument();
+    });
+    expect(mockApi.saveNote).not.toHaveBeenCalled();
+  });
+
+  it("says so when there is nothing it can clean", async () => {
+    await userEvent.click(await openSourceOnly("Text[^1]\n"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Sanitize found nothing it can clean in messy.md. Line 1 contains a footnote.",
+    );
+    expect(screen.queryByRole("button", { name: "Reset file" })).not.toBeInTheDocument();
+  });
+});
+
 describe("changes made outside Denote", () => {
   beforeEach(resetApp);
 

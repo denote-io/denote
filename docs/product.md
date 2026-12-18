@@ -197,6 +197,11 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   inside. A separately validated README-style subset of paragraphs, headings,
   links, strong text, and local or HTTP(S) images renders as atomic Rich blocks
   while preserving its raw source exactly. Other raw HTML remains source-only.
+- A source-only note offers **Sanitize** beside its reason. It runs only on
+  request, removes stray escapes and unsupported text-level HTML outside code
+  and frontmatter, and saves only when Rich mode imports the result. Otherwise
+  the result stays unsaved until the user keeps, edits, or resets it. Syntax
+  whose removal would lose content is left in place.
 - Markdown thematic breaks render as consistent full-width document separators.
 - In Rich mode, typing a third dash after `--` converts that paragraph to a
   thematic break and leaves the caret in a new paragraph.

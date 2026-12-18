@@ -2599,6 +2599,13 @@ non-history CodeMirror transaction; subsequent Source edits replace or
 invalidate the snapshot so explicit marker deletion remains authoritative.
 Other HTML comments stay source-only.
 
+**Sanitize** (`src/lib/sanitizeMarkdown.ts`) edits source offsets outside code,
+frontmatter, and markup Rich mode already supports. `useMarkdownSanitizer.ts`
+first saves pending edits, then shows the result with `sanitizeAttempt` set on
+the tab and no save scheduled. The remounted editor reports whether MDXEditor
+imported it; only then is it saved. While an attempt is undecided, `flushTab`
+restores the original, so closing, quitting, and Git actions never write it.
+
 Rendered headings receive deterministic Unicode-aware IDs; duplicates add
 numeric suffixes. Internal fragment navigation retries while a newly opened
 editor renders, highlights the rich heading when available, and otherwise

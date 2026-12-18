@@ -175,6 +175,7 @@ const viewModePreferencePlugin = realmPlugin<{
   isSourceForced?: () => boolean;
   suppressPersistence?: () => boolean;
   onModeChange?: (mode: MarkdownViewMode) => void;
+  onImported?: (error: string | null) => void;
 }>({
   init(realm, params) {
     let ready = false;
@@ -223,12 +224,12 @@ const viewModePreferencePlugin = realmPlugin<{
     });
   },
   postInit(realm, params) {
+    const failure = realm.getValue(markdownProcessingError$);
     realm.pub(
       viewMode$,
-      realm.getValue(markdownProcessingError$)
-        ? "source"
-        : (params?.mode ?? "rich-text"),
+      failure ? "source" : (params?.mode ?? "rich-text"),
     );
+    params?.onImported?.(failure?.error ?? null);
   },
 });
 
@@ -409,6 +410,10 @@ interface MarkdownEditorProps {
   onLinkOpen: (href: string, text: string) => void;
   onViewModeChange: (mode: MarkdownViewMode) => void;
   onImageUpload: (notePath: string, file: File) => Promise<string>;
+  /** Cleans up source-only Markdown. Omit it to hide the button. */
+  onSanitize?: () => void;
+  /** Reports whether Rich mode could read the Markdown this editor opened with. */
+  onImported?: (error: string | null) => void;
 }
 
 export interface MarkdownEditorDiagnostic {
@@ -449,6 +454,8 @@ export const MarkdownEditor = forwardRef<
     onLinkOpen,
     onViewModeChange,
     onImageUpload,
+    onSanitize,
+    onImported,
   },
   ref,
 ) {
@@ -560,8 +567,8 @@ export const MarkdownEditor = forwardRef<
   const initialPreferredViewMode = useRef(preferredViewMode).current;
   const onLinkOpenRef = useRef(onLinkOpen);
   onLinkOpenRef.current = onLinkOpen;
-  const callbacksRef = useRef({ onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared });
-  callbacksRef.current = { onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared };
+  const callbacksRef = useRef({ onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported });
+  callbacksRef.current = { onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported };
   const onCodeBlockError = useCallback(
     (caught: unknown) => callbacksRef.current.onError(errorMessage(caught)),
     [],
@@ -590,6 +597,8 @@ export const MarkdownEditor = forwardRef<
     );
   const forceSource =
     projectSourceMode || sourceOnly || displayGuidesForceSource;
+  const canSanitize =
+    sourceOnly && !projectSourceMode && !readOnly && onSanitize !== undefined;
   const previousCommittedForceSource = useRef(forceSource);
   const [restorePreferredViewMode, setRestorePreferredViewMode] = useState(false);
   const clearPreferredViewModeRestoration = useCallback(
@@ -778,6 +787,7 @@ export const MarkdownEditor = forwardRef<
           searchForcedSourceRef.current ||
           transientViewModeChangeRef.current,
         onChange: (mode) => callbacksRef.current.onViewModeChange(mode),
+        onImported: (error) => callbacksRef.current.onImported?.(error),
         onErrorCleared: () => callbacksRef.current.onMarkdownErrorCleared?.(),
         onModeChange: (mode) => {
           sourceChangePendingRef.current = false;
@@ -807,6 +817,16 @@ export const MarkdownEditor = forwardRef<
               <span className="editor-source-mode-label">
                 {sourceLock.status}
               </span>
+              {canSanitize ? (
+                <button
+                  type="button"
+                  className="secondary-button editor-sanitize-button"
+                  title="Remove stray backslashes and unsupported HTML tags"
+                  onClick={() => callbacksRef.current.onSanitize?.()}
+                >
+                  Sanitize
+                </button>
+              ) : null}
               {emoji && emojiPickers.length > 0 ? (
                 <>
                   <Separator />
@@ -897,6 +917,7 @@ export const MarkdownEditor = forwardRef<
       }),
     ],
     [
+      canSanitize,
       displayExtensions,
       codeBlockEditorDescriptors,
       clearPreferredViewModeRestoration,

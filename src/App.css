@@ -1252,6 +1252,14 @@ button:disabled {
   font-weight: 650;
 }
 
+.editor-source-mode-label:has(+ .editor-sanitize-button) {
+  margin-right: 0;
+}
+
+.editor-sanitize-button {
+  margin-right: auto;
+}
+
 .editor-disabled-modes {
   display: inline-flex;
   align-items: center;

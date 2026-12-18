@@ -132,6 +132,7 @@ export function reloadedTab(tab: EditorTab, fresh: EditorTab): EditorTab {
     saveState: "saved",
     diskState: undefined,
     gitRestorable: undefined,
+    sanitizeAttempt: undefined,
   };
 }
 

@@ -123,6 +123,23 @@ Denote shows the reason and line above the source, for example **Source only:
 a footnote on line 12**. Rich view would lose or change that syntax, so the note
 stays editable as Markdown. Remove or rewrite the named syntax to use Rich view.
 
+Select **Sanitize** next to the message to clean the note up. It:
+
+- removes stray backslashes before `-`, `` ` ``, `*`, `<`, and hashtags
+- turns simple HTML, such as bold, italic, links, images, headings, and line
+  breaks, into Markdown
+- removes other text tags, such as `<u>`, and keeps their text
+
+Code and frontmatter stay as they are. Sanitize never runs by itself. Denote
+saves the result only if Rich view can read it. Otherwise it names the line that
+is still in the way: **Reset file** brings the note back, **Keep changes** saves
+the partial result, and editing the note also keeps it. Closing the note without
+choosing resets it. Tables, scripts, comments, footnotes, and math are never
+removed.
+
+A backslash can be deliberate, as in `\*not italic\*`. Check the result, and use
+the note's history to go back after a save.
+
 ## Sync reports a problem
 
 | Symptom | What to do |
