@@ -171,7 +171,7 @@ jobs:
             --package tauri-plugin-notification --lib linux_backport
 
       - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml -p denote -p denote-core
 
       - name: Rust check
         run: cargo check --manifest-path src-tauri/Cargo.toml
