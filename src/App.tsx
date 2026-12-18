@@ -94,6 +94,8 @@ import { OutlineResizer } from "./components/OutlineResizer";
 import { PaneDockOverlay } from "./components/PaneDockOverlay";
 import { PaneResizer } from "./components/PaneResizer";
 import { SidebarResizer } from "./components/SidebarResizer";
+import { DiskConflictBanner } from "./components/DiskConflictBanner";
+import { DiskVersionDialog } from "./components/DiskVersionDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import type { MarkdownEditorDiagnostic } from "./components/MarkdownEditor";
 import type { AuthoringEditorBinding } from "./lib/authoring";
@@ -157,6 +159,16 @@ import { VaultUnlockScreen } from "./components/VaultUnlockScreen";
 import { VaultSwitcherDialog } from "./components/VaultSwitcherDialog";
 import { Welcome } from "./components/Welcome";
 import { api, errorMessage } from "./lib/api";
+import {
+  diskDifference,
+  inspectPaths,
+  inspectSettledPaths,
+  isParked,
+  reloadedTab,
+} from "./lib/diskState";
+import { kindFromPath } from "./lib/fileKind";
+import { useExternalChanges } from "./lib/useExternalChanges";
+import { useNoteDrafts } from "./lib/useNoteDrafts";
 import { useAppInactivityLock } from "./lib/useAppInactivityLock";
 import { systemPathForDisplay } from "./lib/systemPath";
 import {
@@ -398,6 +410,7 @@ import type {
 } from "./lib/sourceOutline";
 import type {
   EditorSearchNavigation,
+  DiskPathStatus,
   EditorTab,
   DocumentBatch,
   FileNode,
@@ -405,7 +418,6 @@ import type {
   HeadingItem,
   HistoryRevision,
   KnownVaultFile,
-  NoteDocument,
   PaneLayoutKind,
   ProjectConfiguration,
   ProjectRoot,
@@ -1134,6 +1146,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   const persistTabSessionRef = useRef<() => Promise<boolean>>(async () => true);
   const pendingTabSession = useRef<TabSessionState | null>(null);
   const restoringTabSession = useRef(false);
+  const pendingDraftRestore = useRef(false);
   const saveTimers = useRef(new Map<string, number>());
   const saveQueues = useRef(new Map<string, Promise<boolean>>());
   const saveGenerations = useRef(new Map<string, number>());
@@ -1153,7 +1166,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   const appLinkHandlerRef = useRef<(uri: string) => Promise<void>>(
     async () => {},
   );
-  const refreshExternalWorkspaceRef = useRef<() => Promise<void>>(
+  const refreshExternalWorkspaceRef = useRef<() => Promise<unknown>>(
     async () => {},
   );
   /**
@@ -1723,6 +1736,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     });
     setStatus("Action failed");
   }, []);
+  const drafts = useNoteDrafts(showError);
   const updateThemePreference = useCallback(
     (preference: ThemePreference) => {
       try {
@@ -2995,6 +3009,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             (saveGenerations.current.get(path) ?? 0) + 1,
           );
         }
+        drafts.clear();
         saveQueues.current.clear();
         editQueues.current.clear();
         viewModeQueues.current.clear();
@@ -3017,6 +3032,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       if (vaultLocked) {
         setStatus(`${snapshot.vaultName} is locked`);
       } else {
+        pendingDraftRestore.current = true;
         setStatus(`Opened ${snapshot.vaultName}`);
         const generation = vaultGeneration.current;
         if (snapshot.fromCache) {
@@ -3029,6 +3045,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     },
     [
       commitPaneState,
+      drafts,
       finishActionDialog,
       invalidateOpenRequests,
       queueVaultViewModeWrite,
@@ -4180,10 +4197,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           if ((saveGenerations.current.get(path) ?? 0) !== generation) {
             return true;
           }
+          const currentTab = tabsRef.current.find(
+            (tab) => tab.path === path,
+          );
           try {
-            const currentTab = tabsRef.current.find(
-              (tab) => tab.path === path,
-            );
             const outcome = await api.saveNote(
               path,
               content,
@@ -4207,10 +4224,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                       editRecorded:
                         tab.content === content ? false : tab.editRecorded,
                       stats: outcome.stats,
+                      diskState: undefined,
+                      gitRestorable: undefined,
                     }
                   : tab,
               ),
             );
+            await drafts.forget(path);
             if (currentTab?.kind === "image") {
               try {
                 const imageDataUrl = await api.readImageDataUrl(path);
@@ -4244,18 +4264,39 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             }
             return true;
           } catch (caught) {
+            let status: DiskPathStatus | undefined;
+            try {
+              status = (await inspectSettledPaths([path], [path])).get(path);
+            } catch (inspection) {
+              console.error(`Unable to inspect ${path}:`, inspection);
+            }
+            const difference = diskDifference(status, currentTab?.savedHash);
+            const kept = currentTab
+              ? await drafts.keep({ ...currentTab, content })
+              : false;
+            if ((saveGenerations.current.get(path) ?? 0) !== generation) {
+              return true;
+            }
             commitTabs((current) =>
               current.map((tab) =>
                 tab.path === path
                   ? {
                       ...tab,
                       saveState:
-                        tab.content === content ? "error" : ("dirty" as const),
+                        tab.content === content && kept
+                          ? "error"
+                          : ("dirty" as const),
+                      diskState: difference ?? "unwritable",
+                      gitRestorable: status?.inGitRepository,
                     }
                   : tab,
               ),
             );
-            showError(caught);
+            if (difference === null) {
+              showError(caught);
+            } else if (kept) {
+              setStatus(`${path} changed outside Denote. Your draft is kept.`);
+            }
             return false;
           }
         });
@@ -4271,6 +4312,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     [
       commitTabs,
       codeHost,
+      drafts,
       toolingHost,
       refreshIgnoredStatus,
       scheduleIndexRebuild,
@@ -4280,7 +4322,24 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   );
 
   const flushTab = useCallback(
-    async (path: string): Promise<boolean> => {
+    async (path: string, reportParked = true): Promise<boolean> => {
+      const unsaved = () => {
+        if (
+          reportParked &&
+          tabsRef.current.some(
+            (tab) =>
+              tab.path === path &&
+              isParked(tab) &&
+              // A failed write has already shown its own error.
+              tab.diskState !== "unwritable",
+          )
+        ) {
+          showError(
+            `${path} has a draft that is not in the file. Settle it in its tab, then try again.`,
+          );
+        }
+        return false;
+      };
       const timer = saveTimers.current.get(path);
       if (timer) {
         window.clearTimeout(timer);
@@ -4289,33 +4348,40 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       await editQueues.current.get(path);
       for (let attempt = 0; attempt < 5; attempt += 1) {
         const pending = saveQueues.current.get(path);
-        if (pending && !(await pending)) {
-          return false;
-        }
+        const settled = !pending || (await pending);
         const tab = tabsRef.current.find((candidate) => candidate.path === path);
+        if (!settled && (!tab || !isParked(tab) || drafts.isKept(tab))) {
+          return unsaved();
+        }
         if (!tab || tab.content === tab.savedContent) {
           return true;
         }
         if (!(await saveTab(path, tab.content, "flush"))) {
-          return false;
+          return unsaved();
         }
       }
       showError(`Unable to settle concurrent edits for ${path}. Try again.`);
       return false;
     },
-    [saveTab, showError],
+    [drafts, saveTab, showError],
   );
 
+  /**
+   * Settles every tab before the workspace changes. A tab that cannot reach its
+   * file does not hold up the others once its draft is stored.
+   */
   const flushAllTabs = useCallback(async (): Promise<boolean> => {
+    const draftKept = (path: string) =>
+      tabsRef.current.some((tab) => tab.path === path && drafts.isKept(tab));
     for (let attempt = 0; attempt < 5; attempt += 1) {
       for (const tab of [...tabsRef.current]) {
-        if (!(await flushTab(tab.path))) {
+        if (!(await flushTab(tab.path, false)) && !draftKept(tab.path)) {
           return false;
         }
       }
       if (
         tabsRef.current.every(
-          (tab) => tab.content === tab.savedContent,
+          (tab) => tab.content === tab.savedContent || drafts.isKept(tab),
         )
       ) {
         return true;
@@ -4323,7 +4389,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     }
     showError("Unable to settle concurrent workspace edits. Try again.");
     return false;
-  }, [flushTab, showError]);
+  }, [drafts, flushTab, showError]);
   flushAllTabsRef.current = flushAllTabs;
 
   const beginWorkspaceOperation = useCallback(async (): Promise<boolean> => {
@@ -4702,9 +4768,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       path: string,
       kind: EditorTab["kind"],
       title: string,
+      read = api.readNote,
     ): Promise<EditorTab> =>
       kind === "image"
-        ? Promise.all([api.readNote(path), api.readImageDataUrl(path)]).then(
+        ? Promise.all([read(path), api.readImageDataUrl(path)]).then(
             ([document, imageDataUrl]) => ({
               path,
               title,
@@ -4750,7 +4817,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               editRecorded: false,
               saveState: "saved" as const,
             }))
-          : api.readNote(path).then((document) => ({
+          : read(path).then((document) => ({
             path,
             title,
             kind,
@@ -5247,9 +5314,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         }
         if (
           tabHasUnsavedChanges(current) ||
+          current.diskState !== undefined ||
           pendingAttachmentInsertions.current.has(current.path)
         ) {
-          setStatus("Wait for the current file to finish saving before navigating");
+          setStatus(
+            current.diskState
+              ? "Settle the current file before navigating"
+              : "Wait for the current file to finish saving before navigating",
+          );
           return;
         }
         const target = tabHistoryTarget(current, direction);
@@ -5667,7 +5739,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             return true;
           })
           .catch((caught) => {
-            showError(caught);
+            // Statistics do not matter while the file itself is in question.
+            if (!tabsRef.current.some((tab) => tab.path === path && tab.diskState)) {
+              showError(caught);
+            }
             return false;
           });
         editQueues.current.set(path, editTask);
@@ -5688,6 +5763,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       }
       if (content === currentTab.savedContent) {
         saveTimers.current.delete(path);
+        void drafts.forget(path);
         return;
       }
       const timer = window.setTimeout(() => {
@@ -5696,7 +5772,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       }, 800);
       saveTimers.current.set(path, timer);
     },
-    [commitTabs, saveTab, showError],
+    [commitTabs, drafts, saveTab, showError],
   );
 
   const toggleTaskListItem = useCallback(
@@ -5892,6 +5968,21 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         const closingTabs = tabsRef.current.filter((tab) =>
           closing.has(tab.path),
         );
+        const unsaved = closingTabs.filter(tabHasUnsavedChanges);
+        if (
+          unsaved.length > 0 &&
+          !(await requestConfirmation({
+            title: unsaved.length === 1 ? "Discard draft" : "Discard drafts",
+            message: `${unsaved.map((tab) => tab.path).join(", ")} could not be saved. Closing discards what you typed there since the last save.`,
+            confirmLabel: "Discard",
+            dangerous: true,
+          }))
+        ) {
+          return;
+        }
+        for (const tab of unsaved) {
+          await drafts.forget(tab.path);
+        }
         const closedActivePath =
           activePathRef.current && closing.has(activePathRef.current)
             ? activePathRef.current
@@ -5945,7 +6036,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       beginWorkspaceOperation,
       cancelPendingPath,
       commitPaneState,
+      drafts,
       invalidateOpenRequests,
+      requestConfirmation,
       setWorkspaceLock,
       showError,
     ],
@@ -6310,117 +6403,123 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   }, [persistTabSession, tabLayoutKey, workspace]);
 
   /**
-   * Puts open tabs back in step with a refreshed working tree.
+   * Puts open tabs back in step with the files on disk.
    *
-   * Source-control callers flush every tab first, so all files reload. An
-   * external refresh preserves any path with unsaved changes, including a path
-   * removed while Denote was unfocused. Pane layout, tab order, groups, and
-   * each tab's language and view choices stay unchanged.
+   * A tab with unsaved changes never reloads. If its file differs, saving it
+   * again stores the draft and marks the tab so the user can decide. Pane
+   * layout, tab order, groups, and each tab's language and view choices stay
+   * unchanged.
    */
   const reloadOpenTabsFromDisk = useCallback(
     async (
       snapshot: WorkspaceSnapshot | null,
       reason: "source-control" | "external" = "source-control",
+      only?: ReadonlySet<string>,
     ): Promise<void> => {
-      const open = [...tabsRef.current];
+      // A placeholder tab has a synthetic path rather than a vault path, so
+      // there is nothing on disk to reload and nothing that can disappear.
+      const open = tabsRef.current.filter(
+        (tab) =>
+          !tab.placeholder && !tab.transient && (!only || only.has(tab.path)),
+      );
       if (open.length === 0) {
         return;
       }
-      const protectedPaths =
-        reason === "external"
-          ? new Set(
-              open
-                .filter((tab) => tabHasUnsavedChanges(tab))
-                .map((tab) => tab.path),
-            )
-          : new Set<string>();
-      const reloaded = new Map<
-        string,
-        | {
-            kind: "pdf";
-            contentHash: string;
-            pdfData: Uint8Array;
-            stats: EditorTab["stats"];
-          }
-        | {
-            kind: "note";
-            document: NoteDocument;
-            imageDataUrl?: string;
-          }
-      >();
+      const external = reason === "external";
+      const generation = vaultGeneration.current;
+      const inspect = external ? inspectSettledPaths : inspectPaths;
+      let statuses: Map<string, DiskPathStatus>;
+      try {
+        statuses = await inspect(
+          open.map((tab) => tab.path),
+          open.filter((tab) => tab.kind !== "pdf").map((tab) => tab.path),
+        );
+      } catch (caught) {
+        showError(caught);
+        return;
+      }
+      const reloaded = new Map<string, EditorTab>();
       const disappeared = new Set<string>();
+      const unreadable = new Set<string>();
+      const unsettled: string[] = [];
       for (const tab of open) {
-        // A placeholder tab has a synthetic path rather than a vault path, so
-        // there is nothing on disk to reload and nothing that can disappear.
+        const { path } = tab;
+        const status = statuses.get(path);
+        if (tabHasUnsavedChanges(tab)) {
+          if (tab.diskState || diskDifference(status, tab.savedHash)) {
+            unsettled.push(path);
+          }
+          continue;
+        }
         if (
-          tab.placeholder ||
-          tab.transient ||
-          reloaded.has(tab.path) ||
-          disappeared.has(tab.path) ||
-          protectedPaths.has(tab.path)
+          status?.state === "missing" ||
+          (!external && snapshot && !findNode(snapshot.tree, path))
+        ) {
+          disappeared.add(path);
+          continue;
+        }
+        if (status && status.state !== "file") {
+          unreadable.add(path);
+          continue;
+        }
+        if (
+          external &&
+          tab.kind !== "pdf" &&
+          !tab.diskState &&
+          !diskDifference(status, tab.savedHash)
         ) {
           continue;
         }
-        if (snapshot && !findNode(snapshot.tree, tab.path)) {
-          disappeared.add(tab.path);
-          continue;
-        }
-        if (reason === "source-control") {
-          cancelPendingPath(tab.path);
+        if (!external) {
+          cancelPendingPath(path);
         }
         try {
-          if (tab.kind === "pdf") {
-            const document = await api.readPdf(tab.path);
-            reloaded.set(tab.path, {
-              kind: "pdf",
-              contentHash: document.contentHash,
-              pdfData: decodeBase64Bytes(document.dataBase64),
-              stats: document.stats,
-            });
-            continue;
-          }
-          const document = await api.readNote(tab.path);
-          const imageDataUrl =
-            tab.kind === "image"
-              ? await api.readImageDataUrl(tab.path)
-              : undefined;
           reloaded.set(
-            tab.path,
-            imageDataUrl === undefined
-              ? { kind: "note", document }
-              : { kind: "note", document, imageDataUrl },
+            path,
+            await readEditorTab(path, tab.kind, tab.title, api.rereadNote),
           );
         } catch (caught) {
-          if (reason === "source-control") {
-            disappeared.add(tab.path);
+          if (external) {
+            console.error(`Unable to refresh open file ${path}:`, caught);
           } else {
-            console.error(
-              `Unable to refresh open file ${tab.path}:`,
-              caught,
-            );
+            disappeared.add(path);
           }
         }
       }
+      if (generation !== vaultGeneration.current) {
+        for (const tab of reloaded.values()) {
+          releaseEditorTabPdf(tab);
+        }
+        return;
+      }
+      const startedFrom = new Map(open.map((tab) => [tab.path, tab.savedHash]));
+      // A tab edited or saved while the files were read is newer than they are.
+      const untouched = (tab: EditorTab) =>
+        startedFrom.has(tab.path) &&
+        !tabHasUnsavedChanges(tab) &&
+        tab.savedHash === startedFrom.get(tab.path);
       let removedPaths: string[] = [];
-      const releasedPdfTabs = open.filter(
-        (tab) =>
-          tab.pdfData &&
-          (disappeared.has(tab.path) || reloaded.has(tab.path)),
-      );
       commitPaneState((current) => {
-        const protectedAtCommit =
-          reason === "external"
-            ? new Set(
-                current.panes
-                  .flatMap((pane) => pane.tabs)
-                  .filter((tab) => tabHasUnsavedChanges(tab))
-                  .map((tab) => tab.path),
-              )
-            : new Set<string>();
-        const removal = removePaneTabs(
-          current.panes,
-          (path) =>
-            disappeared.has(path) && !protectedAtCommit.has(path),
+        const shown = new Set(current.panes.map((pane) => pane.activePath));
+        const removable = new Set(
+          current.panes
+            .flatMap((pane) => pane.tabs)
+            .filter(
+              (tab) =>
+                disappeared.has(tab.path) &&
+                untouched(tab) &&
+                // The visible tab may hold the last copy of the note.
+                !(
+                  external &&
+                  shown.has(tab.path) &&
+                  tab.kind !== "pdf" &&
+                  tab.kind !== "image"
+                ),
+            )
+            .map((tab) => tab.path),
+        );
+        const removal = removePaneTabs(current.panes, (path) =>
+          removable.has(path),
         );
         removedPaths = removal.removedPaths;
         return {
@@ -6428,56 +6527,32 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           panes: removal.panes.map((pane) => ({
             ...pane,
             tabs: pane.tabs.map((tab) => {
-              if (protectedAtCommit.has(tab.path)) {
+              if (!untouched(tab)) {
                 return tab;
               }
-              const update = reloaded.get(tab.path);
-              if (!update) {
-                return tab;
-              }
-              if (update.kind === "pdf") {
+              const missing = disappeared.has(tab.path);
+              if (missing || unreadable.has(tab.path)) {
                 return {
                   ...tab,
-                  content: "",
-                  savedContent: "",
-                  savedHash: update.contentHash,
-                  encoding: "base64",
-                  lineEnding: "lf",
-                  stats: update.stats,
-                  pdfData: update.pdfData,
-                  pdfViewState: tab.pdfViewState ?? defaultPdfViewState(),
-                  readOnly: true,
-                  editorRevision: tab.editorRevision + 1,
-                  editRecorded: false,
-                  saveState: "saved" as const,
+                  diskState: missing
+                    ? ("missing" as const)
+                    : ("unreadable" as const),
+                  gitRestorable: statuses.get(tab.path)?.inGitRepository,
                 };
               }
-              const changed = update.document.content !== tab.savedContent;
-              return {
-                ...tab,
-                content: update.document.content,
-                savedContent: update.document.content,
-                savedHash: update.document.contentHash,
-                encoding: update.document.encoding,
-                lineEnding: update.document.lineEnding,
-                stats: update.document.stats,
-                ...(update.imageDataUrl === undefined
-                  ? {}
-                  : { imageDataUrl: update.imageDataUrl }),
-                pdfData: undefined,
-                pdfViewState: undefined,
-                editorRevision: changed
-                  ? tab.editorRevision + 1
-                  : tab.editorRevision,
-                editRecorded: false,
-                saveState: "saved" as const,
-              };
+              const fresh = reloaded.get(tab.path);
+              return fresh ? reloadedTab(tab, fresh) : tab;
             }),
           })),
         };
       });
-      for (const tab of releasedPdfTabs) {
-        releaseEditorTabPdf(tab);
+      for (const tab of [...open, ...reloaded.values()]) {
+        const shown = tabsRef.current.find(
+          (candidate) => candidate.path === tab.path,
+        );
+        if (tab.pdfData && shown?.pdfData !== tab.pdfData) {
+          releaseEditorTabPdf(tab);
+        }
       }
       for (const path of removedPaths) {
         cancelPendingPath(path);
@@ -6489,40 +6564,26 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           current !== null && removed.has(current) ? null : current,
         );
         setStatus(
-          reason === "source-control"
-            ? `Closed ${removedPaths.length} tab${
-                removedPaths.length === 1 ? "" : "s"
-              } whose file is not on this branch: ${removedPaths.join(", ")}`
-            : `Closed ${removedPaths.length} tab${
-                removedPaths.length === 1 ? "" : "s"
-              } whose file is no longer in this vault: ${removedPaths.join(", ")}`,
+          `Closed ${removedPaths.length} tab${
+            removedPaths.length === 1 ? "" : "s"
+          } whose file is ${
+            external ? "no longer in this vault" : "not on this branch"
+          }: ${removedPaths.join(", ")}`,
         );
       }
+      await Promise.all(
+        unsettled.map((path) => {
+          const tab = tabsRef.current.find(
+            (candidate) => candidate.path === path,
+          );
+          return tab && tabHasUnsavedChanges(tab)
+            ? saveTab(path, tab.content)
+            : true;
+        }),
+      );
     },
-    [cancelPendingPath, commitPaneState],
+    [cancelPendingPath, commitPaneState, readEditorTab, saveTab, showError],
   );
-
-  const refreshExternalWorkspace = useCallback(async () => {
-    if (
-      !workspace ||
-      workspaceLockedRef.current ||
-      closingWindow.current ||
-      (workspace.encryption.enabled && !workspace.encryption.unlocked)
-    ) {
-      return;
-    }
-    const generation = vaultGeneration.current;
-    const snapshot = await refreshAndReindex();
-    if (
-      !snapshot ||
-      generation !== vaultGeneration.current ||
-      workspaceLockedRef.current
-    ) {
-      return;
-    }
-    await reloadOpenTabsFromDisk(snapshot, "external");
-  }, [refreshAndReindex, reloadOpenTabsFromDisk, workspace]);
-  refreshExternalWorkspaceRef.current = refreshExternalWorkspace;
 
   const runSourceControlAction = useCallback(
     async (
@@ -7255,7 +7316,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           }
           const path = replacePrefix(tab.path);
           const renamedKind = kindFromPath(path);
-          const update = linkUpdates.get(path);
+          const update = isParked(tab) ? undefined : linkUpdates.get(path);
           const loadedPdf = loadedPdfs.get(path);
           const moved = rekeyTabNavigation(tab, replacePrefix);
           const changedFromPdf = tab.kind === "pdf" && renamedKind !== "pdf";
@@ -7446,7 +7507,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             }
             const path = replacePrefix(tab.path);
             const movedKind = kindFromPath(path);
-            const update = linkUpdates.get(path);
+            const update = isParked(tab) ? undefined : linkUpdates.get(path);
             const moved = rekeyTabNavigation(tab, replacePrefix);
             return {
               ...moved,
@@ -8289,7 +8350,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
 
         commitTabs((current) =>
           current.map((tab) => {
-            const replacement = applied.get(tab.path);
+            const replacement = isParked(tab) ? undefined : applied.get(tab.path);
             return replacement
               ? {
                   ...tab,
@@ -8346,12 +8407,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     ],
   );
 
-  const reloadActiveTab = useCallback(async () => {
-    if (!activeFileTab || workspaceLockedRef.current) {
+  const reloadTab = useCallback(async (path: string) => {
+    const target = tabsRef.current.find((tab) => tab.path === path);
+    if (!target || workspaceLockedRef.current) {
       return;
     }
     if (
-      activeFileTab.content !== activeFileTab.savedContent &&
+      tabHasUnsavedChanges(target) &&
       !(await requestConfirmation({
         title: "Reload from disk",
         message:
@@ -8363,90 +8425,24 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       return;
     }
     await acquireWorkspaceLock();
-    const path = activeFileTab.path;
     try {
       const timer = saveTimers.current.get(path);
       if (timer) {
         window.clearTimeout(timer);
         saveTimers.current.delete(path);
       }
-      const pendingSave = saveQueues.current.get(path);
-      if (pendingSave) {
-        await pendingSave;
-      }
+      await saveQueues.current.get(path);
       cancelPendingPath(path);
-      if (activeFileTab.kind === "pdf") {
-        const document = await api.readPdf(path);
-        const pdfData = decodeBase64Bytes(document.dataBase64);
-        const previousPdfData = activeFileTab.pdfData;
-        commitTabs((current) =>
-          current.map((tab) =>
-            tab.path === path
-              ? {
-                  ...tab,
-                  content: "",
-                  savedContent: "",
-                  savedHash: document.contentHash,
-                  encoding: "base64",
-                  lineEnding: "lf",
-                  pdfData,
-                  pdfViewState: tab.pdfViewState ?? defaultPdfViewState(),
-                  readOnly: true,
-                  editorRevision: tab.editorRevision + 1,
-                  editRecorded: false,
-                  saveState: "saved",
-                  stats: document.stats,
-                }
-              : tab,
-          ),
-        );
-        releasePdfBytes(previousPdfData);
-      } else if (activeFileTab.kind === "image") {
-        const [document, imageDataUrl] = await Promise.all([
-          api.readNote(path),
-          api.readImageDataUrl(path),
-        ]);
-
-        commitTabs((current) =>
-          current.map((tab) =>
-            tab.path === path
-              ? {
-                  ...tab,
-                  content: document.content,
-                  savedContent: document.content,
-                  savedHash: document.contentHash,
-                  encoding: document.encoding,
-                  lineEnding: document.lineEnding,
-                  imageDataUrl,
-                  editorRevision: tab.editorRevision + 1,
-                  editRecorded: false,
-                  saveState: "saved",
-                  stats: document.stats,
-                }
-              : tab,
-          ),
-        );
-      } else {
-        const document = await api.readNote(path);
-        commitTabs((current) =>
-          current.map((tab) =>
-            tab.path === path
-              ? {
-                  ...tab,
-                  content: document.content,
-                  savedContent: document.content,
-                  savedHash: document.contentHash,
-                  encoding: document.encoding,
-                  lineEnding: document.lineEnding,
-                  stats: document.stats,
-                  editorRevision: tab.editorRevision + 1,
-                  editRecorded: false,
-                  saveState: "saved",
-                }
-              : tab,
-          ),
-        );
-      }
+      const fresh = await readEditorTab(path, target.kind, target.title);
+      commitTabs((current) =>
+        current.map((tab) =>
+          tab.path === path
+            ? { ...reloadedTab(tab, fresh), editorRevision: tab.editorRevision + 1 }
+            : tab,
+        ),
+      );
+      releasePdfBytes(target.pdfData);
+      await drafts.forget(path);
       setStatus("Reloaded from disk");
       scheduleIndexRebuild([path]);
     } catch (caught) {
@@ -8455,16 +8451,46 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       setWorkspaceLock(false);
     }
   }, [
-    activeFileTab,
     acquireWorkspaceLock,
     cancelPendingPath,
     commitTabs,
+    drafts,
+    readEditorTab,
     requestConfirmation,
     scheduleIndexRebuild,
     setWorkspaceLock,
     showError,
   ]);
 
+  const externalChanges = useExternalChanges({
+    workspace,
+    workspaceLocked,
+    workspaceRef,
+    workspaceLockedRef,
+    vaultGeneration,
+    closingWindow,
+    restoringTabSession,
+    pendingDraftRestore,
+    tabsRef,
+    saveQueues,
+    drafts,
+    findNode,
+    commitTabs,
+    commitPaneState,
+    acquireWorkspaceLock,
+    setWorkspaceLock,
+    cancelPendingPath,
+    saveTab,
+    readEditorTab,
+    reloadTab,
+    reloadOpenTabsFromDisk,
+    closeTabs,
+    refreshAndReindex,
+    scheduleIndexRebuild,
+    setStatus,
+    showError,
+  });
+  refreshExternalWorkspaceRef.current = externalChanges.refreshAll;
   const copyActiveFilePath = useCallback(async () => {
     if (!activeFileTab || workspaceLockedRef.current) {
       return;
@@ -9435,12 +9461,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     {
       id: "vault.refresh",
       title: "Refresh current vault",
-      description: "Rescan files and rebuild search.",
+      description: "Rescan files, reload open tabs, and rebuild search.",
       category: "Vault",
-      disabled: !workspaceReady,
-      run: () => {
-        void refreshAndReindex();
-      },
+      disabled: !workspaceReady || workspaceLocked,
+      run: externalChanges.refreshNow,
     },
     ...projectCommands,
     ...(primaryClock ? (["timer", "countdowns", "alarm"] as const).map((mode) => ({
@@ -9934,7 +9958,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       description: "Discard editor state after confirmation if needed.",
       category: "File",
       disabled: activeFileTab === null,
-      run: reloadActiveTab,
+      run: () => activeFileTab ? reloadTab(activeFileTab.path) : undefined,
     },
     {
       id: "file.copy-content",
@@ -11268,6 +11292,16 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             <button
               type="button"
               className="icon-button"
+              title="Refresh vault"
+              aria-label="Refresh vault"
+              disabled={workspaceLocked}
+              onClick={() => void externalChanges.refreshNow()}
+            >
+              <RefreshCw aria-hidden="true" size={17} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
               title="Vault encryption"
               aria-label="Manage vault encryption"
               onClick={() => setEncryptionOpen(true)}
@@ -11918,7 +11952,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               aria-label="Reload active file from disk"
               title="Reload active file from disk"
               disabled={!activeFileTab || workspaceLocked}
-              onClick={() => void reloadActiveTab()}
+              onClick={() => activeFileTab && void reloadTab(activeFileTab.path)}
             >
               <RefreshCw aria-hidden="true" size={16} />
             </button>
@@ -12078,6 +12112,15 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                     ) : null}
                   </div>
                   <div className="editor-pane">
+                    {paneActiveTab?.diskState ? (
+                      <DiskConflictBanner
+                        tab={paneActiveTab}
+                        disabled={workspaceLocked}
+                        onAction={(action) =>
+                          void externalChanges.resolve(paneActiveTab.path, action)
+                        }
+                      />
+                    ) : null}
                     <ErrorBoundary
                       key={pane.activePath ?? pane.id}
                       fallback={(error) => (
@@ -12245,7 +12288,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                   : "UTF-8"}
               </span>
               <span data-save-state={activeFileTab.saveState}>
-                {activeFileTab.saveState}
+                {activeFileTab.saveState === "error" && activeFileTab.diskState
+                  ? "draft kept"
+                  : activeFileTab.saveState}
               </span>
             </>
           ) : null}
@@ -12260,6 +12305,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           {status}
         </span>
       </main>
+      <DiskVersionDialog
+        state={externalChanges.dialog}
+        onClose={externalChanges.closeDialog}
+      />
       <HistoryDialog
         open={historyOpen}
         title={historyTarget?.title ?? "Note"}
@@ -12510,27 +12559,6 @@ function findSiblings(nodes: FileNode[], path: string): FileNode[] {
     }
   }
   return [];
-}
-
-function kindFromPath(path: string): Exclude<FileNode["kind"], "folder"> {
-  const extension = path.split(".").slice(-1)[0]?.toLocaleLowerCase();
-  if (extension === "md" || extension === "markdown" || extension === "mdx") {
-    return "markdown";
-  }
-  if (extension === "txt") {
-    return "text";
-  }
-  if (
-    ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"].includes(
-      extension,
-    )
-  ) {
-    return "image";
-  }
-  if (extension === "pdf") {
-    return "pdf";
-  }
-  return "file";
 }
 
 function fileUrlToPath(value: string): string {

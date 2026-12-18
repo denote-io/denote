@@ -22,7 +22,7 @@ use crate::{
     crypto, db,
     error::{AppError, AppResult},
     models::{FileEncoding, FileLineEnding, GitNotePreview, NoteStats},
-    plugins::git::restore::GitNoteVersion,
+    plugins::git::restore::{GitNoteVersion, containing_repository},
 };
 
 pub(crate) const MAX_INSPECTED_PATHS: usize = 256;
@@ -43,6 +43,7 @@ pub struct DiskPathStatus {
     pub state: DiskState,
     /// Plaintext hash, present only for a readable file that asked for one.
     pub content_hash: Option<String>,
+    pub in_git_repository: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -127,6 +128,8 @@ fn inspect_path(
         path: relative_path.to_string(),
         state,
         content_hash,
+        in_git_repository: normalized_relative(relative_path, false).is_ok()
+            && containing_repository(root, relative_path).is_some(),
     }
 }
 

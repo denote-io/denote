@@ -5870,6 +5870,71 @@ button.tag-chip:active,
   border-bottom: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
 }
 
+.disk-banner {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 14px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--warning) 12%, var(--editor-bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+}
+
+.disk-banner p {
+  min-width: 0;
+  flex: 1 1 260px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.disk-banner__actions,
+.disk-version-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.disk-version-dialog__actions {
+  padding: 12px 18px 18px;
+  border-top: 1px solid var(--border);
+}
+
+.disk-version-diff {
+  max-height: min(440px, calc(100vh - 260px));
+  padding: 10px 18px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.disk-version-diff p {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+}
+
+.disk-version-diff pre {
+  margin: 0;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.disk-version-diff [data-line="added"] {
+  background: var(--accent-muted);
+}
+
+.disk-version-diff [data-line="removed"] {
+  background: var(--danger-muted);
+}
+
+.disk-version-diff [data-line="gap"] {
+  color: var(--text-tertiary);
+}
+
 .error-banner--transient {
   animation: error-banner-fade 4s ease-in forwards;
 }

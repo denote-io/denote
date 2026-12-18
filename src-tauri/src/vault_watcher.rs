@@ -5,7 +5,7 @@
 
 use std::{
     collections::BTreeSet,
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Mutex, mpsc},
     thread,
     time::{Duration, Instant},
@@ -32,13 +32,8 @@ pub(crate) struct VaultChanged {
     pub(crate) rescan: bool,
 }
 
-struct ActiveWatch {
-    root: PathBuf,
-    _watcher: RecommendedWatcher,
-}
-
 #[derive(Default)]
-pub(crate) struct VaultWatcher(Mutex<Option<ActiveWatch>>);
+pub(crate) struct VaultWatcher(Mutex<Option<RecommendedWatcher>>);
 
 impl VaultWatcher {
     /// Replaces the watched vault. Dropping the old watcher ends its thread.
@@ -51,9 +46,6 @@ impl VaultWatcher {
             .0
             .lock()
             .map_err(|_| AppError::State("Vault watcher lock is poisoned".to_string()))?;
-        if active.as_ref().is_some_and(|watch| watch.root == root) && root.is_dir() {
-            return Ok(());
-        }
         *active = None;
         let (sender, receiver) = mpsc::channel();
         let mut watcher = notify::recommended_watcher(sender).map_err(watch_error)?;
@@ -64,10 +56,7 @@ impl VaultWatcher {
         thread::Builder::new()
             .name("vault-watcher".to_string())
             .spawn(move || collect(&receiver, &watched, emit))?;
-        *active = Some(ActiveWatch {
-            root: root.to_path_buf(),
-            _watcher: watcher,
-        });
+        *active = Some(watcher);
         Ok(())
     }
 }

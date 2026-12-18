@@ -24,7 +24,14 @@ import type {
   PluginTimeTrackingContribution,
   PluginClockContribution,
 } from "./plugins/workerRuntime";
-import type { FileNode, PluginView, SearchDocument, WorkspaceSnapshot } from "./types";
+import type {
+  DiskPathStatus,
+  FileNode,
+  PluginView,
+  SearchDocument,
+  VaultChangedEvent,
+  WorkspaceSnapshot,
+} from "./types";
 import { $getRoot, $getSelection, $isRangeSelection, KEY_DOWN_COMMAND, type LexicalEditor } from "lexical";
 import { syntheticEmojiPicker, syntheticEmojiPluginView } from "./lib/emoji.testFixtures";
 
@@ -56,6 +63,17 @@ const mockApi = vi.hoisted(() => ({
   refreshGitignoreStatus: vi.fn(),
   readNote: vi.fn(),
   readPdf: vi.fn(),
+  rereadNote: vi.fn(),
+  watchVault: vi.fn(),
+  onVaultChanged: vi.fn(),
+  inspectVaultPaths: vi.fn(),
+  saveNoteDraft: vi.fn(),
+  listNoteDrafts: vi.fn(),
+  discardNoteDraft: vi.fn(),
+  recreateNote: vi.fn(),
+  saveNoteDraftCopy: vi.fn(),
+  previewNoteFromGit: vi.fn(),
+  duplicateFile: vi.fn(),
   recordEdit: vi.fn(),
   saveNote: vi.fn(),
   saveTabSession: vi.fn(),
@@ -398,166 +416,473 @@ import App from "./App";
 import "./components/MarkdownEditor";
 import "@pierre/diffs/react";
 
-describe("App initial file-tree expansion", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    vi.clearAllMocks();
-    mockApi.getAppLockStatus.mockResolvedValue({
-      enabled: false,
-      locked: false,
-      passwordEnabled: false,
-      deviceAuthenticationEnabled: false,
-      inactivityMinutes: null,
-      deviceAuthentication: { available: false, name: "Device authentication", unavailableReason: "Synthetic unsupported device." },
-    });
-    mockApi.getRuntimeInfo.mockResolvedValue({
-      operatingSystem: "macos",
-      architecture: "aarch64",
-      bundleType: "app",
-      updateChannel: "stable",
-      updaterConfigured: false,
-    });
-    mockDeepLinks.listener = null;
-    mockDeepLinks.getCurrent.mockResolvedValue(null);
-    mockAppWindow.focusListener = null;
-    mockAppWindow.onFocusChanged.mockImplementation(
-      async (listener: (event: { payload: boolean }) => void) => {
-        mockAppWindow.focusListener = listener;
-        return () => {
-          if (mockAppWindow.focusListener === listener) {
-            mockAppWindow.focusListener = null;
-          }
-        };
-      },
-    );
-    mockApi.listSearchDocuments.mockResolvedValue({
-      documents: [],
-      skippedCount: 0,
-      truncated: false,
-    });
-    mockApi.markProjectRoot.mockResolvedValue({
-      projectRoots: [],
-      projectWorkspaces: [],
-      suggestGitProject: false,
-    });
-    mockApi.refreshVault.mockResolvedValue(workspaceSnapshot([]));
-    mockApi.refreshGitignoreStatus.mockResolvedValue({
-      scopePaths: [],
-      ignoredPaths: [],
-      complete: true,
-    });
-    mockApi.readNote.mockImplementation(async (path: string) => ({
-      path,
-      content: `${path} content`,
-      contentHash: `${path}-hash`,
-      encoding: "utf8",
-      lineEnding: "lf",
-      stats: noteStats(),
-    }));
-    mockApi.readPdf.mockImplementation(async (path: string) => ({
-      path,
-      dataBase64: btoa("%PDF-1.7\nsynthetic"),
-      contentHash: `${path}-hash`,
-      stats: noteStats(),
-    }));
-    mockApi.recordEdit.mockResolvedValue(noteStats());
-    mockApi.saveNote.mockResolvedValue({
-      path: "synthetic.txt",
-      changed: true,
-      savedAt: "2026-01-01T00:00:00Z",
-      contentHash: "saved-hash",
-      historyCount: 1,
-      stats: noteStats(),
-    });
-    mockApi.saveTabSession.mockResolvedValue(undefined);
-    mockApi.prepareExit.mockResolvedValue(undefined);
-    mockApi.createEntry.mockResolvedValue(fileNode(".gitignore"));
-    mockApi.renameEntry.mockReset();
-    mockApi.moveEntry.mockReset();
-    mockApi.listLinkRewriteDocuments.mockReset().mockResolvedValue({
-      documents: [],
-      availablePaths: [],
-      skippedCount: 0,
-      truncated: false,
-    });
-    mockApi.finishLinkRewrite.mockReset().mockResolvedValue(undefined);
-    mockComputeLinkRewriteUpdates.mockReset().mockResolvedValue([]);
-    mockApi.trashEntry.mockResolvedValue({
-      id: 7,
-      originalPath: ".gitignore",
-      deletedAt: "2026-01-01T00:00:00Z",
-      isDirectory: false,
-    });
-    mockApi.restoreTrashItem.mockResolvedValue(fileNode(".gitignore"));
-    mockApi.openExternalUri.mockResolvedValue(undefined);
-    mockPluginController.sourceControlProviders = [];
-    mockPluginController.automaticLocalCommits = [];
-    mockPluginController.emojiPickers = [];
-    mockPluginController.structuredViewers = [];
-    mockPluginController.kanbanBoards = [];
-    mockPluginController.noteGraphs = [];
-    mockPluginController.taskLists = [];
-    mockPluginController.indexTaskList.mockReset().mockResolvedValue(undefined);
-    mockPluginController.queryTaskList.mockReset();
-    mockPluginController.toggleTaskListItem.mockReset();
-    mockPluginController.calendars = [];
-    mockPluginController.timeTrackers = [];
-    mockPluginController.clocks = [];
-    mockPluginController.requestClocks.mockReset().mockResolvedValue(emptyClockModel());
-    mockApi.pluginClockSample.mockReset().mockImplementation(async () => ({
-      bootId: "synthetic-boot", wallTimeMs: Date.now(), monotonicMs: 0,
-    }));
-    mockApi.pluginShowNotification.mockReset().mockResolvedValue(undefined);
-    mockPluginController.requestTimeTracking.mockReset();
-    mockApi.pluginTimeTrackingClock.mockReset();
-    mockPluginController.queryCalendar.mockReset();
-    mockApi.pluginCalendarOpenDailyNote.mockReset();
-    mockPluginController.plugins = [];
-    mockPluginController.busyPluginIds = new Set();
-    mockApi.listKnownVaultFiles.mockResolvedValue({ files: [], truncated: false });
-    mockPluginController.runSourceControlAction.mockResolvedValue(undefined);
-    mockPluginController.parseStructuredView.mockResolvedValue({
-      rootId: null,
-      nodes: [],
-      error: null,
-      notices: [],
-      truncated: false,
-    });
-    mockPluginController.parseKanbanBoard.mockResolvedValue({
+const vaultChanged: { emit: ((event: VaultChangedEvent) => void) | null } = {
+  emit: null,
+};
+
+function diskStatus(
+  path: string,
+  changes: Partial<DiskPathStatus> = {},
+): DiskPathStatus {
+  return {
+    path,
+    state: "file",
+    contentHash: `${path}-hash`,
+    inGitRepository: false,
+    ...changes,
+  };
+}
+
+function resetApp() {
+  localStorage.clear();
+  vi.clearAllMocks();
+  mockApi.getAppLockStatus.mockResolvedValue({
+    enabled: false,
+    locked: false,
+    passwordEnabled: false,
+    deviceAuthenticationEnabled: false,
+    inactivityMinutes: null,
+    deviceAuthentication: { available: false, name: "Device authentication", unavailableReason: "Synthetic unsupported device." },
+  });
+  mockApi.getRuntimeInfo.mockResolvedValue({
+    operatingSystem: "macos",
+    architecture: "aarch64",
+    bundleType: "app",
+    updateChannel: "stable",
+    updaterConfigured: false,
+  });
+  mockDeepLinks.listener = null;
+  mockDeepLinks.getCurrent.mockResolvedValue(null);
+  mockAppWindow.focusListener = null;
+  mockAppWindow.onFocusChanged.mockImplementation(
+    async (listener: (event: { payload: boolean }) => void) => {
+      mockAppWindow.focusListener = listener;
+      return () => {
+        if (mockAppWindow.focusListener === listener) {
+          mockAppWindow.focusListener = null;
+        }
+      };
+    },
+  );
+  mockApi.listSearchDocuments.mockResolvedValue({
+    documents: [],
+    skippedCount: 0,
+    truncated: false,
+  });
+  mockApi.markProjectRoot.mockResolvedValue({
+    projectRoots: [],
+    projectWorkspaces: [],
+    suggestGitProject: false,
+  });
+  mockApi.refreshVault.mockResolvedValue(workspaceSnapshot([]));
+  mockApi.refreshGitignoreStatus.mockResolvedValue({
+    scopePaths: [],
+    ignoredPaths: [],
+    complete: true,
+  });
+  mockApi.readNote.mockImplementation(async (path: string) => ({
+    path,
+    content: `${path} content`,
+    contentHash: `${path}-hash`,
+    encoding: "utf8",
+    lineEnding: "lf",
+    stats: noteStats(),
+  }));
+  mockApi.readPdf.mockImplementation(async (path: string) => ({
+    path,
+    dataBase64: btoa("%PDF-1.7\nsynthetic"),
+    contentHash: `${path}-hash`,
+    stats: noteStats(),
+  }));
+  mockApi.rereadNote.mockReset().mockImplementation((path: string) => mockApi.readNote(path));
+  mockApi.watchVault.mockReset().mockResolvedValue(undefined);
+  mockApi.onVaultChanged.mockReset().mockImplementation(async (handler) => {
+    vaultChanged.emit = handler;
+    return () => {};
+  });
+  mockApi.inspectVaultPaths.mockReset().mockImplementation(async (paths: string[]) =>
+    paths.map((path) => diskStatus(path)),
+  );
+  mockApi.saveNoteDraft.mockReset().mockResolvedValue(undefined);
+  mockApi.listNoteDrafts.mockReset().mockResolvedValue([]);
+  mockApi.discardNoteDraft.mockReset().mockResolvedValue(undefined);
+  mockApi.recreateNote.mockReset();
+  mockApi.saveNoteDraftCopy.mockReset();
+  mockApi.previewNoteFromGit.mockReset();
+  mockApi.duplicateFile.mockReset();
+  mockApi.recordEdit.mockResolvedValue(noteStats());
+  mockApi.saveNote.mockResolvedValue({
+    path: "synthetic.txt",
+    changed: true,
+    savedAt: "2026-01-01T00:00:00Z",
+    contentHash: "saved-hash",
+    historyCount: 1,
+    stats: noteStats(),
+  });
+  mockApi.saveTabSession.mockResolvedValue(undefined);
+  mockApi.prepareExit.mockResolvedValue(undefined);
+  mockApi.createEntry.mockResolvedValue(fileNode(".gitignore"));
+  mockApi.renameEntry.mockReset();
+  mockApi.moveEntry.mockReset();
+  mockApi.listLinkRewriteDocuments.mockReset().mockResolvedValue({
+    documents: [],
+    availablePaths: [],
+    skippedCount: 0,
+    truncated: false,
+  });
+  mockApi.finishLinkRewrite.mockReset().mockResolvedValue(undefined);
+  mockComputeLinkRewriteUpdates.mockReset().mockResolvedValue([]);
+  mockApi.trashEntry.mockResolvedValue({
+    id: 7,
+    originalPath: ".gitignore",
+    deletedAt: "2026-01-01T00:00:00Z",
+    isDirectory: false,
+  });
+  mockApi.restoreTrashItem.mockResolvedValue(fileNode(".gitignore"));
+  mockApi.openExternalUri.mockResolvedValue(undefined);
+  mockPluginController.sourceControlProviders = [];
+  mockPluginController.automaticLocalCommits = [];
+  mockPluginController.emojiPickers = [];
+  mockPluginController.structuredViewers = [];
+  mockPluginController.kanbanBoards = [];
+  mockPluginController.noteGraphs = [];
+  mockPluginController.taskLists = [];
+  mockPluginController.indexTaskList.mockReset().mockResolvedValue(undefined);
+  mockPluginController.queryTaskList.mockReset();
+  mockPluginController.toggleTaskListItem.mockReset();
+  mockPluginController.calendars = [];
+  mockPluginController.timeTrackers = [];
+  mockPluginController.clocks = [];
+  mockPluginController.requestClocks.mockReset().mockResolvedValue(emptyClockModel());
+  mockApi.pluginClockSample.mockReset().mockImplementation(async () => ({
+    bootId: "synthetic-boot", wallTimeMs: Date.now(), monotonicMs: 0,
+  }));
+  mockApi.pluginShowNotification.mockReset().mockResolvedValue(undefined);
+  mockPluginController.requestTimeTracking.mockReset();
+  mockApi.pluginTimeTrackingClock.mockReset();
+  mockPluginController.queryCalendar.mockReset();
+  mockApi.pluginCalendarOpenDailyNote.mockReset();
+  mockPluginController.plugins = [];
+  mockPluginController.busyPluginIds = new Set();
+  mockApi.listKnownVaultFiles.mockResolvedValue({ files: [], truncated: false });
+  mockPluginController.runSourceControlAction.mockResolvedValue(undefined);
+  mockPluginController.parseStructuredView.mockResolvedValue({
+    rootId: null,
+    nodes: [],
+    error: null,
+    notices: [],
+    truncated: false,
+  });
+  mockPluginController.parseKanbanBoard.mockResolvedValue({
+    title: "Synthetic board",
+    columns: [],
+    error: null,
+    notices: [],
+    canInitialize: false,
+  });
+  mockPluginController.editKanbanBoard.mockResolvedValue({
+    source: "updated Kanban source",
+    model: {
       title: "Synthetic board",
       columns: [],
       error: null,
       notices: [],
       canInitialize: false,
+    },
+  });
+  mockPluginController.indexNoteGraph.mockResolvedValue(undefined);
+  mockPluginController.queryNoteGraph.mockResolvedValue({
+    nodes: [],
+    edges: [],
+    totalNotes: 0,
+    matchingNotes: 0,
+    totalEdges: 0,
+    activeNodeId: null,
+    truncated: false,
+    notices: [],
+  });
+  mockApi.pluginAutomaticCommit.mockResolvedValue({
+    status: "committed",
+    message: "Committed the tracked changes.",
+    commitId: "1111111111111111111111111111111111111111",
+    push: null,
+  });
+}
+
+async function openInNewTab(path: string) {
+  const before = screen.queryByRole("button", { name: "New tab" });
+  if (before && screen.queryByRole("button", { name: /^Close (?!pane)/ })) {
+    await userEvent.click(before);
+  }
+  await userEvent.click(await screen.findByRole("button", { name: `Open ${path}` }));
+  await screen.findByLabelText(`Content of Edit ${path}`);
+}
+
+async function editOpenNote(path: string) {
+  await userEvent.click(screen.getByRole("button", { name: `Change Edit ${path}` }));
+}
+
+async function refocus() {
+  await waitFor(() => expect(mockAppWindow.focusListener).not.toBeNull());
+  await act(async () => {
+    mockAppWindow.focusListener?.({ payload: true });
+    await Promise.resolve();
+  });
+}
+
+/** Another application wrote these files, so saves based on them are refused. */
+function changeOutside(paths: string[], changes: Partial<DiskPathStatus>) {
+  mockApi.inspectVaultPaths.mockImplementation(async (inspected: string[]) =>
+    inspected.map((path) => diskStatus(path, paths.includes(path) ? changes : {})),
+  );
+  mockApi.saveNote.mockImplementation(async (path: string, ...rest: unknown[]) => {
+    if (paths.includes(path) && rest[4] !== changes.contentHash) {
+      throw new Error(`Save conflict: ${path} changed on disk. Reopen it before saving.`);
+    }
+    return {
+      path, changed: true, savedAt: "2026-01-01T00:00:00Z",
+      contentHash: `${path}-hash`, historyCount: 1, stats: noteStats(),
+    };
+  });
+}
+
+async function openConflict(changes: Partial<DiskPathStatus> = { contentHash: "outside-hash" }) {
+  const snapshot = workspaceSnapshot([fileNode("draft.txt", "text"), fileNode("other.txt", "text")]);
+  mockApi.getLastVault.mockResolvedValue(snapshot);
+  mockApi.refreshVault.mockResolvedValue(snapshot);
+  render(<App />);
+  await openInNewTab("other.txt");
+  await openInNewTab("draft.txt");
+  changeOutside(["draft.txt"], changes);
+  await editOpenNote("draft.txt");
+  return screen.findByRole("region", { name: "File status for draft.txt" }, AUTOSAVE_WAIT);
+}
+
+describe("changes made outside Denote", () => {
+  beforeEach(resetApp);
+
+  it("keeps a conflicting draft without blocking other tabs, and asks before discarding it", async () => {
+    const banner = await openConflict();
+    expect(banner).toHaveTextContent("Your draft is not in the file yet");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(mockApi.saveNoteDraft).toHaveBeenCalledWith(
+      "draft.txt", "draft.txt content changed", "utf8", "lf", "draft.txt-hash",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Close other.txt" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Close other.txt" })).not.toBeInTheDocument();
     });
-    mockPluginController.editKanbanBoard.mockResolvedValue({
-      source: "updated Kanban source",
-      model: {
-        title: "Synthetic board",
-        columns: [],
-        error: null,
-        notices: [],
-        canInitialize: false,
-      },
+
+    await userEvent.click(screen.getByRole("button", { name: "Close draft.txt" }));
+    let dialog = await screen.findByRole("dialog", { name: "Discard draft" });
+    await userEvent.click(within(dialog).getByText("Cancel"));
+    expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("content changed");
+    expect(mockApi.discardNoteDraft).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Keep mine" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Close draft.txt" }));
+    dialog = await screen.findByRole("dialog", { name: "Discard draft" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Discard" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Close draft.txt" })).not.toBeInTheDocument();
     });
-    mockPluginController.indexNoteGraph.mockResolvedValue(undefined);
-    mockPluginController.queryNoteGraph.mockResolvedValue({
-      nodes: [],
-      edges: [],
-      totalNotes: 0,
-      matchingNotes: 0,
-      totalEdges: 0,
-      activeNodeId: null,
-      truncated: false,
-      notices: [],
+    expect(mockApi.discardNoteDraft).toHaveBeenCalledWith("draft.txt");
+  });
+
+  it("quits with a conflicting draft stored, but not when storing it fails", async () => {
+    await openConflict();
+    const requestClose = mockAppWindow.onCloseRequested.mock.lastCall?.[0] as (
+      event: { preventDefault: () => void },
+    ) => Promise<void>;
+    mockApi.saveNoteDraft.mockRejectedValue(new Error("Synthetic disk full"));
+    await editOpenNote("draft.txt");
+    await act(() => requestClose({ preventDefault: () => {} }));
+    expect(mockApi.completeExit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Synthetic disk full");
+
+    mockApi.saveNoteDraft.mockResolvedValue(undefined);
+    await act(() => requestClose({ preventDefault: () => {} }));
+    expect(mockApi.saveNoteDraft).toHaveBeenLastCalledWith(
+      "draft.txt", "draft.txt content changed changed", "utf8", "lf", "draft.txt-hash",
+    );
+    expect(mockApi.completeExit).toHaveBeenCalledOnce();
+  });
+
+  it("keeps my version only after copying the version on disk", async () => {
+    await openConflict();
+    const order: string[] = [];
+    mockApi.duplicateFile.mockImplementation(async () => {
+      order.push("copy");
+      return fileNode("draft copy.txt", "text");
     });
-    mockApi.pluginAutomaticCommit.mockResolvedValue({
-      status: "committed",
-      message: "Committed the tracked changes.",
-      commitId: "1111111111111111111111111111111111111111",
-      push: null,
+    const save = mockApi.saveNote.getMockImplementation()!;
+    mockApi.saveNote.mockImplementation(async (...args: unknown[]) => {
+      order.push(`save ${String(args[5])}`);
+      return save(...args);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+    expect((await screen.findAllByText(/The other one is in draft copy.txt/)).length).toBeGreaterThan(0);
+    expect(order).toEqual(["copy", "save outside-hash"]);
+    expect(mockApi.discardNoteDraft).toHaveBeenCalledWith("draft.txt");
+    expect(screen.queryByRole("region", { name: /File status/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("draft.txt content changed");
+  });
+
+  it("saves my version as a copy and then shows the version on disk", async () => {
+    await openConflict();
+    mockApi.saveNoteDraftCopy.mockResolvedValue("draft copy.txt");
+    mockApi.readNote.mockImplementation(async (path: string) => ({
+      path, content: "outside text", contentHash: "outside-hash", encoding: "utf8", lineEnding: "lf", stats: noteStats(),
+    }));
+    await userEvent.click(screen.getByRole("button", { name: "Save mine as copy" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("outside text");
+    });
+    expect(mockApi.saveNoteDraftCopy).toHaveBeenCalledWith("draft.txt", "draft.txt content changed", "utf8", "lf");
+    expect(screen.queryByRole("region", { name: /File status/ })).not.toBeInTheDocument();
+  });
+
+  it("compares both versions before replacing the draft", async () => {
+    await openConflict();
+    mockApi.readNote.mockImplementation(async (path: string) => ({
+      path, content: "outside text", contentHash: "outside-hash", encoding: "utf8", lineEnding: "lf", stats: noteStats(),
+    }));
+    await userEvent.click(screen.getByRole("button", { name: "Compare…" }));
+    const dialog = await screen.findByRole("dialog", { name: "draft.txt" });
+    expect(await within(dialog).findByText(/- draft.txt content changed/)).toHaveAttribute("data-line", "removed");
+    expect(within(dialog).getByText(/\+ outside text/)).toHaveAttribute("data-line", "added");
+  });
+
+  it("does not put an older read over text typed while the vault refreshed", async () => {
+    const snapshot = workspaceSnapshot([fileNode("draft.txt", "text")]);
+    mockApi.getLastVault.mockResolvedValue(snapshot);
+    mockApi.refreshVault.mockResolvedValue(snapshot);
+    render(<App />);
+    await openInNewTab("draft.txt");
+    changeOutside(["draft.txt"], { contentHash: "outside-hash" });
+    let finishRead: () => void = () => {};
+    mockApi.rereadNote.mockImplementation((path: string) => new Promise((resolve) => {
+      finishRead = () => resolve({
+        path, content: "outside text", contentHash: "outside-hash", encoding: "utf8", lineEnding: "lf", stats: noteStats(),
+      });
+    }));
+    await refocus();
+    await waitFor(() => expect(mockApi.rereadNote).toHaveBeenCalled());
+    await editOpenNote("draft.txt");
+    await act(async () => finishRead());
+    expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("draft.txt content changed");
+  });
+
+  it("reloads an open note when the watcher reports a change, and ignores its own saves", async () => {
+    const snapshot = workspaceSnapshot([fileNode("draft.txt", "text")]);
+    mockApi.getLastVault.mockResolvedValue(snapshot);
+    mockApi.refreshVault.mockResolvedValue(snapshot);
+    render(<App />);
+    await openInNewTab("draft.txt");
+    const report = (paths: string[]) => act(async () => {
+      vaultChanged.emit?.({ vaultPath: snapshot.vaultPath, paths, rescan: false });
+      await new Promise((resolve) => window.setTimeout(resolve, 20));
+    });
+    await report(["draft.txt"]);
+    await waitFor(() => expect(mockApi.inspectVaultPaths).toHaveBeenCalledWith(["draft.txt"], ["draft.txt"]));
+    expect(mockApi.rereadNote).not.toHaveBeenCalled();
+    expect(mockApi.refreshVault).not.toHaveBeenCalled();
+
+    changeOutside(["draft.txt"], { contentHash: "outside-hash" });
+    mockApi.readNote.mockImplementation(async (path: string) => ({
+      path, content: "outside text", contentHash: "outside-hash", encoding: "utf8", lineEnding: "lf", stats: noteStats(),
+    }));
+    await report(["draft.txt"]);
+    await waitFor(() => {
+      expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("outside text");
+    });
+    expect(mockApi.refreshVault).not.toHaveBeenCalled();
+
+    await report(["added.txt"]);
+    await waitFor(() => expect(mockApi.refreshVault).toHaveBeenCalledOnce());
+  });
+
+  it("restores stored drafts, saving only the ones whose file did not change", async () => {
+    const files = ["same.txt", "safe.txt", "clash.txt"].map((path) => fileNode(path, "text"));
+    mockApi.getLastVault.mockResolvedValue(workspaceSnapshot(files));
+    mockApi.refreshVault.mockResolvedValue(workspaceSnapshot(files));
+    const draft = (path: string, content: string, baseHash: string) => ({
+      path, content, baseHash, encoding: "utf8", lineEnding: "lf", updatedAt: "2026-01-01T00:00:00Z",
+    });
+    mockApi.listNoteDrafts.mockResolvedValue([
+      draft("same.txt", "same.txt content", "older-hash"),
+      draft("safe.txt", "safe draft", "safe.txt-hash"),
+      draft("clash.txt", "clash draft", "older-hash"),
+      draft("gone.txt", "gone draft", "older-hash"),
+    ]);
+    changeOutside(["gone.txt"], { state: "missing", contentHash: null, inGitRepository: true });
+    const save = mockApi.saveNote.getMockImplementation()!;
+    mockApi.saveNote.mockImplementation(async (...args: unknown[]) => {
+      if (args[5] !== `${String(args[0])}-hash`) throw new Error("Save conflict: synthetic");
+      return save(...args);
+    });
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: "Close gone.txt" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close same.txt" })).not.toBeInTheDocument();
+    await waitFor(() => expect(mockApi.discardNoteDraft.mock.calls.flat().sort()).toEqual(["safe.txt", "same.txt"]));
+    expect(mockApi.saveNote.mock.calls.map(([path, content]) => [path, content])).toEqual([["safe.txt", "safe draft"]]);
+
+    await userEvent.click(screen.getByRole("tab", { name: /clash.txt/ }));
+    expect(screen.getByRole("region", { name: "File status for clash.txt" })).toHaveTextContent("changed outside Denote");
+    expect(screen.getByLabelText("Content of Edit clash.txt")).toHaveTextContent("clash draft");
+    await userEvent.click(screen.getByRole("tab", { name: /gone.txt/ }));
+    expect(screen.getByRole("button", { name: "Restore from Git…" })).toBeEnabled();
+  });
+
+  it("restores a deleted note from Git only after a preview, and contacts the remote only when asked", async () => {
+    await openConflict({ state: "missing", contentHash: null, inGitRepository: true });
+    mockApi.previewNoteFromGit.mockImplementation(async (_path: string, source: string) =>
+      source === "local" ? null : {
+        content: "remote text", encoding: "utf8", lineEnding: "lf",
+        commit: "0123456789abcdef0123456789abcdef01234567", committedAt: "2026-01-01T00:00:00Z", branch: "main",
+      });
+    mockApi.recreateNote.mockResolvedValue({ contentHash: "draft.txt-hash", setAside: null, stats: noteStats() });
+    mockApi.saveNoteDraftCopy.mockResolvedValue("draft copy.txt");
+
+    await userEvent.click(screen.getByRole("button", { name: "Restore from Git…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Restore draft.txt" });
+    expect(await within(dialog).findByText(/does not contain draft.txt/)).toBeInTheDocument();
+    expect(mockApi.previewNoteFromGit.mock.calls).toEqual([["draft.txt", "local"]]);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Look in remote default branch" }));
+    expect(await within(dialog).findByText(/\+ remote text/)).toBeInTheDocument();
+    expect(mockApi.recreateNote).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Restore this version" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("remote text");
+    });
+    expect(mockApi.saveNoteDraftCopy).toHaveBeenCalledWith("draft.txt", "draft.txt content changed", "utf8", "lf");
+    expect(mockApi.recreateNote).toHaveBeenCalledWith("draft.txt", "remote text", "utf8", "lf");
+  });
+
+  it("refreshes the tree and open notes from the sidebar button", async () => {
+    mockApi.getLastVault.mockResolvedValue(workspaceSnapshot([fileNode("draft.txt", "text")]));
+    mockApi.refreshVault.mockResolvedValue(
+      workspaceSnapshot([fileNode("draft.txt", "text"), fileNode("added.txt", "text")]),
+    );
+    render(<App />);
+    await openInNewTab("draft.txt");
+    changeOutside(["draft.txt"], { contentHash: "outside-hash" });
+    mockApi.readNote.mockImplementation(async (path: string) => ({
+      path, content: "outside text", contentHash: "outside-hash", encoding: "utf8", lineEnding: "lf", stats: noteStats(),
+    }));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh vault" }));
+    expect(await screen.findByRole("button", { name: "Open added.txt" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("outside text");
     });
   });
+});
+
+describe("App initial file-tree expansion", () => {
+  beforeEach(resetApp);
 
   it("does not restore vaults, read files, or start plugins before app unlock", async () => {
     const user = userEvent.setup();
@@ -974,38 +1299,35 @@ describe("App initial file-tree expansion", () => {
     );
   });
 
-  it("closes a clean tab removed outside Denote", async () => {
+  it("closes a background tab and keeps the visible one when their files are removed outside Denote", async () => {
     mockApi.getLastVault.mockResolvedValue(
-      workspaceSnapshot([fileNode("removed.txt", "text")]),
+      workspaceSnapshot([fileNode("removed.txt", "text"), fileNode("visible.txt", "text")]),
     );
     mockApi.refreshVault.mockResolvedValue(workspaceSnapshot([]));
 
     render(<App />);
-
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Open removed.txt" }),
+    await openInNewTab("removed.txt");
+    await openInNewTab("visible.txt");
+    mockApi.inspectVaultPaths.mockImplementation(async (paths: string[]) =>
+      paths.map((path) => diskStatus(path, { state: "missing", contentHash: null })),
     );
-    expect(
-      screen.getByLabelText("Content of Edit removed.txt"),
-    ).toBeInTheDocument();
-    await waitFor(() => {
-      expect(mockAppWindow.onFocusChanged).toHaveBeenCalled();
-    });
-    await act(async () => {
-      mockAppWindow.focusListener?.({ payload: true });
-      await Promise.resolve();
-    });
+    await refocus();
 
-    await waitFor(() => {
-      expect(
-        screen.queryByLabelText("Content of Edit removed.txt"),
-      ).not.toBeInTheDocument();
-    });
     expect(
-      (await screen.findAllByText(
-        /whose file is no longer in this vault: removed.txt/,
-      )).length,
+      (await screen.findAllByText(/whose file is no longer in this vault: removed.txt/)).length,
     ).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Close removed.txt" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Content of Edit visible.txt")).toHaveTextContent("visible.txt content");
+    expect(
+      screen.getByRole("region", { name: "File status for visible.txt" }),
+    ).toHaveTextContent("This is the last version Denote read");
+
+    mockApi.recreateNote.mockResolvedValue({ contentHash: "new-hash", setAside: null, stats: noteStats() });
+    await userEvent.click(screen.getByRole("button", { name: "Recreate file" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("region", { name: /File status/ })).not.toBeInTheDocument();
+    });
+    expect(mockApi.recreateNote).toHaveBeenCalledWith("visible.txt", "visible.txt content", "utf8", "lf");
   });
 
   it("reloads a clean tab edited outside Denote", async () => {
@@ -1929,7 +2251,7 @@ describe("App initial file-tree expansion", () => {
 
     it("cancels the mutation when pending edits cannot be saved", async () => {
       const fixture = setupSyntheticEntryMutation(operation);
-      mockApi.saveNote.mockRejectedValueOnce(new Error("Synthetic save conflict"));
+      mockApi.saveNote.mockRejectedValue(new Error("Synthetic save conflict"));
 
       render(<App />);
       fireEvent.click(
