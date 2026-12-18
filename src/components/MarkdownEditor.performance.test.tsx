@@ -62,6 +62,27 @@ describe("MarkdownEditor typing work", () => {
     ).toHaveLength(1);
   });
 
+  it("starts every code block editor before it attaches one", async () => {
+    // CodeMirror reads this while it starts, and Chromium lays out the page for it.
+    const attached: number[] = [];
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: {
+        get ready() {
+          attached.push(document.querySelectorAll(".denote-code-block-editor .cm-editor").length);
+          return Promise.resolve();
+        },
+      },
+    });
+    try {
+      renderSyntheticEditor("```javascript\nconst synthetic = 1;\n```\n\nText\n\n".repeat(5));
+      await waitFor(() => expect(screen.getAllByLabelText("Edit code block")).toHaveLength(5));
+      expect(new Set(attached)).toEqual(new Set([0]));
+    } finally {
+      Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
   it("does not add blank lines after a TOC while typing", async () => {
     const source = "# Synthetic\n\n<!-- toc -->\n- [Part](#part)\n<!-- /toc -->\n\n## Part\n\nEdit here";
     const changed = vi.fn();

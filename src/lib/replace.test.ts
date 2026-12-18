@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { findMatches, pathMatcher, previewReplacements, type ReplaceRequest } from "./replace";
 
 const baseRequest: ReplaceRequest = {
@@ -104,6 +104,29 @@ describe("replace previews", () => {
     );
 
     expect(previews[0].replacedContent).toBe("कि X");
+  });
+
+  it("splits text into characters only where a whole word may match", () => {
+    const segment = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    try {
+      const search = (content: string) => findMatches(content, { ...baseRequest, wholeWord: true });
+      expect(search("Nothing to see here. ".repeat(50))).toEqual([]);
+      expect(segment).not.toHaveBeenCalled();
+      expect(search(`${"a note, ".repeat(50)}note\u200d`)).toHaveLength(50);
+      expect(segment).toHaveBeenCalledOnce();
+    } finally {
+      segment.mockRestore();
+    }
+  });
+
+  it("shows the text around a match deep inside a long file", () => {
+    const [preview] = previewReplacements(
+      [{ path: "one.md", content: `${"a  b\n".repeat(2_000)}note${" c".repeat(2_000)}`, encoding: "utf8", lineEnding: "lf" }],
+      baseRequest,
+    );
+    expect(preview.beforeSnippet).toMatch(/^… ?(?:b )?(?:a b )+note(?: c)+ ?…$/);
+    expect(preview.afterSnippet).toContain("a b document c c");
+    expect(preview.beforeSnippet.length).toBeLessThan(140);
   });
 
   it("does not split emoji sequences in whole-word mode", () => {

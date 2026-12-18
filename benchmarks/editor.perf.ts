@@ -150,6 +150,35 @@ test("large Markdown pages become visibly ready within the render budget", async
   expect(warm, "warm large-page opening").toBeLessThan(1500);
 });
 
+test("find keeps up with typing in a 30,000-word note", async ({ page }, info) => {
+  await openPage(page, "Huge.md", "Synthetic section 1099");
+  await page.keyboard.press("ControlOrMeta+f");
+  const find = page.getByRole("textbox", { name: "Find", exact: true });
+  await expect(find).toBeFocused();
+  await page.evaluate(() => {
+    const latencies: number[] = [];
+    Reflect.set(window, "__findLatencies", latencies);
+    document.addEventListener("input", (event) => {
+      requestAnimationFrame(() => requestAnimationFrame(() =>
+        latencies.push(performance.now() - event.timeStamp)));
+    }, true);
+  });
+  const text = "synthetic";
+  for (const [index, letter] of [...text].entries()) {
+    await page.keyboard.type(letter);
+    await expect.poll(() => page.evaluate(() => Reflect.get(window, "__findLatencies").length)).toBe(index + 1);
+  }
+  await expect(page.locator(".find-bar__count")).toHaveText(/^1 of [\d,]+$/);
+  const latencies: number[] = await page.evaluate(() => Reflect.get(window, "__findLatencies"));
+  const maximum = Math.max(...latencies);
+  await info.attach("find-latencies", {
+    body: JSON.stringify({ maximum, samples: latencies }),
+    contentType: "application/json",
+  });
+  console.log(JSON.stringify({ benchmark: "huge-find", maximum, samples: latencies }));
+  expect(maximum, "worst find key-to-paint latency").toBeLessThan(250);
+});
+
 test("the placeholder of an empty page lines up with the caret at any pane width", async ({ page }) => {
   await page.addInitScript(() => { window.__DENOTE_REMOTE_IMAGE_NOTE__ = ""; });
   await page.addInitScript({ content: fixture });

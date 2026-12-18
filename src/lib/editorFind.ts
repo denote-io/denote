@@ -59,6 +59,21 @@ export function rangeOf({ entries }: RenderedText, match: SearchMatch): Range | 
  */
 export function shownMatches(markdown: string, matches: SearchMatch[]): SearchMatch[] {
   if (matches.length === 0) return matches;
+  if (shownText?.markdown !== markdown) {
+    shownText = { markdown, ranges: shownRanges(markdown) };
+  }
+  const { ranges } = shownText;
+  let index = 0;
+  return matches.filter((match) => {
+    while (index < ranges.length && ranges[index].to <= match.from) index += 1;
+    return index < ranges.length && ranges[index].from <= match.from && match.to <= ranges[index].to;
+  });
+}
+
+/** Of the last note, so typing a search or stepping through it parses the note once. */
+let shownText: { markdown: string; ranges: SearchMatch[] } | null = null;
+
+function shownRanges(markdown: string): SearchMatch[] {
   const ranges: SearchMatch[] = [];
   const frontmatter = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(markdown)?.[0].length ?? 0;
   const visit = (node: Nodes) => {
@@ -72,12 +87,7 @@ export function shownMatches(markdown: string, matches: SearchMatch[]): SearchMa
     if (from >= frontmatter) ranges.push({ from, to: node.position.end.offset! });
   };
   visit(createMarkdownParser()(markdown));
-  ranges.sort((left, right) => left.from - right.from);
-  let index = 0;
-  return matches.filter((match) => {
-    while (index < ranges.length && ranges[index].to <= match.from) index += 1;
-    return index < ranges.length && ranges[index].from <= match.from && match.to <= ranges[index].to;
-  });
+  return ranges.sort((left, right) => left.from - right.from);
 }
 
 /** Where a source match is on the page, or null when the page cannot show it. */
@@ -185,6 +195,11 @@ export function highlightCurrentMatch(range: Range): void {
   if (!highlight) return;
   highlight.priority = 1;
   highlights()?.set(CURRENT_MATCH, highlight);
+}
+
+/** Drops the note text kept for find, once find is done with it. */
+export function forgetShownText(): void {
+  shownText = null;
 }
 
 export function clearMatchHighlights(): void {

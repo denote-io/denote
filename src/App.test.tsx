@@ -730,6 +730,7 @@ describe("finding and replacing in the open file", () => {
 
   it("replaces straight away, and undoes it in the file", async () => {
     const disk = await openDraft();
+    mockApi.refreshVault.mockClear();
     fireEvent.keyDown(window, { key: "h", code: "KeyH", ctrlKey: true });
     await userEvent.type(await screen.findByRole("textbox", { name: "Find" }), "one");
     await userEvent.type(screen.getByRole("textbox", { name: "Replace with" }), "1");
@@ -741,6 +742,8 @@ describe("finding and replacing in the open file", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Undo replace" }));
     await waitFor(() => expect(disk.get("draft.txt")).toBe("one two one"));
     expect(await screen.findByLabelText("Content of Edit draft.txt")).toHaveTextContent("one two one");
+    await screen.findByText(/^Restored/);
+    expect(mockApi.refreshVault, "replacing in one file must not read the whole vault").not.toHaveBeenCalled();
   });
 
   it("changes only the files whose path matches, and never undoes over a later edit", async () => {

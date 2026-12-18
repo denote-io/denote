@@ -682,6 +682,7 @@ const definitionById = new Map<
   LANGUAGE_DEFINITIONS.map((language) => [language.id, language]),
 );
 const loadCache = new Map<CoreSyntaxLanguageId, Promise<LanguageSupport>>();
+const loadedLanguages = new Map<CoreSyntaxLanguageId, LanguageSupport>();
 
 for (const language of CORE_SYNTAX_LANGUAGES) {
   for (const value of [
@@ -771,6 +772,13 @@ export function resolveSourceLanguage(
   };
 }
 
+/** The language when it is already loaded, so an editor can start with it. */
+export function loadedSyntaxLanguage(
+  id: CoreSyntaxLanguageId,
+): LanguageSupport | null {
+  return loadedLanguages.get(id) ?? null;
+}
+
 export async function loadSyntaxLanguage(
   id: CoreSyntaxLanguageId,
 ): Promise<LanguageSupport> {
@@ -787,7 +795,9 @@ export async function loadSyntaxLanguage(
     : loadCatalogLanguage(definition.catalogName);
   loadCache.set(id, request);
   try {
-    return await request;
+    const support = await request;
+    loadedLanguages.set(id, support);
+    return support;
   } catch (error) {
     if (loadCache.get(id) === request) {
       loadCache.delete(id);

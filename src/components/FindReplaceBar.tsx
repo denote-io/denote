@@ -28,6 +28,7 @@ import { errorMessage } from "../lib/api";
 import {
   clearMatchHighlights,
   focusEditor,
+  forgetShownText,
   highlightMatches,
   selectedText,
   selectionOffset,
@@ -47,6 +48,9 @@ import {
 import type { SearchMatch } from "../types";
 
 const MAX_UNDO_STEPS = 50;
+/** Longer than this on every keystroke is felt while typing. */
+const SLOW_HIGHLIGHT_MS = 4;
+const TYPING_PAUSE_MS = 150;
 
 /** Each request opens the bar, or refocuses it when it is already open. */
 export interface FindBarRequest {
@@ -136,6 +140,8 @@ export function FindReplaceBar({
     pane()?.append(host);
     return () => host.remove();
   }, [host, open, pane]);
+
+  useEffect(() => (open ? forgetShownText : undefined), [open]);
 
   const clearPreview = () => {
     previewVersion.current += 1;
@@ -577,15 +583,23 @@ function useMatchHighlights(
     const container = pane();
     if (!active || !container) return;
     let frame = 0;
+    let timer = 0;
+    let slow = false;
+    const highlight = () => {
+      const started = performance.now();
+      try {
+        highlightMatches(container, query);
+      } catch (caught) {
+        console.error("Unable to highlight matches", caught);
+      }
+      slow = performance.now() - started > SLOW_HIGHLIGHT_MS;
+    };
     const refresh = () => {
+      window.clearTimeout(timer);
       window.cancelAnimationFrame(frame);
-      frame = window.requestAnimationFrame(() => {
-        try {
-          highlightMatches(container, query);
-        } catch (caught) {
-          console.error("Unable to highlight matches", caught);
-        }
-      });
+      // Marks move along with edits, so in a large page only new matches wait.
+      if (slow) timer = window.setTimeout(highlight, TYPING_PAUSE_MS);
+      else frame = window.requestAnimationFrame(highlight);
     };
     const observer = new MutationObserver((records) => {
       if (records.some(({ target }) => !host.contains(target))) refresh();
@@ -594,6 +608,7 @@ function useMatchHighlights(
     refresh();
     return () => {
       observer.disconnect();
+      window.clearTimeout(timer);
       window.cancelAnimationFrame(frame);
       clearMatchHighlights();
     };

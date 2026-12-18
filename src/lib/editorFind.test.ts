@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { documentRange, locateInRichText, renderedText, selectedText, shownMatches, sourceRange } from "./editorFind";
+import { documentRange, forgetShownText, locateInRichText, renderedText, selectedText, shownMatches, sourceRange } from "./editorFind";
 import { findMatches, type FindQuery } from "./replace";
 
 const query = (find: string): FindQuery => ({ find, matchCase: false, wholeWord: false, regex: false });
+
+vi.mock("mdast-util-from-markdown", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("mdast-util-from-markdown")>();
+  return { ...actual, fromMarkdown: vi.fn(actual.fromMarkdown) };
+});
 
 afterEach(() => document.body.replaceChildren());
 
@@ -27,6 +33,16 @@ describe("find in an editor", () => {
     expect(shown.map(({ from }) => markdown.slice(from - 1, from + 5))).toEqual([
       " plan ", "[plan]", "`plan`", "\nplan\n",
     ]);
+  });
+
+  it("parses a note once while the search changes, and again after an edit", () => {
+    const search = (markdown: string, find: string) => shownMatches(markdown, findMatches(markdown, query(find)));
+    forgetShownText();
+    vi.mocked(fromMarkdown).mockClear();
+    for (const find of ["p", "pl", "plan"]) expect(search("A plan", find)).toHaveLength(1);
+    expect(fromMarkdown).toHaveBeenCalledOnce();
+    expect(search("A plan, a plan", "plan")).toHaveLength(2);
+    expect(fromMarkdown).toHaveBeenCalledTimes(2);
   });
 
   it("finds the same match on the page as in the source", () => {

@@ -8563,7 +8563,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             }
           }
         }
-        await refreshAndReindex();
+        const paths = replacements.map(({ path }) => path);
+        // Like a save, this only changes known files. The vault is read again
+        // when one of them was not as expected or decides which files to ignore.
+        if (summary.failedFiles > 0 || paths.some(isGitignorePath)) {
+          await refreshAndReindex(paths);
+        } else {
+          scheduleIndexRebuild(paths);
+        }
         return summary;
       } finally {
         setWorkspaceLock(false);
@@ -8575,6 +8582,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       beginWorkspaceOperation,
       commitTabs,
       refreshAndReindex,
+      scheduleIndexRebuild,
       setWorkspaceLock,
       showError,
       workspace,

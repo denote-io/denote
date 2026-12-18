@@ -256,6 +256,13 @@ candidate. Actual TOC and HTML safety validation remains mandatory.
 The editor benchmark also opens and types in a synthetic note of about 33,000
 words and 226,000 characters. Its budgets are 5 seconds to open, and a 250 ms p95
 and 500 ms maximum per keystroke in Rich and Source.
+In the same note, no keystroke in the find field may take 250 ms.
+Find parses a note once while the search changes and drops that text when the bar
+closes. When marking matches takes more than 4 ms, it waits for a pause in typing.
+Code block editors start detached and attach together, because Chromium lays out
+the page each time one starts in a changed page. Replace and its undo reindex only
+the files they changed, like a save; they read the vault again only after a
+conflict or a change to a `.gitignore` file.
 Markdown coverage also checks that opening, focus, and Rich/Source switches do
 not publish edits or start autosave, including trailing spaces/tabs and LF, CRLF,
 and CR input. Explicit Source whitespace removal must survive later Rich edits.

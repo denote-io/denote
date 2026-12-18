@@ -59,6 +59,8 @@ export interface ReplaceApplySummary {
 
 const MAX_REPLACEMENTS_PER_FILE = 100_000;
 const MAX_PREVIEW_CHARACTERS = 64 * 1024 * 1024;
+/** More than a snippet shows, because it collapses runs of white space. */
+const SNIPPET_CONTEXT = 1_000;
 const MAX_WHOLE_WORD_CHARACTERS = 8 * 1024 * 1024;
 
 export function findPattern({ find, matchCase, regex }: FindQuery): RegExp {
@@ -114,19 +116,17 @@ function* matchesOf(content: string, query: FindQuery): Generator<RegExpExecArra
     );
   }
   const pattern = findPattern(query);
-  const graphemeBoundaries = query.wholeWord
-    ? createGraphemeBoundaries(content)
-    : null;
+  const isGraphemeBoundary = query.wholeWord ? graphemeBoundaryTest(content) : null;
   for (let match = pattern.exec(content); match; match = pattern.exec(content)) {
     if (!match[0]) {
       pattern.lastIndex += (content.codePointAt(match.index) ?? 0) > 0xffff ? 2 : 1;
     }
     if (
-      !graphemeBoundaries ||
+      !isGraphemeBoundary ||
       isWholeWordMatch(
         content,
         { index: match.index, length: match[0].length },
-        graphemeBoundaries,
+        isGraphemeBoundary,
       )
     ) {
       yield match;
@@ -294,32 +294,32 @@ interface MatchRange {
 function isWholeWordMatch(
   content: string,
   match: MatchRange,
-  graphemeBoundaries: Set<number>,
+  isGraphemeBoundary: (index: number) => boolean,
 ): boolean {
   const end = match.index + match.length;
-  if (
-    !graphemeBoundaries.has(match.index) ||
-    !graphemeBoundaries.has(end)
-  ) {
-    return false;
-  }
   return (
     !isWordCharacter(codePointBefore(content, match.index)) &&
-    !isWordCharacter(codePointAt(content, end))
+    !isWordCharacter(codePointAt(content, end)) &&
+    isGraphemeBoundary(match.index) &&
+    isGraphemeBoundary(end)
   );
 }
 
-function createGraphemeBoundaries(content: string): Set<number> {
+/** Looks only around the index it is asked about, so text without matches is free. */
+function graphemeBoundaryTest(content: string): (index: number) => boolean {
   if ("Segmenter" in Intl) {
-    const boundaries = new Set<number>([content.length]);
-    const segmenter = new Intl.Segmenter(undefined, {
-      granularity: "grapheme",
-    });
-    for (const segment of segmenter.segment(content)) {
-      boundaries.add(segment.index);
-    }
-    return boundaries;
+    let segments: Intl.Segments | undefined;
+    return (index) => {
+      if (index === 0 || index === content.length) return true;
+      segments ??= new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(content);
+      return segments.containing(index)?.index === index;
+    };
   }
+  let boundaries: Set<number> | undefined;
+  return (index) => (boundaries ??= createGraphemeBoundaries(content)).has(index);
+}
+
+function createGraphemeBoundaries(content: string): Set<number> {
   const boundaries = new Set<number>([0, content.length]);
   let index = 0;
   for (const character of content) {
@@ -364,11 +364,13 @@ function snippetAround(
   matchIndex: number,
   matchLength: number,
 ): string {
-  const compact = content.replace(/\s+/g, " ");
-  const prefixLength = content.slice(0, matchIndex).replace(/\s+/g, " ").length;
+  const from = Math.max(0, matchIndex - SNIPPET_CONTEXT);
+  const to = Math.min(content.length, matchIndex + matchLength + SNIPPET_CONTEXT);
+  const compact = content.slice(from, to).replace(/\s+/g, " ");
+  const prefixLength = content.slice(from, matchIndex).replace(/\s+/g, " ").length;
   const start = Math.max(0, prefixLength - 55);
   const end = Math.min(compact.length, prefixLength + matchLength + 75);
-  return `${start > 0 ? "…" : ""}${compact.slice(start, end)}${
-    end < compact.length ? "…" : ""
+  return `${from > 0 || start > 0 ? "…" : ""}${compact.slice(start, end)}${
+    to < content.length || end < compact.length ? "…" : ""
   }`;
 }
