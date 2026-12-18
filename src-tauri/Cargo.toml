@@ -79,6 +79,7 @@ tempfile = "3.27.0"
 # Denote uses raw v2 updater artifacts; macOS tarballs remain supported.
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-deep-link = "2"
+notify = "9"
 
 [dev-dependencies]
 tauri = { version = "=2.13.0", default-features = false, features = ["test"] }

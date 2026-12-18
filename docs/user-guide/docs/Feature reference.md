@@ -49,11 +49,14 @@ more detail and examples.
   OCR, conversion, automatic links, and external link activation.
 - Create files with `Command-N` / `Ctrl-N`.
 - Create files or folders from toolbar or context-menu actions.
-- Rename entries from toolbar or context menu.
+- Rename entries from toolbar or context menu, including changing only letter
+  case, such as `YouTube` to `youtube`.
 - Delete entries to Denote Trash from toolbar or context menu.
 - Restore trashed entries or permanently empty Trash.
 - Drag files or folders onto another folder or empty tree space to move them.
 - Use **Move to folder…** as the keyboard alternative.
+- Select several entries with Shift-click, Command/Ctrl-click, or the keyboard,
+  then bookmark, pin, move, or delete them together.
 - Pin entries above siblings.
 - Reorder pinned and ordinary siblings independently.
 - Copy active content, an attachment-ready file, or the absolute file path.
@@ -151,6 +154,8 @@ more detail and examples.
   as a real line-leading blockquote.
 - Treat angle-bracket comparisons, hearts, and placeholders in `.md` as standard
   Markdown text; keep `.mdx` and `.jsx` as non-executing JSX-highlighted source.
+- Clean up stray backslashes and HTML tags that keep a note in Source with
+  **Sanitize**, which saves only a result Rich view can read.
 - Render canonical `<!-- toc -->` / `<!-- /toc -->` link lists as tables of
   contents and preserve their generator markers across Rich and Source edits.
 - Render safe `<details>` / `<summary>` disclosure blocks with Markdown content.

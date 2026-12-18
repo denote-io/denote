@@ -223,7 +223,8 @@ function isNameStart(code: number): boolean {
   );
 }
 
-function markdownCodeRanges(
+/** Code blocks, inline code, and leading frontmatter. */
+export function markdownCodeRanges(
   markdown: string,
   parse: MarkdownParser = fromMarkdown,
 ): Array<[number, number]> {

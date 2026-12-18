@@ -1,5 +1,6 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { hasUriScheme } from "./links";
+import { workspacePathMatches } from "./workspaceTree";
 
 interface MarkdownNode {
   type: string;
@@ -17,6 +18,12 @@ interface Edit {
   replacement: string;
 }
 
+/** One entry's move or rename. Moves in a batch never contain one another. */
+export interface EntryMove {
+  oldPath: string;
+  newPath: string;
+}
+
 export interface AvailablePathIndex {
   exact: Set<string>;
   folded: Map<string, string | null>;
@@ -26,8 +33,7 @@ export function rewriteMarkdownLinksAfterMove(
   markdown: string,
   oldSourcePath: string,
   newSourcePath: string,
-  oldPath: string,
-  newPath: string,
+  moves: readonly EntryMove[],
   availablePaths: string[] | AvailablePathIndex,
 ): string {
   if (markdown.startsWith("\uFEFF")) {
@@ -35,8 +41,7 @@ export function rewriteMarkdownLinksAfterMove(
       markdown.slice(1),
       oldSourcePath,
       newSourcePath,
-      oldPath,
-      newPath,
+      moves,
       availablePaths,
     )}`;
   }
@@ -60,7 +65,7 @@ export function rewriteMarkdownLinksAfterMove(
     if (!resolved) {
       return;
     }
-    const targetPath = rekeyMovedPath(resolved.path, oldPath, newPath);
+    const targetPath = rekeyMovedPath(resolved.path, moves);
     if (oldSourcePath === newSourcePath && resolved.path === targetPath) {
       return;
     }
@@ -102,22 +107,18 @@ function rawLinkSuffix(source: string): string {
 
 export function rekeyMovedPath(
   path: string,
-  oldPath: string,
-  newPath: string,
+  moves: readonly EntryMove[],
 ): string {
-  return path === oldPath || path.startsWith(`${oldPath}/`)
-    ? `${newPath}${path.slice(oldPath.length)}`
-    : path;
+  const move = moves.find(({ oldPath }) => workspacePathMatches(path, oldPath));
+  return move ? `${move.newPath}${path.slice(move.oldPath.length)}` : path;
 }
 
 export function oldPathBeforeMove(
   path: string,
-  oldPath: string,
-  newPath: string,
+  moves: readonly EntryMove[],
 ): string {
-  return path === newPath || path.startsWith(`${newPath}/`)
-    ? `${oldPath}${path.slice(newPath.length)}`
-    : path;
+  const move = moves.find(({ newPath }) => workspacePathMatches(path, newPath));
+  return move ? `${move.oldPath}${path.slice(move.newPath.length)}` : path;
 }
 
 function resolveVaultTarget(

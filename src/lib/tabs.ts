@@ -82,7 +82,10 @@ export function placeOpenedTab(
       }
     : pushTabNavigation(tabs[activeIndex], opened.path);
   const next = [...tabs];
-  if (preserveUnsaved && tabHasUnsavedChanges(next[activeIndex])) {
+  const holdsOnlyCopy =
+    tabHasUnsavedChanges(next[activeIndex]) ||
+    next[activeIndex].diskState !== undefined;
+  if (preserveUnsaved && holdsOnlyCopy) {
     next.splice(activeIndex + 1, 0, {
       ...opened,
       groupId: next[activeIndex].groupId,

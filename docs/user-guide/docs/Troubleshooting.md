@@ -87,15 +87,60 @@ when the system reports that the app is damaged.
 
 ## A save conflicts with another application
 
-When another application changes an open file, Denote reports a conflict
-instead of overwriting either version. Compare both versions and keep the one
-you want. Use **History** to restore one of the last ten saved versions.
+When another application changes a file while you are editing it, Denote keeps
+your draft and leaves the file alone. A bar above the editor offers:
+
+- **Compare…** shows what differs between the two versions.
+- **Save mine as copy** saves your draft as a new file, then shows the version
+  on disk.
+- **Use disk version** discards your draft after asking.
+- **Keep mine** saves your draft to the file. The version that was on disk is
+  kept as a copy next to it.
+
+You can keep working in other tabs, switch vaults, or quit first. Denote stores
+the draft and shows it again when you reopen the vault. Closing the tab asks
+before it discards the draft. Use **History** to restore one of the last ten
+saved versions.
+
+## An open file was deleted or cannot be read
+
+The bar above the editor offers **Recreate file**, which writes the text in the
+tab back to the same place. If the file exists but cannot be read, Denote keeps
+it as a copy first.
+
+If the file is inside a Git repository, **Restore from Git…** shows the version
+in your last local commit. **Look in remote default branch** then checks the
+remote, if you want that. Nothing is written until you choose **Restore this
+version**, and only that file changes. Your current branch, other files, and
+commits stay as they are. An unsaved draft is saved as a copy first.
+
+If Denote says live refresh is unavailable, use **Refresh vault** in the sidebar
+or return to the Denote window to pick up outside changes.
 
 ## A note opens as source only
 
 Denote shows the reason and line above the source, for example **Source only:
 a footnote on line 12**. Rich view would lose or change that syntax, so the note
 stays editable as Markdown. Remove or rewrite the named syntax to use Rich view.
+
+Select **Sanitize** next to the message to clean the note up. It:
+
+- removes stray backslashes before `-`, `` ` ``, `*`, `<`, and hashtags
+- repairs table rows whose `|` separators were escaped, and keeps a `\|` that is
+  a literal pipe inside a cell
+- turns simple HTML, such as bold, italic, links, images, headings, and line
+  breaks, into Markdown
+- removes other text tags, such as `<u>`, and keeps their text
+
+Code and frontmatter stay as they are. Sanitize never runs by itself. Denote
+saves the result only if Rich view can read it. Otherwise it names the line that
+is still in the way: **Reset file** brings the note back, **Keep changes** saves
+the partial result, and editing the note also keeps it. Closing the note without
+choosing resets it. Tables, scripts, comments, footnotes, and math are never
+removed.
+
+A backslash can be deliberate, as in `\*not italic\*`. Check the result, and use
+the note's history to go back after a save.
 
 ## Sync reports a problem
 

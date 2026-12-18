@@ -131,6 +131,18 @@ pub struct NoteDocument {
     pub stats: NoteStats,
 }
 
+/// One note as a Git commit recorded it, shown before anything is restored.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitNotePreview {
+    pub content: String,
+    pub encoding: FileEncoding,
+    pub line_ending: FileLineEnding,
+    pub commit: String,
+    pub committed_at: String,
+    pub branch: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PdfDocument {

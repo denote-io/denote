@@ -334,8 +334,16 @@ verbatim UNC paths back to ordinary `\\server\share` form.
 When the desktop window regains focus, the renderer requests a fresh active-vault
 snapshot and search index so files created, renamed, moved, removed, or edited by
 another application are reconciled before the next action. Clean open tabs
-reload from disk and clean tabs whose paths disappeared close; unsaved tabs are
-preserved without being overwritten or closed. A file that disappears between
+reload from disk and clean background tabs whose paths disappeared close;
+unsaved tabs are preserved without being overwritten or closed. `vault_watcher`
+also watches the canonical vault root with the `notify` crate. It ignores
+`.git`, `.denote`, and Denote's temporary files, groups events for 300 ms (at
+most 2 s), and emits `denote://vault-changed` with up to 256 vault-relative
+paths, or a rescan request when more changed. An event is only a hint: the
+renderer waits for pending saves, asks `inspect_vault_paths` for hashes, and
+ignores files that match an open tab, so Denote's own saves cause no reload. A
+path reported missing is checked again after 400 ms, because other editors may
+replace a file in two steps. If watching fails, focus refresh still applies. A file that disappears between
 the focus refresh and an open request triggers one more guarded refresh and
 reports the stale path instead of the raw operating-system read error.
 Project-configuration IPC carries the originating snapshot's vault path only as
@@ -609,10 +617,20 @@ switch, pull, merge, rebase, cherry-pick, revert, and continue, skip, or abort â
 can also replace what is on disk, so those additionally reload every open tab
 from the refreshed vault. The reconciliation keeps pane layout, tab order,
 groups, and each tab's language and view choices, replaces only the bytes,
-closes and names the tabs whose paths the refreshed tree no longer has, and
-gives a tab whose content really changed a new editor revision so an editor
+closes and names the tabs whose paths the refreshed tree no longer has, keeps
+tabs that hold a draft, and gives a tab whose content really changed a new editor revision so an editor
 history built on the previous branch cannot write those bytes back. Ignored
 status is re-read in the same pass.
+
+Restoring one missing or unreadable note from Git is host code in
+`plugins/git/restore.rs` and does not need the Git plugin to be enabled. It uses
+the closest repository inside the vault and the same hardened transport. The
+local lookup reads the blob from `HEAD`. The remote lookup runs only after the
+user asks for it: `ls-remote --symref` names the default branch, and a fetch
+with an empty refmap downloads that commit without changing any ref or
+`FETCH_HEAD`. The result is a preview; `recreate_note` writes it, never replaces
+a readable file, and moves an unreadable one to a copy first.
+
 Workspace text reads return
 a content version that writes must present unchanged, reusing the canonical
 vault boundary and conflict hashes;
@@ -2581,6 +2599,13 @@ non-history CodeMirror transaction; subsequent Source edits replace or
 invalidate the snapshot so explicit marker deletion remains authoritative.
 Other HTML comments stay source-only.
 
+**Sanitize** (`src/lib/sanitizeMarkdown.ts`) edits source offsets outside code,
+frontmatter, and markup Rich mode already supports. `useMarkdownSanitizer.ts`
+first saves pending edits, then shows the result with `sanitizeAttempt` set on
+the tab and no save scheduled. The remounted editor reports whether MDXEditor
+imported it; only then is it saved. While an attempt is undecided, `flushTab`
+restores the original, so closing, quitting, and Git actions never write it.
+
 Rendered headings receive deterministic Unicode-aware IDs; duplicates add
 numeric suffixes. Internal fragment navigation retries while a newly opened
 editor renders, highlights the rich heading when available, and otherwise
@@ -2832,6 +2857,12 @@ completed filesystem move. A dedicated cross-process link-rewrite lease starts
 before the filesystem move and remains held through those saves, preventing
 another Denote process from interleaving a second topology change.
 
+Moving several entries issues one filesystem move each, releasing the previous
+lease first because the next move waits for it. The last lease covers a single
+Worker pass that resolves links against all the moves together, so the user is
+asked once and each file gets at most one revision. Between two moves another
+process could change the vault; hash-checked saves then reject stale rewrites.
+
 Create, trash, and restore commands return the changed file node or trash
 record. The frontend updates the tree, Trash view, open tabs, navigation
 history, and expanded folders immediately after the filesystem mutation. Rust
@@ -2856,7 +2887,16 @@ included without changing Lexical or Markdown state.
 
 Autosave waits 800 ms after the latest change. Saves are serialized per note;
 tab close, vault switch, restore, trash, and application close all wait for the
-latest content to reach disk and stop if persistence fails. Before changed
+latest content to reach disk. If a tab cannot reach its file, its draft goes to
+the `note_drafts` table in the application database instead, and only then may
+the operation continue; it stops if storing the draft fails too. Drafts are
+keyed by vault and path, record the hash they started from, are encrypted with
+the vault key for an encrypted vault, and are converted when encryption is
+turned on or off. Renaming, moving, or deleting a file that has such a draft
+still stops until the user settles it. When the vault opens again, a draft whose
+file still has the recorded hash is saved normally and any other draft reopens
+with its conflict. Removing a vault from the list is refused while its folder
+exists and it has drafts. Before changed
 content replaces the file, the prior content is committed to SQLite history.
 The replacement itself uses a same-directory atomic write.
 
@@ -2865,7 +2905,10 @@ barrier, including macOS Dock Quit and Command-Q.
 
 Each save includes the hash of the version originally read. A mismatched hash
 surfaces a conflict rather than overwriting edits from another application or
-Denote process. A per-note cross-process lock keeps validation and replacement
+Denote process. Reloading follows the same rule in reverse: content read from
+disk is applied only to a tab that is still clean and still has the hash it had
+when the read began. **Keep mine** duplicates the version on disk, then saves
+with that version's hash, so a third change in between is refused. A per-note cross-process lock keeps validation and replacement
 in one critical section. On Unix systems, extended attributes are copied to the
 atomic replacement before commit. On Windows, Denote writes and syncs a sibling
 temporary file, then uses `ReplaceFileW` so replacement stays atomic while

@@ -232,6 +232,7 @@ mockIPC((command, payload) => {
     case "plugin:deep-link|get_current":
     case "recover_plugin_transactions":
     case "save_tab_session":
+    case "watch_vault":
     case "prepare_exit":
     case "complete_exit":
       return null;
@@ -248,6 +249,8 @@ mockIPC((command, payload) => {
         stats,
       };
     }
+    case "list_note_drafts":
+      return [];
     case "record_edit":
       return stats;
     case "read_image_data_url":

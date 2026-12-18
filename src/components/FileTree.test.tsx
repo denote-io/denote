@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileNode } from "../types";
+import { selectedEntries } from "../lib/treeSelection";
 import { type ExternalFileDropEvent, FileTree } from "./FileTree";
 
 describe("FileTree", () => {
@@ -1252,6 +1254,154 @@ describe("FileTree", () => {
       expect(fixture.sourceRow).toHaveAttribute("data-dragging", String(distance >= 6));
       fireEvent.pointerCancel(fixture.sourceRow, { pointerId: 7 });
       expect(fixture.onMove).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("selecting several entries", () => {
+    function renderSelectable(initial: string[] = [], selectedPath: string | null = null) {
+      const handlers = {
+        onSelect: vi.fn(),
+        onToggleFolder: vi.fn(),
+        onMove: vi.fn(),
+        onMoveSelection: vi.fn(),
+        onDeleteSelection: vi.fn(),
+      };
+      const archive: FileNode = { ...syntheticTreeFile("archive"), kind: "folder" };
+      const nodes = [archive, ...["a.md", "b.md", "c.md", "d.md"].map(syntheticTreeFile)];
+      function Harness() {
+        const [selection, setSelection] = useState<ReadonlySet<string>>(
+          new Set(initial),
+        );
+        return (
+          <>
+            <output data-testid="selection">{[...selection].join(",")}</output>
+            <FileTree
+              nodes={nodes}
+              selectedPath={selectedPath}
+              selection={selection}
+              selectedNodes={selectedEntries(nodes, selection)}
+              onSelectionChange={setSelection}
+              onMoveSelection={handlers.onMoveSelection}
+              selectionActions={{
+                onBookmark: vi.fn(),
+                onPin: vi.fn(),
+                onMove: vi.fn(),
+                onDelete: handlers.onDeleteSelection,
+              }}
+              expandedPaths={new Set()}
+              onSelect={handlers.onSelect}
+              onToggleFolder={handlers.onToggleFolder}
+              onCreate={vi.fn()}
+              onRename={vi.fn()}
+              onDelete={vi.fn()}
+              onMove={handlers.onMove}
+              onRequestMove={vi.fn()}
+            />
+          </>
+        );
+      }
+      render(<Harness />);
+      return {
+        ...handlers,
+        row: (name: string) =>
+          screen.getByRole("button", { name: new RegExp(`^${name}`) }),
+        expectSelection: (...paths: string[]) =>
+          expect(screen.getByTestId("selection")).toHaveTextContent(
+            new RegExp(`^${paths.join(",")}$`),
+          ),
+      };
+    }
+
+    it("selects everything between a click and a Shift-click without opening it", () => {
+      const tree = renderSelectable();
+      fireEvent.click(tree.row("b.md"));
+      fireEvent.click(tree.row("d.md"), { shiftKey: true });
+      tree.expectSelection("b.md", "c.md", "d.md");
+      expect(tree.onSelect).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(tree.row("a.md"), { shiftKey: true });
+      tree.expectSelection("a.md", "b.md");
+      expect(tree.row("a.md")).toHaveAccessibleName("a.md, Selected");
+    });
+
+    it("starts a Shift-click range at the open file", () => {
+      const tree = renderSelectable([], "c.md");
+      fireEvent.click(tree.row("a.md"), { shiftKey: true });
+      tree.expectSelection("a.md", "b.md", "c.md");
+    });
+
+    it.each(["metaKey", "ctrlKey"])("adds and removes single rows with %s", (key) => {
+      const tree = renderSelectable([], "a.md");
+      fireEvent.click(tree.row("c.md"), { [key]: true });
+      tree.expectSelection("a.md", "c.md");
+      fireEvent.click(tree.row("a.md"), { [key]: true });
+      tree.expectSelection("c.md");
+      fireEvent.click(tree.row("archive"), { [key]: true });
+      tree.expectSelection("c.md", "archive");
+      expect(tree.onSelect).not.toHaveBeenCalled();
+      expect(tree.onToggleFolder).not.toHaveBeenCalled();
+    });
+
+    it("returns to a single row on a plain click or Escape", () => {
+      const tree = renderSelectable(["a.md", "b.md"]);
+      fireEvent.keyDown(tree.row("a.md"), { key: "Escape" });
+      tree.expectSelection("");
+      fireEvent.click(tree.row("a.md"), { ctrlKey: true });
+      fireEvent.click(tree.row("b.md"));
+      tree.expectSelection("");
+      expect(tree.onSelect).toHaveBeenCalledOnce();
+    });
+
+    it("selects from the keyboard", () => {
+      const tree = renderSelectable();
+      fireEvent.keyDown(tree.row("b.md"), { key: "ArrowDown", shiftKey: true });
+      tree.expectSelection("b.md", "c.md");
+      expect(tree.row("c.md")).toHaveFocus();
+      fireEvent.keyDown(tree.row("c.md"), { key: "ArrowDown", shiftKey: true });
+      tree.expectSelection("b.md", "c.md", "d.md");
+      fireEvent.keyDown(tree.row("d.md"), { key: "ArrowUp", shiftKey: true });
+      tree.expectSelection("b.md", "c.md");
+      fireEvent.keyDown(tree.row("c.md"), { key: " ", shiftKey: true });
+      tree.expectSelection("b.md");
+      fireEvent.keyDown(tree.row("c.md"), { key: "a", ctrlKey: true });
+      tree.expectSelection("archive", "a.md", "b.md", "c.md", "d.md");
+    });
+
+    it("offers group actions for a selected row and the normal menu elsewhere", async () => {
+      const user = userEvent.setup();
+      const tree = renderSelectable(["a.md", "b.md"]);
+      fireEvent.contextMenu(tree.row("a.md"));
+      expect(screen.getByRole("menu", { name: "Actions for 2 selected" })).toBeVisible();
+      expect(screen.queryByRole("menuitem", { name: "Rename" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+      expect(
+        tree.onDeleteSelection.mock.calls[0][0].map((node: FileNode) => node.path),
+      ).toEqual(["a.md", "b.md"]);
+
+      fireEvent.contextMenu(tree.row("c.md"));
+      tree.expectSelection("");
+      expect(screen.getByRole("menuitem", { name: "Rename" })).toBeVisible();
+    });
+
+    it("drags the whole selection, but only the dragged row when it is not selected", () => {
+      const tree = renderSelectable(["a.md", "b.md"]);
+      mockTreeViewport(screen.getByLabelText("Vault files"));
+      const drag = (name: string) => {
+        const row = tree.row(name);
+        mockPointerHit(tree.row("archive"));
+        fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+        fireEvent.pointerMove(row, { pointerId: 1, clientX: 40, clientY: 40 });
+        const dragging = tree.row("b.md").getAttribute("data-dragging");
+        fireEvent.pointerUp(row, { pointerId: 1, clientX: 40, clientY: 40 });
+        return dragging;
+      };
+      expect(drag("a.md")).toBe("true");
+      expect(tree.onMoveSelection).toHaveBeenCalledExactlyOnceWith("archive");
+      expect(tree.onMove).not.toHaveBeenCalled();
+
+      expect(drag("c.md")).toBe("false");
+      expect(tree.onMove).toHaveBeenCalledOnce();
+      expect(tree.onMoveSelection).toHaveBeenCalledOnce();
     });
   });
 

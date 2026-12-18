@@ -21,7 +21,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { tabsInVisualOrder } from "../lib/tabs";
+import { tabHasUnsavedChanges, tabsInVisualOrder } from "../lib/tabs";
 import type { EditorTab, TabGroup } from "../types";
 
 export interface TabPaneTarget {
@@ -294,7 +294,9 @@ export function Tabs({
         >
           <Icon aria-hidden="true" size={14} strokeWidth={1.8} />
           <span>{tab.title}</span>
-          {tab.saveState === "dirty" || tab.saveState === "saving" ? (
+          {tab.saveState === "dirty" ||
+          tab.saveState === "saving" ||
+          (tab.diskState && tabHasUnsavedChanges(tab)) ? (
             <span className="tab__dirty" aria-label="Unsaved changes">
               •
             </span>

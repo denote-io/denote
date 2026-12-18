@@ -421,6 +421,47 @@ export interface EditorSearchNavigation extends SearchMatch {
   text: string;
 }
 
+export type TabDiskState = "changed" | "missing" | "unreadable" | "unwritable";
+
+export interface DiskPathStatus {
+  path: string;
+  state: "missing" | "directory" | "file" | "unreadable";
+  contentHash: string | null;
+  inGitRepository: boolean;
+}
+
+export interface NoteDraft {
+  path: string;
+  content: string;
+  encoding: FileEncoding;
+  lineEnding: FileLineEnding;
+  baseHash: string | null;
+  updatedAt: string;
+}
+
+export interface RecreatedNote {
+  contentHash: string;
+  setAside: string | null;
+  stats: NoteStats;
+}
+
+export type GitRestoreSource = "local" | "remote";
+
+export interface GitNotePreview {
+  content: string;
+  encoding: FileEncoding;
+  lineEnding: FileLineEnding;
+  commit: string;
+  committedAt: string;
+  branch: string | null;
+}
+
+export interface VaultChangedEvent {
+  vaultPath: string;
+  paths: string[];
+  rescan: boolean;
+}
+
 export interface EditorTab {
   path: string;
   title: string;
@@ -451,6 +492,12 @@ export interface EditorTab {
   editorRevision: number;
   editRecorded: boolean;
   saveState: "saved" | "dirty" | "saving" | "error";
+  /** Why the file on disk and this tab cannot be brought together yet. */
+  diskState?: TabDiskState;
+  /** A missing or unreadable file that Git may still hold. */
+  gitRestorable?: boolean;
+  /** A sanitized version on screen that has not been accepted or saved. */
+  sanitizeAttempt?: { original: string; failure?: string };
   transient?: "diff" | "note-graph";
   noteGraph?: {
     pluginId: string;

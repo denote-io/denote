@@ -126,6 +126,12 @@ mockIPC((command, payload) => {
       const path = argument(payload, "path");
       return { path, content: state.documents[path], contentHash: hash(path), encoding: "utf8", lineEnding: "lf", stats };
     }
+    case "list_note_drafts": return [];
+    case "inspect_vault_paths": {
+      const paths = field(payload, "paths");
+      if (!Array.isArray(paths) || !paths.every((path) => typeof path === "string")) throw new Error("Invalid synthetic paths.");
+      return paths.map((path) => ({ path, state: "file", contentHash: hash(path), inGitRepository: false }));
+    }
     case "record_edit": return stats;
     case "save_note": {
       const path = argument(payload, "path");
@@ -214,6 +220,9 @@ mockIPC((command, payload) => {
     case "plugin:deep-link|get_current":
     case "recover_plugin_transactions":
     case "save_tab_session":
+    case "watch_vault":
+    case "save_note_draft":
+    case "discard_note_draft":
     case "prepare_exit": return null;
     default: state.unexpectedCommands.push(command); throw new Error(`Unexpected tooling fixture IPC: ${command}`);
   }

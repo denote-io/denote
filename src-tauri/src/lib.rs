@@ -14,6 +14,7 @@ mod sensitive;
 mod sync;
 mod updater;
 mod vault;
+mod vault_watcher;
 
 use app_lock::ipc::GuardedPlugin;
 use db::AppState;
@@ -305,6 +306,7 @@ pub fn run() {
             }
             app.manage(commands::FileClipboard::new());
             app.manage(commands::DroppedFiles::default());
+            app.manage(vault_watcher::VaultWatcher::default());
             app.manage(commands::LinkRewriteLeases::new());
             app.manage(updater::UpdateManager::default());
             app.manage(plugins::PluginManager::with_resource_dir(
@@ -410,6 +412,14 @@ pub fn run() {
             commands::read_note,
             commands::read_pdf,
             commands::save_note,
+            commands::watch_vault,
+            commands::inspect_vault_paths,
+            commands::save_note_draft,
+            commands::list_note_drafts,
+            commands::discard_note_draft,
+            commands::recreate_note,
+            commands::save_note_draft_copy,
+            commands::preview_note_from_git,
             commands::read_note_comments,
             commands::save_note_comments,
             commands::create_entry,

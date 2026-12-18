@@ -89,10 +89,22 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
 - Previously opened vaults use a cached file tree for immediate switching, then
   refresh disk state and search content in the background. First-time vault
   registration may perform the slower complete scan.
-- Returning to Denote refreshes the active vault after another application may
-  have created, renamed, moved, removed, or edited files. Clean open files
-  reload, clean tabs whose paths disappeared close, and unsaved tabs remain
-  untouched. A stale file-tree row refreshes instead of exposing the operating
+- Denote watches the open vault and picks up files that another application
+  creates, renames, moves, removes, or edits. **Refresh vault** in the sidebar
+  and returning to Denote do the same on demand. Clean open files reload and
+  clean background tabs whose paths disappeared close. The visible tab of a
+  deleted note stays open, because it may hold the last copy.
+- A draft is never replaced by a refresh. When its file changed outside Denote,
+  the tab offers **Compare…**, **Save mine as copy**, **Use disk version**, and
+  **Keep mine**, which first copies the version on disk. When the file is gone
+  it offers **Recreate file** or **Discard…**. Other tabs, quitting, and vault
+  switching keep working: the draft is stored outside the file and returns when
+  the vault opens again.
+- A missing or unreadable note inside a Git repository can be restored from the
+  last local commit or, on request, from the remote's default branch. Denote
+  shows the version first and writes only that file. It never pulls, resets, or
+  switches branches.
+- A stale file-tree row refreshes instead of exposing the operating
   system's missing-file error.
 - Non-current user vaults can be removed from the recent list, with a separate
   explicit option to move the folder and all contents to system Trash.
@@ -185,6 +197,11 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   inside. A separately validated README-style subset of paragraphs, headings,
   links, strong text, and local or HTTP(S) images renders as atomic Rich blocks
   while preserving its raw source exactly. Other raw HTML remains source-only.
+- A source-only note offers **Sanitize** beside its reason. It runs only on
+  request, removes stray escapes and unsupported text-level HTML outside code
+  and frontmatter, and saves only when Rich mode imports the result. Otherwise
+  the result stays unsaved until the user keeps, edits, or resets it. Syntax
+  whose removal would lose content is left in place.
 - Markdown thematic breaks render as consistent full-width document separators.
 - In Rich mode, typing a third dash after `--` converts that paragraph to a
   thematic break and leaves the caret in a new paragraph.
@@ -278,6 +295,10 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   that file's containing folder; root files and empty root space target the
   vault root. Rename and trash are also available from the file-tree context
   menu.
+- Several visible tree entries can be selected by range or one at a time, by
+  pointer or keyboard, then bookmarked, pinned, moved, or trashed together.
+  Deletion and link updates each ask once per batch. One entry's failure does
+  not stop the others; it is reported and the entry stays selected.
 - File context menus can duplicate, bookmark, copy the validated path, open
   version history, open in a new tab, and reveal the file in the operating
   system file manager. The focused file exposes the same menu from a three-dot
