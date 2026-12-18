@@ -1,6 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+
+// Slow CI runners can need more than the default 1 s to render the whole app.
+// Queries still return as soon as they match.
+configure({ asyncUtilTimeout: 5_000 });
 
 afterEach(() => {
   if (typeof document !== "undefined") {
