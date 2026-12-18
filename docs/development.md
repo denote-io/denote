@@ -1455,7 +1455,7 @@ To run that check locally, install the Android NDK, then:
 ```bash
 rustup target add aarch64-linux-android
 cargo install cargo-ndk --locked
-cargo ndk -t arm64-v8a -P 30 check --manifest-path src-tauri/Cargo.toml -p denote-core --locked
+cd src-tauri && cargo ndk -t arm64-v8a -P 30 check -p denote-core --locked
 ```
 
 Android API 30 is the floor because `renameat2`, which create-only writes rely
