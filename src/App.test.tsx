@@ -196,8 +196,6 @@ const mockOpener = vi.hoisted(() => ({
   openPath: vi.fn(),
   revealItemInDir: vi.fn(),
 }));
-// Autosave debounces for 800 ms, too close to the default 1 s waitFor timeout on slow CI runners.
-const AUTOSAVE_WAIT = { timeout: 5000 };
 const trackAppRender = vi.hoisted(() => vi.fn());
 const observePdfData = vi.hoisted(() => vi.fn());
 const mockComputeLinkRewriteUpdates = vi.hoisted(() => vi.fn());
@@ -667,7 +665,7 @@ async function openConflict(changes: Partial<DiskPathStatus> = { contentHash: "o
   await openInNewTab("draft.txt");
   changeOutside(["draft.txt"], changes);
   await editOpenNote("draft.txt");
-  return screen.findByRole("region", { name: "File status for draft.txt" }, AUTOSAVE_WAIT);
+  return screen.findByRole("region", { name: "File status for draft.txt" });
 }
 
 async function openSourceOnly(content: string) {
@@ -1024,8 +1022,9 @@ describe("App initial file-tree expansion", () => {
     mockApi.getLastVault.mockResolvedValue(workspaceSnapshot([fileNode("private.txt", "text")]));
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Open private.txt" }));
-    await user.click(screen.getByRole("button", { name: "Change Edit private.txt" }));
-    await user.click(screen.getByRole("button", { name: "Lock app" }));
+    // Both clicks stay in one task so autosave cannot run before the lock.
+    fireEvent.click(screen.getByRole("button", { name: "Change Edit private.txt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lock app" }));
     await screen.findByRole("heading", { name: "Denote is locked" });
     expect(mockApi.saveNote).toHaveBeenCalledWith(
       "private.txt", "private.txt content changed", "utf8", "lf", "flush", "private.txt-hash",
@@ -2098,7 +2097,7 @@ describe("App initial file-tree expansion", () => {
           "autosave",
           "drafts/note.txt-hash",
         );
-      }, AUTOSAVE_WAIT);
+      });
     });
 
     it.each([
@@ -2168,7 +2167,7 @@ describe("App initial file-tree expansion", () => {
           "autosave",
           "saved-hash",
         );
-      }, AUTOSAVE_WAIT);
+      });
     });
 
     it("keeps a rewrite-save conflict visible after the filesystem operation succeeds", async () => {
@@ -2220,7 +2219,7 @@ describe("App initial file-tree expansion", () => {
             "autosave",
             "drafts/note.txt-hash",
           );
-        }, AUTOSAVE_WAIT);
+        });
         expect(consoleError).toHaveBeenCalledExactlyOnceWith(
           "Unable to update links in index.md:",
           failure,
@@ -2274,7 +2273,7 @@ describe("App initial file-tree expansion", () => {
             "autosave",
             "drafts/note.txt-hash",
           );
-        }, AUTOSAVE_WAIT);
+        });
       },
     );
 
@@ -2326,7 +2325,7 @@ describe("App initial file-tree expansion", () => {
           "autosave",
           "drafts/note.txt-hash",
         );
-      }, AUTOSAVE_WAIT);
+      });
     });
 
     it("cancels the mutation when pending edits cannot be saved", async () => {
@@ -2402,7 +2401,7 @@ describe("App initial file-tree expansion", () => {
             `drafts/${name}.txt-hash`,
           );
         }
-      }, AUTOSAVE_WAIT);
+      });
     });
   });
 
@@ -2906,7 +2905,7 @@ describe("App initial file-tree expansion", () => {
     const betaTab = await screen.findByRole("tab", { name: /Beta\.md/ });
     expect(betaTab).toHaveAttribute("aria-selected", "true");
     await waitFor(() => expect(betaTab).toHaveFocus());
-  }, 30_000);
+  });
 
   it("routes enabled JSON and YAML viewers without changing exact Raw source", async () => {
     const user = userEvent.setup();
@@ -5220,7 +5219,7 @@ kanban-plugin: board
     expect(mockApi.saveNote.mock.invocationCallOrder[0]).toBeLessThan(
       mockPluginController.runSourceControlAction.mock.invocationCallOrder[0],
     );
-  }, 15_000);
+  });
 
 });
 
