@@ -1104,8 +1104,9 @@ describe("App initial file-tree expansion", () => {
     mockApi.getLastVault.mockResolvedValue(workspaceSnapshot([fileNode("private.txt", "text")]));
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Open private.txt" }));
-    await user.click(screen.getByRole("button", { name: "Change Edit private.txt" }));
-    await user.click(screen.getByRole("button", { name: "Lock app" }));
+    // Both clicks stay in one task so autosave cannot run before the lock.
+    fireEvent.click(screen.getByRole("button", { name: "Change Edit private.txt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lock app" }));
     await screen.findByRole("heading", { name: "Denote is locked" });
     expect(mockApi.saveNote).toHaveBeenCalledWith(
       "private.txt", "private.txt content changed", "utf8", "lf", "flush", "private.txt-hash",
