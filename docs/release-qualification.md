@@ -60,7 +60,8 @@ and guide against its catalog entry before release.
 
 A release candidate sorts before its final release. A plugin whose
 `minimumDenoteVersion` is `1.0.0` is therefore incompatible with `1.0.0-rc.1`.
-Every current catalog plugin declares a minimum of `0.12.0` or lower.
+Every current catalog plugin declares a minimum of `0.12.0` or lower, except
+Whole-app sync (`1.1.0`) and Math (`1.1.8`).
 
 ## Encrypted-vault matrix
 
@@ -77,6 +78,7 @@ independently of the renderer.
 | Git | Reads, commits, pushes | Worker runs; native Git refuses | Commits ciphertext only | `blocks_operations_while_the_vault_is_locked_or_mid_maintenance`, automatic-commit tests |
 | Emoji picker | Inserts into the open editor | Keeps running; editors are closed | Ordinary editor write | Contract test |
 | JSON and YAML viewer | Reads the open file | Stopped | Host snapshot only | Contract and per-capability lock tests |
+| Math | Reads and renders formulas | Stopped | Local render | Contract test |
 | Mermaid | Reads and renders diagrams | Stopped | Local render | Contract test |
 | Kanban | Reads and writes boards | Stopped | Versioned host writes | Contract test |
 | Note graph | Indexes links | Stopped; index withdrawn | Bounded snapshots | Contract test, vault-switch restart test |

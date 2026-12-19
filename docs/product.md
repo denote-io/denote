@@ -734,6 +734,10 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   keyboard-named source, copy, and export controls. Tab close, vault switch or
   lock, plugin disable/update/removal/crash, and teardown clear every derived
   render and restore ordinary fenced code without changing Markdown.
+- The independently installable **Math** plugin is disabled by default and
+  requests only `diagram-renderer`. It draws TeX math as formulas in the same
+  no-network sandbox and with the same limits. Disabling it shows the source of
+  each formula again without changing Markdown.
 - The independently installable **Note graph** plugin is disabled by default
   and requests only `note-graph`. Its isolated worker incrementally indexes
   standard inline and reference Markdown links from bounded local note

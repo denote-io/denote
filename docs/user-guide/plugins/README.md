@@ -11,6 +11,7 @@ trying its view. Opening an example never installs or enables a plugin.
 | Git vault versioning | [Git workflow](<Git workflow.md>) | Follow a manual local-history exercise in a separate practice vault |
 | JSON and YAML viewer | [JSON](<Structured data.json>) and [YAML](<Structured data.yaml>) | Expand nested values, inspect the alias reference, then compare the unchanged Raw source |
 | Kanban boards | [Kanban board](<Kanban board.kanban.md>) | Move cards between three columns with the pointer or keyboard |
+| Math | [Math formulas](<Math formulas.md>) | Show TeX as formulas in Rich view and change one |
 | Mermaid diagrams | [Mermaid flow](<Mermaid flow.md>) | Render a small decision loop in Rich view |
 | Note graph | [Note graph](<Note graph.md>) | Explore three linked notes with a tag filter and Local depth |
 | Advanced task lists | [Advanced tasks](<Advanced tasks.md>) | Filter open/completed tasks, tags, paths, and due dates |

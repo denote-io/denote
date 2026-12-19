@@ -712,6 +712,12 @@ change to a plugin's own dependencies or compiler output belongs in its
 repository and requires a new plugin version. Never replace a released
 version's bytes or provenance.
 
+For Math changes, work in [denote-io/denote-math](https://github.com/denote-io/denote-math).
+Math 0.1.0 uses MathJax 4.1.3 with its TeX font and draws SVG paths. MathJax does
+not enter the desktop bundle. Denote's own side, which finds the formulas in a
+note and places them, is in `src/lib/mathMarkdown.ts`,
+`src/components/MathFormula.tsx`, and `src/components/FormulaDrawing.tsx`.
+
 ### Plugin and SDK workflow
 
 A plugin change can span three kinds of repository:
@@ -897,8 +903,8 @@ republished unchanged as plugin repository releases, with the same size,
 SHA-256, manifest, and guide; they keep the `mbianchidev/denote` commit that
 built them. Later versions record the release tag commit in the plugin
 repository. Each plugin repository keeps the `releases.json` history of
-versions published from this repository. Nineteen of the twenty-one current
-archives rebuild byte for byte from their plugin repositories; Emoji picker
+versions published from this repository. All but two of the current archives
+rebuild byte for byte from their plugin repositories; Emoji picker
 0.1.3 and Mermaid 0.3.0 were built against an earlier SDK revision, and their
 CI exempts only those exact versions.
 

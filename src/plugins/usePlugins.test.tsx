@@ -337,7 +337,7 @@ beforeEach(() => {
 
 describe("usePlugins", () => {
   it.each([
-    "denote.json-yaml-viewer", "denote.mermaid", "denote.kanban", "denote.note-graph",
+    "denote.json-yaml-viewer", "denote.math", "denote.mermaid", "denote.kanban", "denote.note-graph",
     "denote.calendar", "denote.task-lists", "denote.code-intelligence",
     "denote.text-styling", "denote.note-comments", "denote.presentations",
     "denote.speech", "denote.credential-store", "denote.linter", "denote.compiler", "denote.terminal",
@@ -688,6 +688,7 @@ describe("usePlugins", () => {
     "denote.git": "keeps running",
     "denote.emoji-picker": "keeps running",
     "denote.json-yaml-viewer": "stops while locked",
+    "denote.math": "stops while locked",
     "denote.mermaid": "stops while locked",
     "denote.kanban": "stops while locked",
     "denote.note-graph": "stops while locked",

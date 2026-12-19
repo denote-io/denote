@@ -2522,6 +2522,11 @@ Unmount cancels deferred autosave, tab-session, and indexing timers and
 invalidates stale background requests; normal window closing still flushes
 through the existing safe-exit barrier.
 
+Text styling, comments, presentations, speech, diagram renderers, and decorations
+change the editor itself, so a new one rebuilds it. `useEditorPlugins` keeps such a
+plugin waiting while the focus is in an editor, because a rebuild drops the caret
+and the next keys. It joins when the focus leaves. Removals apply at once.
+
 Word counting runs in the existing 200 ms-debounced document-analysis worker,
 not during workspace rendering. It consumes `Intl.Segmenter` results one at a
 time rather than retaining an array of every segment and its source reference;

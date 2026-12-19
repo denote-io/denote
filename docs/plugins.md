@@ -1018,6 +1018,12 @@ references are resolved to standalone SVG attributes before host sanitization.
 Supported diagrams stay within fixed source, line,
 statement, edge, time, queue, element, SVG, and cache limits.
 
+`denote.math` requests only this permission and registers only `math`. Version
+0.1.0 pins MathJax 4.1.3 and its TeX font, and returns formulas as SVG paths;
+only characters that the font lacks become SVG text in a system font. Commands
+that add links, HTML, styles, or images, or that load more code, are not
+available.
+
 The host keeps exact fenced source in the ordinary Markdown node. Theme changes
 cancel stale output and rerender. Source, copy, and export controls are native
 buttons with accessible names and visible focus. Parse errors include location
