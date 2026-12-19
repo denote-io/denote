@@ -1848,7 +1848,9 @@ mutable force state. Surviving node positions and velocities remain through
 filter/model updates; new nodes use deterministic local-ring or global
 golden-angle seeds. Directed edges become deduplicated physical springs.
 Per-frame work is bounded by nodes, edges, and local spatial-grid pairs rather
-than all node pairs. Center/ring attraction, spring distance, collision,
+than all node pairs. When any notes are linked, linked notes repel more strongly
+than unlinked ones, so the linked cluster spreads out and unlinked notes pack
+toward the edge. Center/ring attraction, spring distance, collision,
 repulsion, damping, cooling, and view-bound forces cannot modify the provider
 model or vault.
 

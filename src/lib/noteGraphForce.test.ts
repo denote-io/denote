@@ -14,6 +14,7 @@ import {
   settleNoteGraphForce,
   snapshotNoteGraphForce,
   stepNoteGraphForce,
+  type NoteGraphForceState,
 } from "./noteGraphForce";
 
 function graphNode(
@@ -47,6 +48,20 @@ function graphModel(
     truncated: false,
     notices: [],
   };
+}
+
+function medianSpacing(state: NoteGraphForceState, ids: string[]): number {
+  const nodes = ids.map((id) => state.nodeById.get(id)!);
+  const nearest = nodes
+    .map((node) =>
+      Math.min(
+        ...nodes
+          .filter((other) => other !== node)
+          .map((other) => Math.hypot(node.x - other.x, node.y - other.y)),
+      ),
+    )
+    .sort((left, right) => left - right);
+  return nearest[Math.floor(nearest.length / 2)];
 }
 
 describe("note graph force layout", () => {
@@ -212,6 +227,36 @@ describe("note graph force layout", () => {
         NOTE_GRAPH_VIEW_HEIGHT - node.radius,
       );
     }
+  });
+
+  it("gives linked notes more room than unlinked notes in a crowded vault", () => {
+    const hubs = 8;
+    const linkedIds = Array.from({ length: 120 }, (_, index) => `Linked ${index}.md`);
+    const unlinkedIds = Array.from({ length: 120 }, (_, index) => `Loose ${index}.md`);
+    const edges = linkedIds.slice(1).map((sourceId, index) => ({
+      sourceId,
+      targetId: linkedIds[index + 1 < hubs ? 0 : index % hubs],
+    }));
+    const state = createNoteGraphForceState(
+      graphModel([...linkedIds, ...unlinkedIds].map((id) => graphNode(id)), edges),
+    );
+
+    settleNoteGraphForce(state, undefined, 600);
+
+    const linkedSpacing = medianSpacing(state, linkedIds);
+    expect(linkedSpacing).toBeGreaterThan(25);
+    expect(linkedSpacing).toBeGreaterThan(medianSpacing(state, unlinkedIds));
+  });
+
+  it("keeps unlinked notes spread out when no notes are linked", () => {
+    const ids = Array.from({ length: 240 }, (_, index) => `Loose ${index}.md`);
+    const state = createNoteGraphForceState(
+      graphModel(ids.map((id) => graphNode(id))),
+    );
+
+    settleNoteGraphForce(state, undefined, 600);
+
+    expect(medianSpacing(state, ids)).toBeGreaterThan(25);
   });
 
   it("cools naturally after a drag is released", () => {
