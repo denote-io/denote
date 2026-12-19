@@ -1,9 +1,28 @@
 # Search and replace
 
-## Search
+## Find in the open file
 
-Press `Command-F` on macOS or `Ctrl-F` on Windows and Linux. Denote opens search,
-places the active file in **Where to search**, and focuses **Search text**. Use:
+Press `Command-F` on macOS or `Ctrl-F` on Windows and Linux. A small bar opens at
+the top right of the editor. If you selected a word first, it is already in
+**Find**. Denote marks every match and shows how many there are. Press Enter for
+the next match, Shift-Enter for the previous one, and Escape to close the bar.
+
+The buttons in the field match letter case, match whole words, or read the text
+as a regular expression. Matches are counted in the Markdown source, so a link
+target counts too. Moving to a match that Rich view cannot show opens Source.
+
+When a PDF is active, the same shortcut focuses the PDF reader's own local
+search field. PDF matches use the document text layer and stay in that tab.
+Enter moves forward and Shift-Enter moves backward. PDFs above 500 pages, pages
+without selectable text, and extraction failures report an explicit limitation.
+PDFs are excluded from the vault content index and from replace, but filename
+search in the command palette still finds them.
+
+## Search the vault
+
+Press `Command-Shift-F` on macOS or `Ctrl-Shift-F` on Windows and Linux. Denote
+opens search, sets **Where to search** to the whole vault, and focuses **Search
+text**. Use:
 
 - `*` for every indexed file in the vault;
 - an exact relative path for one file;
@@ -13,13 +32,6 @@ places the active file in **Where to search**, and focuses **Search text**. Use:
 Right-click a folder and choose **Find in folder** to open Search with that
 folder's `<folder>/` path scope selected. A trailing slash searches every file
 below that literal folder path.
-
-When a PDF is active, the same shortcut focuses the PDF reader's own local
-search field. PDF matches use the document text layer and stay in that tab.
-Enter moves forward and Shift-Enter moves backward. PDFs above 500 pages, pages
-without selectable text, and extraction failures report an explicit limitation.
-PDFs are excluded from the vault content index and from replace, but filename
-search in the command palette still finds them.
 
 Enter words in the separate search-text field. Open **Filters** to choose tags,
 file types, recency, bookmark state, filename, path, or content visually. The
@@ -78,11 +90,29 @@ command or open a file.
 
 ## Replace
 
-Use `Command-H` on macOS or `Ctrl-H` on Windows and Linux. Replace can target the
-current file or the vault. Choose **Find** to build selectable before/after
-previews, then choose **Replace**. The dialog stays open and reports how many
-instances were replaced. Vault-wide replacement checks that files did not
-change after preview.
+Press `Command-H` on macOS or `Ctrl-H` on Windows and Linux, or open the arrow on
+the left of the find bar. **Replace** changes the current match and moves to the
+next one. **Replace all** changes every match. Neither needs a preview first.
+
+**Undo replace** puts the previous text back, one step at a time, until you close
+the bar. A file that changed after the replacement is left alone and reported.
+Version history keeps the earlier text too.
+
+**Preserve case** writes the replacement in the letter case of each match. With a
+regular expression, `$1` or `$<name>` inserts a group, `$&` the whole match, `\n`
+a line break, and `\t` a tab.
+
+Open **Advanced options** to choose the scope:
+
+- **Current file**
+- **Entire vault**
+- **Files matching** a regular expression for the path in the vault, such as
+  `^docs/.*\.md$`. Letter case does not matter.
+
+**Preview changes** lists each file with its text before and after. Clear the
+files you want to leave alone, then choose **Replace selected**. A file that
+changed after the preview is not overwritten. Denote stops a regular expression
+that takes longer than three seconds.
 
 [Next: Files, tabs, and vaults](<Files, tabs, and vaults.md>)
 

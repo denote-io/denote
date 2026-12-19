@@ -2404,13 +2404,24 @@ match the full vault-relative path. Existing inline filters are merged with the
 visual filter model before result scoring and filtering.
 
 Command-F on macOS and Control-F on Windows/Linux are captured before browser or
-CodeMirror find handlers, set the active file as the location, and focus the
-search-text field. Search expands each ranked file into one result per exact
+CodeMirror find handlers and open the find bar; with Shift they set the location
+to `*` and focus the search-text field. Search expands each ranked file into one result per exact
 content-match range, so every result can select and center its specific term in
 the active rich-text or source editor. Metadata-only matches remain single
 file-level results. Command-H on macOS and Control-H on Windows/Linux open
 replace; the macOS native application menu omits its conflicting default Hide
 item.
+
+`FindReplaceBar.tsx` renders through a portal into one DOM node that moves to the
+focused pane, so its fields survive a pane change. `lib/replace.ts` matches the
+source for both counting and replacing. `lib/editorFind.ts` runs the same query
+over the rendered text and pairs the two lists after dropping source matches the
+page does not show, such as link targets. Matches are painted with the CSS Custom
+Highlight API, which leaves the document, selection, and undo history alone.
+Typing never switches a note to Source; moving to a match Rich view cannot show
+does. JavaScript cannot interrupt a running regular expression, so
+`lib/regexProbe.ts` runs each one in a worker with a three-second limit before the
+main thread uses it. Replace and undo both save over an exact content hash.
 
 The folder context menu scopes search with a vault-relative `<folder>/` prefix,
 switches the sidebar to Search, and focuses the search-text field. A trailing
@@ -2613,7 +2624,9 @@ invalidate the snapshot so explicit marker deletion remains authoritative.
 Other HTML comments stay source-only.
 
 **Sanitize** (`src/lib/sanitizeMarkdown.ts`) edits source offsets outside code,
-frontmatter, and markup Rich mode already supports. `useMarkdownSanitizer.ts`
+frontmatter, and markup Rich mode already supports. It decodes character
+references, then removes escapes, unpaired emphasis, and HTML, reparsing between
+steps because each can turn text into syntax. `useMarkdownSanitizer.ts`
 first saves pending edits, then shows the result with `sanitizeAttempt` set on
 the tab and no save scheduled. The remounted editor reports whether MDXEditor
 imported it; only then is it saved. While an attempt is undecided, `flushTab`

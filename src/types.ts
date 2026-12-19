@@ -1,3 +1,4 @@
+import type { FindQuery } from "./lib/replace";
 import type { MarkdownViewMode } from "./lib/markdownView";
 import type { PdfViewState } from "./lib/pdf";
 import type { SourceLanguageOverride } from "./lib/syntaxLanguages";
@@ -419,6 +420,14 @@ export interface SearchMatch {
 export interface EditorSearchNavigation extends SearchMatch {
   request: number;
   text: string;
+  /** Set by find, which keeps keyboard focus in its own fields. */
+  find?: {
+    query: FindQuery;
+    /** The match as CodeMirror counts it, with one character per line break. */
+    range: SearchMatch;
+    /** Opens Source when Rich view cannot show the match. */
+    explicit: boolean;
+  };
 }
 
 export type TabDiskState = "changed" | "missing" | "unreadable" | "unwritable";

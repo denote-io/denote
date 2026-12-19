@@ -58,6 +58,7 @@ const mockApi = vi.hoisted(() => ({
   openKnownVault: vi.fn(),
   listKnownVaultFiles: vi.fn(),
   listSearchDocuments: vi.fn(),
+  listEditableDocuments: vi.fn(),
   markProjectRoot: vi.fn(),
   refreshVault: vi.fn(),
   refreshGitignoreStatus: vi.fn(),
@@ -679,6 +680,90 @@ async function openSourceOnly(content: string) {
   await userEvent.click(await screen.findByRole("button", { name: "Open messy.md" }));
   return screen.findByRole("button", { name: "Sanitize" });
 }
+
+describe("finding and replacing in the open file", () => {
+  beforeEach(resetApp);
+
+  async function openDraft() {
+    const snapshot = workspaceSnapshot([fileNode("draft.txt", "text"), fileNode("other.txt", "text")]);
+    mockApi.getLastVault.mockResolvedValue(snapshot);
+    mockApi.refreshVault.mockResolvedValue(snapshot);
+    const disk = new Map([["draft.txt", "one two one"], ["other.txt", "one"]]);
+    const hash = (path: string) => `${path}:${disk.get(path)}`;
+    mockApi.readNote.mockImplementation(async (path: string) => ({
+      path, content: disk.get(path), contentHash: hash(path), encoding: "utf8", lineEnding: "lf", stats: noteStats(),
+    }));
+    mockApi.saveNote.mockImplementation(async (path: string, content: string, ...rest: unknown[]) => {
+      if (rest[3] !== hash(path)) throw new Error(`Save conflict: ${path} changed on disk.`);
+      disk.set(path, content);
+      return {
+        path, changed: true, savedAt: "2026-01-01T00:00:00Z",
+        contentHash: hash(path), historyCount: 1, stats: noteStats(),
+      };
+    });
+    mockApi.listEditableDocuments.mockImplementation(async () => ({
+      documents: [...disk].map(([path, content]) => ({
+        path, content, contentHash: hash(path), encoding: "utf8", lineEnding: "lf",
+      })),
+      skippedCount: 0,
+      truncated: false,
+    }));
+    render(<App />);
+    await openInNewTab("draft.txt");
+    return disk;
+  }
+
+  it("opens find and vault search from their own shortcuts", async () => {
+    await openDraft();
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(await screen.findByRole("textbox", { name: "Find" })).toHaveFocus();
+    expect(screen.queryByRole("textbox", { name: "Replace with" })).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "h", code: "KeyH", ctrlKey: true });
+    expect(await screen.findByRole("textbox", { name: "Replace with" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("textbox", { name: "Find" })).not.toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(await screen.findByLabelText("Where to search")).toHaveValue("*");
+    expect(screen.queryByRole("textbox", { name: "Find" })).not.toBeInTheDocument();
+  });
+
+  it("replaces straight away, and undoes it in the file", async () => {
+    const disk = await openDraft();
+    mockApi.refreshVault.mockClear();
+    fireEvent.keyDown(window, { key: "h", code: "KeyH", ctrlKey: true });
+    await userEvent.type(await screen.findByRole("textbox", { name: "Find" }), "one");
+    await userEvent.type(screen.getByRole("textbox", { name: "Replace with" }), "1");
+    await userEvent.click(screen.getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(disk.get("draft.txt")).toBe("1 two 1"));
+    expect(disk.get("other.txt")).toBe("one");
+    expect(await screen.findByLabelText("Content of Edit draft.txt")).toHaveTextContent("1 two 1");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Undo replace" }));
+    await waitFor(() => expect(disk.get("draft.txt")).toBe("one two one"));
+    expect(await screen.findByLabelText("Content of Edit draft.txt")).toHaveTextContent("one two one");
+    await screen.findByText(/^Restored/);
+    expect(mockApi.refreshVault, "replacing in one file must not read the whole vault").not.toHaveBeenCalled();
+  });
+
+  it("changes only the files whose path matches, and never undoes over a later edit", async () => {
+    const disk = await openDraft();
+    fireEvent.keyDown(window, { key: "h", code: "KeyH", ctrlKey: true });
+    await userEvent.type(await screen.findByRole("textbox", { name: "Find" }), "one");
+    await userEvent.type(screen.getByRole("textbox", { name: "Replace with" }), "1");
+    await userEvent.click(screen.getByRole("button", { name: "Advanced options" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Files matching" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /File path pattern/ }), "^other");
+    await userEvent.click(screen.getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(disk.get("other.txt")).toBe("1"));
+    expect(disk.get("draft.txt")).toBe("one two one");
+
+    disk.set("other.txt", "changed later");
+    await userEvent.click(await screen.findByRole("button", { name: "Undo replace" }));
+    expect(await screen.findByText(/1 file could not be restored/)).toBeInTheDocument();
+    expect(disk.get("other.txt")).toBe("changed later");
+  });
+});
 
 describe("sanitizing a source-only note", () => {
   beforeEach(resetApp);
@@ -1500,7 +1585,7 @@ describe("App initial file-tree expansion", () => {
       name: "Command palette",
     });
     fireEvent.change(within(palette).getByRole("combobox"), {
-      target: { value: "Search current PDF" },
+      target: { value: "Find in current PDF" },
     });
     fireEvent.keyDown(within(palette).getByRole("combobox"), { key: "Enter" });
     await waitFor(() =>
@@ -5013,8 +5098,9 @@ kanban-plugin: board
     expect(
       await screen.findByLabelText("Content of Edit changed.txt"),
     ).toHaveTextContent("changed before");
+    // The other pane loads its own file, so it can appear later.
     expect(
-      screen.getByLabelText("Content of Edit branch-only.txt"),
+      await screen.findByLabelText("Content of Edit branch-only.txt"),
     ).toBeInTheDocument();
 
     await user.click(
@@ -5037,7 +5123,6 @@ kanban-plugin: board
           "/synthetic-vault",
         );
       },
-      { timeout: 5000 },
     );
     // The tab that still exists is reloaded with the checked-out content.
     await waitFor(
@@ -5046,7 +5131,6 @@ kanban-plugin: board
           screen.getByLabelText("Content of Edit changed.txt"),
         ).toHaveTextContent("changed after the checkout");
       },
-      { timeout: 5000 },
     );
     // The one whose file the checkout removed is closed, and named.
     await waitFor(
@@ -5055,7 +5139,6 @@ kanban-plugin: board
           screen.queryByLabelText("Content of Edit branch-only.txt"),
         ).not.toBeInTheDocument();
       },
-      { timeout: 5000 },
     );
     expect(
       screen.getAllByText(/Closed 1 tab whose file is not on this branch/)[0],
@@ -5125,7 +5208,6 @@ kanban-plugin: board
       () => {
         expect(mockPluginController.runSourceControlAction).toHaveBeenCalled();
       },
-      { timeout: 5000 },
     );
     // A placeholder has a synthetic path rather than a vault path, so it is
     // neither reloaded nor reported as a file the branch does not have.
@@ -5212,7 +5294,6 @@ kanban-plugin: board
           "sample-hash",
         );
       },
-      { timeout: 10_000 },
     );
     // The save happens before Git runs, so a checkout can never overwrite an
     // edit that was still only in the editor.

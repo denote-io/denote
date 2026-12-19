@@ -152,7 +152,7 @@ import {
   useReminderScheduler,
 } from "./plugins/useReminderScheduler";
 import { TaskListCoordinator } from "./plugins/taskListCoordinator";
-import { ReplaceDialog } from "./components/ReplaceDialog";
+import { FindReplaceBar, type FindBarRequest } from "./components/FindReplaceBar";
 import { SearchPanel } from "./components/SearchPanel";
 import { SourceControlPanel } from "./components/SourceControlPanel";
 import type { SourceControlActionHostOptions } from "./components/SourceControlPanel";
@@ -337,19 +337,26 @@ import {
   isDictationTarget,
   isNewFileShortcut,
   isNewTabShortcut,
+  isFindShortcut,
   isReplaceShortcut,
-  isSearchShortcut,
+  isVaultSearchShortcut,
   isSettingsShortcut,
   isSplitPaneShortcut,
   paneFocusShortcut,
 } from "./lib/shortcuts";
 import { DEFAULT_SPEECH_SHORTCUT, formatSpeechShortcut, loadSpeechShortcut, parseSpeechShortcut, saveSpeechShortcut } from "./lib/speechShortcut";
 import {
+  pathMatcher,
   previewReplacements,
+  type FindQuery,
   type ReplaceApplySummary,
   type ReplacePreview,
   type ReplaceRequest,
+  type ReplaceSource,
+  type ReplaceUndo,
 } from "./lib/replace";
+import { probeRegex } from "./lib/regexProbe";
+import { documentRange } from "./lib/editorFind";
 import {
   applyTheme,
   getThemePreference,
@@ -421,6 +428,7 @@ import type {
 } from "./lib/sourceOutline";
 import type {
   EditorSearchNavigation,
+  SearchMatch,
   DiskPathStatus,
   EditorTab,
   DocumentBatch,
@@ -583,6 +591,18 @@ function entryMoveStatus(
 interface OutlineCacheEntry {
   ready: boolean;
   snapshot: StableOutlineSnapshot | null;
+}
+
+/** Text to save over the version it was made from. */
+interface Replacement extends Omit<ReplaceSource, "content"> {
+  occurrences: number;
+  /** Kept for undo. An undo itself has none. */
+  before?: string;
+  after: string;
+}
+
+function hasReplaceableText(tab: EditorTab): boolean {
+  return tab.kind !== "pdf" && (tab.kind !== "image" || Boolean(tab.rawEditing));
 }
 
 function releaseEditorTabPdf(tab: EditorTab | null | undefined): void {
@@ -1083,7 +1103,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   const [status, setStatus] = useState("Ready");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [findBar, setFindBar] = useState<FindBarRequest | null>(null);
+  const findBarSequence = useRef(0);
   const [editorSettingsOpen, setEditorSettingsOpen] = useState(false);
   const [editorDisplaySettings, setEditorDisplaySettings] =
     useState<EditorDisplaySettings>(() => getEditorDisplaySettings());
@@ -2996,7 +3017,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         setSearchQuery("");
         setHistoryOpen(false);
         setHistoryRevisions([]);
-        setReplaceOpen(false);
+        setFindBar(null);
         setEncryptionOpen(false);
         setEditorSettingsOpen(false);
         setVaultSwitcherOpen(false);
@@ -8383,89 +8404,76 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   );
 
   const previewReplace = useCallback(
-    async (request: ReplaceRequest): Promise<ReplacePreview[]> => {
+    async (
+      request: ReplaceRequest,
+      only?: number,
+    ): Promise<ReplacePreview[]> => {
       if (!workspace) {
         throw new Error("Open a vault before previewing replacements.");
       }
+      const includesPath =
+        request.scope === "files" ? pathMatcher(request.pathPattern) : () => true;
       if (!(await beginWorkspaceOperation())) {
         throw new Error("Unable to save open notes before building the preview.");
       }
       try {
+        let sources: ReplaceSource[];
         if (request.scope === "current") {
           const tab = tabsRef.current.find(
             (candidate) => candidate.path === activePathRef.current,
           );
-          if (!tab || (tab.kind === "image" && !tab.rawEditing)) {
+          if (!tab || !hasReplaceableText(tab)) {
             throw new Error(
               "Open an editable note before previewing replacements.",
             );
           }
-          return previewReplacements(
-            [
-              {
-                path: tab.path,
-                content: tab.content,
-                contentHash: tab.savedHash,
-                encoding: tab.encoding,
-                lineEnding: tab.lineEnding,
-              },
-            ],
-            request,
-          );
+          sources = [{ ...tab, contentHash: tab.savedHash }];
+        } else {
+          const batch = await api.listEditableDocuments();
+          if (batch.truncated) {
+            throw new Error(
+              "Vault-wide replace exceeds the 256 MB preview limit. Use current-file replace or a smaller vault.",
+            );
+          }
+          if (batch.skippedCount > 0) {
+            throw new Error(
+              `Vault-wide replace could not read ${batch.skippedCount} file${
+                batch.skippedCount === 1 ? "" : "s"
+              }. Fix access or file-size issues before replacing.`,
+            );
+          }
+          sources = batch.documents.filter(({ path }) => includesPath(path));
         }
-        const batch = await api.listEditableDocuments();
-        if (batch.truncated) {
-          throw new Error(
-            "Vault-wide replace exceeds the 256 MB preview limit. Use current-file replace or a smaller vault.",
-          );
-        }
-        if (batch.skippedCount > 0) {
-          throw new Error(
-            `Vault-wide replace could not read ${batch.skippedCount} file${
-              batch.skippedCount === 1 ? "" : "s"
-            }. Fix access or file-size issues before replacing.`,
-          );
-        }
-        return previewReplacements(
-          batch.documents.map((document) => ({
-              path: document.path,
-              content: document.content,
-              contentHash: document.contentHash,
-              encoding: document.encoding,
-              lineEnding: document.lineEnding,
-            })),
-          request,
-        );
-      } catch (caught) {
-        throw new Error(errorMessage(caught));
+        await probeRegex(sources.map(({ content }) => content), request);
+        return previewReplacements(sources, request, only);
       } finally {
         setWorkspaceLock(false);
       }
     },
-    [beginWorkspaceOperation, setWorkspaceLock, showError, workspace],
+    [beginWorkspaceOperation, setWorkspaceLock, workspace],
   );
 
-  const applyReplace = useCallback(
+  /** Saves each text over the exact version it was made from. */
+  const writeReplacements = useCallback(
     async (
-      request: ReplaceRequest,
-      previews: ReplacePreview[],
+      replacements: Replacement[],
+      reason: string,
     ): Promise<ReplaceApplySummary> => {
-      const emptySummary: ReplaceApplySummary = {
+      const summary: ReplaceApplySummary = {
         appliedFiles: 0,
-        failedFiles: previews.length,
+        failedFiles: 0,
         replacedOccurrences: 0,
+        addedCharacters: 0,
+        undo: [],
       };
-      if (!workspace) {
-        return emptySummary;
+      if (!workspace || replacements.length === 0) {
+        return summary;
       }
       let resolveCriticalOperation: () => void = () => {};
       const criticalOperation = new Promise<void>((resolve) => {
         resolveCriticalOperation = resolve;
       });
       criticalOperations.current.add(criticalOperation);
-      let appliedFiles = 0;
-      let failedFiles = 0;
-      let replacedOccurrences = 0;
       const applied = new Map<
         string,
         {
@@ -8476,60 +8484,45 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       >();
       try {
         if (!(await beginWorkspaceOperation())) {
-          return emptySummary;
+          return { ...summary, failedFiles: replacements.length };
         }
-        const candidates =
-          request.scope === "current"
-            ? (() => {
-                const previewPath = previews[0]?.path;
-                const tab = tabsRef.current.find(
-                  (candidate) => candidate.path === previewPath,
-                );
-                if (!tab || (tab.kind === "image" && !tab.rawEditing)) {
-                  return [];
-                }
-                return previewReplacements(
-                  [
-                    {
-                      path: tab.path,
-                      content: tab.content,
-                      contentHash: tab.savedHash,
-                      encoding: tab.encoding,
-                      lineEnding: tab.lineEnding,
-                    },
-                  ],
-                  request,
-                );
-              })()
-            : previews;
-
-        for (const preview of candidates) {
+        for (const replacement of replacements) {
+          const { path, before, after, encoding, lineEnding, occurrences } = replacement;
           try {
             const outcome = await api.saveNote(
-              preview.path,
-              preview.replacedContent,
-              preview.encoding,
-              preview.lineEnding,
-              request.scope === "current"
-                ? "replace in note"
-                : "replace across vault",
-              preview.contentHash,
+              path,
+              after,
+              encoding,
+              lineEnding,
+              reason,
+              replacement.contentHash,
             );
             let stats = outcome.stats;
             try {
-              stats = await api.recordEdit(preview.path);
+              stats = await api.recordEdit(path);
             } catch (caught) {
               showError(caught);
             }
-            applied.set(preview.path, {
-              content: preview.replacedContent,
+            applied.set(path, {
+              content: after,
               contentHash: outcome.contentHash,
               stats,
             });
-            appliedFiles += 1;
-            replacedOccurrences += preview.occurrences;
+            summary.appliedFiles += 1;
+            summary.replacedOccurrences += occurrences;
+            if (before !== undefined) {
+              summary.addedCharacters += after.length - before.length;
+              summary.undo.push({
+                path,
+                occurrences,
+                content: before,
+                contentHash: outcome.contentHash,
+                encoding,
+                lineEnding,
+              });
+            }
           } catch (caught) {
-            failedFiles += 1;
+            summary.failedFiles += 1;
             showError(caught);
           }
         }
@@ -8570,13 +8563,15 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             }
           }
         }
-        await refreshAndReindex();
-        setStatus(
-          `Replaced ${replacedOccurrences} occurrence${
-            replacedOccurrences === 1 ? "" : "s"
-          } in ${appliedFiles} file${appliedFiles === 1 ? "" : "s"}`,
-        );
-        return { appliedFiles, failedFiles, replacedOccurrences };
+        const paths = replacements.map(({ path }) => path);
+        // Like a save, this only changes known files. The vault is read again
+        // when one of them was not as expected or decides which files to ignore.
+        if (summary.failedFiles > 0 || paths.some(isGitignorePath)) {
+          await refreshAndReindex(paths);
+        } else {
+          scheduleIndexRebuild(paths);
+        }
+        return summary;
       } finally {
         setWorkspaceLock(false);
         criticalOperations.current.delete(criticalOperation);
@@ -8587,10 +8582,51 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       beginWorkspaceOperation,
       commitTabs,
       refreshAndReindex,
+      scheduleIndexRebuild,
       setWorkspaceLock,
       showError,
       workspace,
     ],
+  );
+
+  const applyReplace = useCallback(
+    async (
+      request: ReplaceRequest,
+      { previews, only }: { previews?: ReplacePreview[]; only?: number },
+    ): Promise<ReplaceApplySummary> => {
+      const selected = previews ?? (await previewReplace(request, only));
+      const summary = await writeReplacements(
+        selected.map(({ originalContent, replacedContent, ...preview }) => ({
+          ...preview,
+          before: originalContent,
+          after: replacedContent,
+        })),
+        request.scope === "current" ? "replace in note" : "replace across vault",
+      );
+      if (summary.appliedFiles > 0) {
+        setStatus(
+          `Replaced ${summary.replacedOccurrences} occurrence${
+            summary.replacedOccurrences === 1 ? "" : "s"
+          } in ${summary.appliedFiles} file${summary.appliedFiles === 1 ? "" : "s"}`,
+        );
+      }
+      return summary;
+    },
+    [previewReplace, writeReplacements],
+  );
+
+  const undoReplace = useCallback(
+    async (entries: ReplaceUndo[]): Promise<ReplaceApplySummary> => {
+      const summary = await writeReplacements(
+        entries.map(({ content, ...entry }) => ({ ...entry, after: content })),
+        "undo replace",
+      );
+      if (summary.appliedFiles > 0) {
+        setStatus("Replace undone");
+      }
+      return summary;
+    },
+    [writeReplacements],
   );
 
   const reloadTab = useCallback(async (path: string) => {
@@ -9213,10 +9249,38 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   );
 
   const focusVaultSearch = useCallback(() => {
-    setSearchLocation(activeFileTab?.path ?? "*");
+    setSearchLocation("*");
     showSidebarView("search");
     setSearchQueryFocusRequest((current) => current + 1);
-  }, [activeFileTab?.path, showSidebarView]);
+  }, [showSidebarView]);
+
+  const openFindBar = useCallback((replace: boolean) => {
+    setFindBar({ id: ++findBarSequence.current, replace });
+  }, []);
+
+  const closeFindBar = useCallback(() => {
+    setFindBar(null);
+    setSearchNavigation((current) => (current?.find ? null : current));
+  }, []);
+
+  const navigateToFindMatch = useCallback(
+    (match: SearchMatch, query: FindQuery, explicit: boolean) => {
+      const tab = tabsRef.current.find(
+        (candidate) => candidate.path === activePathRef.current,
+      );
+      if (!tab) {
+        return;
+      }
+      setSearchNavigation({
+        ...match,
+        path: tab.path,
+        request: ++searchNavigationRequest.current,
+        text: tab.content.slice(match.from, match.to),
+        find: { query, explicit, range: documentRange(tab.content, match) },
+      });
+    },
+    [],
+  );
 
   const findInFolder = useCallback(
     (path: string) => {
@@ -9227,9 +9291,25 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     [showSidebarView],
   );
 
+  const findFile = useMemo(
+    () =>
+      activeFileTab && hasReplaceableText(activeFileTab)
+        ? {
+            path: activeFileTab.path,
+            content: activeFileTab.content,
+            readOnly: Boolean(activeFileTab.readOnly || activeFileTab.sanitizeAttempt),
+          }
+        : null,
+    [activeFileTab],
+  );
+
   const focusCurrentDocumentSearch = useCallback(() => {
     if (activeFileTab?.kind !== "pdf") {
-      focusVaultSearch();
+      if (findFile) {
+        openFindBar(false);
+      } else {
+        focusVaultSearch();
+      }
       return;
     }
     const request = ++pdfSearchSequence.current;
@@ -9242,7 +9322,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         current?.request === request ? null : current,
       );
     }, 0);
-  }, [activeFileTab?.kind, activeFileTab?.path, focusVaultSearch]);
+  }, [activeFileTab?.kind, activeFileTab?.path, findFile, focusVaultSearch, openFindBar]);
 
   const navigateToEditorError = useCallback(() => {
     if (activePath) {
@@ -9283,7 +9363,6 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
 
   const modalOpen =
     emojiPickerOpen ||
-    replaceOpen ||
     encryptionOpen ||
     editorSettingsOpen ||
     vaultSwitcherOpen ||
@@ -9366,7 +9445,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         return;
       }
       if (event.key === "Escape" && (document.querySelector("[data-speech-capture]") ||
-          event.target instanceof Element && event.target.closest(".sensitive-tool-panel"))) return;
+          event.target instanceof Element && event.target.closest(".sensitive-tool-panel, .find-bar"))) return;
       if (isDictationShortcut(event, speechShortcut) && speechTool && !event.repeat && !event.isComposing && !event.getModifierState("AltGraph") &&
           activeFileTab?.encoding === "utf8" && /\.(md|markdown)$/i.test(activeFileTab.path) &&
           !activeFileTab.transient && !activeFileTab.readOnly && isDictationTarget(event.target) && event.target instanceof Element &&
@@ -9439,14 +9518,18 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         } else {
           void createEntry(false);
         }
-      } else if (isSearchShortcut(event, navigator.platform)) {
+      } else if (isFindShortcut(event, navigator.platform)) {
         event.preventDefault();
         event.stopPropagation();
         focusCurrentDocumentSearch();
+      } else if (isVaultSearchShortcut(event, navigator.platform)) {
+        event.preventDefault();
+        event.stopPropagation();
+        focusVaultSearch();
       } else if (isReplaceShortcut(event, navigator.platform)) {
         event.preventDefault();
         event.stopPropagation();
-        setReplaceOpen(true);
+        openFindBar(true);
       } else if (
         modifier &&
         event.key.toLocaleLowerCase() === "s" &&
@@ -9491,6 +9574,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     emojiHost,
     emojiPickers,
     focusCurrentDocumentSearch,
+    focusVaultSearch,
+    openFindBar,
     modalOpen,
     speechTool,
     speechShortcut,
@@ -9621,19 +9706,23 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       run: () => navigateTabHistory(1),
     },
     {
-      id: "vault.search",
+      id: "editor.find",
       title:
-        activeFileTab?.kind === "pdf"
-          ? "Search current PDF"
-          : "Search current file",
-      description:
-        activeFileTab?.kind === "pdf"
-          ? "Focus the active PDF's local text search."
-          : "Open search with the active file selected as its location.",
-      category: "Navigation",
+        activeFileTab?.kind === "pdf" ? "Find in current PDF" : "Find in current file",
+      description: "Search the text of the open file.",
+      category: "Editor",
       shortcut: `${commandKey}F`,
       disabled: !workspaceReady,
       run: focusCurrentDocumentSearch,
+    },
+    {
+      id: "vault.search",
+      title: "Search vault",
+      description: "Search the text of every file.",
+      category: "Navigation",
+      shortcut: macOS ? "⇧⌘F" : "Ctrl+Shift+F",
+      disabled: !workspaceReady,
+      run: focusVaultSearch,
     },
     {
       id: "vault.switch",
@@ -10200,7 +10289,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       category: "Editor",
       shortcut: macOS ? "⌘H" : "Ctrl+H",
       disabled: !workspaceReady,
-      run: () => setReplaceOpen(true),
+      run: () => openFindBar(true),
     },
     {
       id: "editor.read-mode",
@@ -12133,7 +12222,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                 navigator.platform.includes("Mac") ? "⌘H" : "Ctrl+H"
               })`}
               disabled={workspaceLocked}
-              onClick={() => setReplaceOpen(true)}
+              onClick={() => openFindBar(true)}
             >
               <ReplaceIcon aria-hidden="true" size={16} />
             </button>
@@ -12548,18 +12637,16 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         }}
         onRestore={(revisionId) => void restoreRevision(revisionId)}
       />
-      <ReplaceDialog
-        open={replaceOpen}
-        currentPath={
-          activeFileTab &&
-          activeFileTab.kind !== "pdf" &&
-          (activeFileTab.kind !== "image" || activeFileTab.rawEditing)
-            ? activeFileTab.path
-            : null
-        }
-        onClose={() => setReplaceOpen(false)}
+      <FindReplaceBar
+        key={`${workspace.vaultPath}:${workspace.encryption.unlocked}`}
+        request={findBar}
+        paneId={focusedPaneId}
+        file={findFile}
+        onClose={closeFindBar}
+        onNavigate={navigateToFindMatch}
         onPreview={previewReplace}
         onApply={applyReplace}
+        onUndo={undoReplace}
       />
       {editorSettingsDialog}
       <ExternalLinkDialog

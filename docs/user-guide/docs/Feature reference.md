@@ -218,7 +218,9 @@ more detail and examples.
 
 ## Search and replace
 
-- Open search with `Command-F` / `Ctrl-F` and the active file selected as the
+- Find in the open file with `Command-F` / `Ctrl-F`, starting from the selected
+  word, with every match marked.
+- Open search with `Command-Shift-F` / `Ctrl-Shift-F` and the whole vault as the
   location.
 - Focus the active PDF's local text-layer search instead when a PDF is open.
 - Use `*`, exact paths, `*.html`, or path globs to choose where to search.
@@ -231,7 +233,8 @@ more detail and examples.
 - Filter commands by title, category, description, or keyword.
 - Type a filename directly or enter the file-only palette view; paths, tags, and
   content remain excluded from global filename matching.
-- Find and replace in the current file.
+- Find and replace in the current file, the vault, or files whose path matches a
+  regular expression, with undo and an optional preview.
 - Preview selectable replacements across the vault.
 - Reject stale replacements when files changed after preview.
 

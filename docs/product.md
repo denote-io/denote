@@ -198,7 +198,8 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   links, strong text, and local or HTTP(S) images renders as atomic Rich blocks
   while preserving its raw source exactly. Other raw HTML remains source-only.
 - A source-only note offers **Sanitize** beside its reason. It runs only on
-  request, removes stray escapes and unsupported text-level HTML outside code
+  request, removes stray escapes, character references, unpaired
+  emphasis markers, and unsupported text-level HTML outside code
   and frontmatter, and saves only when Rich mode imports the result. Otherwise
   the result stays unsaved until the user keeps, edits, or resets it. Syntax
   whose removal would lose content is left in place.
@@ -264,8 +265,9 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   building and querying run off the UI thread. Unchanged note metadata is reused
   by calendar, graph, and task-list views; stale vault work is cancelled and
   concurrent deletions cannot be resurrected by an older scan.
-- Command-F / Control-F opens search with the active file selected in the
-  location field and keyboard focus in the search-text field. Every content
+- Command-F / Control-F opens a compact find bar in the active editor, filled with
+  the selected text. Command-Shift-F / Control-Shift-F opens vault search with
+  `*` in the location field and keyboard focus in the search-text field. Every content
   occurrence has its own result and navigates to that exact term. `*` searches
   the vault and patterns such as `*.html` limit results by filename; platform
   replace shortcuts remain distinct.
@@ -275,8 +277,10 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   vaults before opening a selected result.
 - On macOS, native application menus expose the matching file, search, view,
   pane, and editor actions. Settings opens with Command-comma.
-- Find and replace works in the current note or across the vault, with a
-  selectable preview before vault-wide changes are applied.
+- Find and replace works in the current file, across the vault, or in files whose
+  path matches a regular expression. Replacing needs no preview, but a selectable
+  one is available. Each replacement can be undone until the bar closes, and
+  never over a file that changed since.
 - The active file's validated absolute path can be copied to the system
   clipboard from the editor toolbar. Windows paths use their ordinary drive or
   UNC form and never expose the internal `\\?\` canonicalization prefix.

@@ -5,7 +5,8 @@
 | Open command palette | `Command-P` | `Ctrl-P` |
 | Open settings | `Command-,` | `Ctrl-,` |
 | Find file across vaults | Open the command palette and type a filename | Open the command palette and type a filename |
-| Search current file or active PDF | `Command-F` | `Ctrl-F` |
+| Find in current file or active PDF | `Command-F` | `Ctrl-F` |
+| Search vault | `Command-Shift-F` | `Ctrl-Shift-F` |
 | Create file | `Command-N` | `Ctrl-N` |
 | Create blank tab | `Command-T` | `Ctrl-T` |
 | Add editor pane | `Command-\` | `Ctrl-\` |

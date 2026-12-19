@@ -30,7 +30,7 @@ other regular file. Your files remain the source of truth.
 - [x] Open a note in a tab
 - [ ] Drag a tab onto a pane edge to split the editor
 - [ ] Switch this file to read mode, then return to write mode
-- [ ] Press `Command-F` or `Ctrl-F` and search for `tag:guide`
+- [ ] Press `Command-Shift-F` or `Ctrl-Shift-F` and search for `tag:guide`
 - [ ] Press `Command-P` or `Ctrl-P`, run a command, then find a filename
 - [ ] Highlight words and press `Command-K` or `Ctrl-K` to create a link
 - [ ] Pin a page in the file tree

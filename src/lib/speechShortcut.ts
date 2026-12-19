@@ -1,8 +1,8 @@
 import { notifySyncPreferenceChanged } from "./syncPreferences";
 import {
   DEFAULT_DICTATION_SHORTCUT, editorZoomShortcut, isClosePaneShortcut, isCommandPaletteShortcut,
-  isNewFileShortcut, isNewTabShortcut, isReplaceShortcut, isSearchShortcut, isSettingsShortcut,
-  isSplitPaneShortcut, paneFocusShortcut, type ShortcutEvent,
+  isFindShortcut, isNewFileShortcut, isNewTabShortcut, isReplaceShortcut, isSettingsShortcut,
+  isSplitPaneShortcut, isVaultSearchShortcut, paneFocusShortcut, type ShortcutEvent,
 } from "./shortcuts";
 
 export const DEFAULT_SPEECH_SHORTCUT = DEFAULT_DICTATION_SHORTCUT;
@@ -30,7 +30,7 @@ export function formatSpeechShortcut(shortcut: ShortcutEvent): string {
 
 function reserved(shortcut: ShortcutEvent, platform: string): boolean {
   if ([isClosePaneShortcut, isCommandPaletteShortcut, isNewFileShortcut, isNewTabShortcut,
-    isReplaceShortcut, isSearchShortcut, isSettingsShortcut, isSplitPaneShortcut]
+    isReplaceShortcut, isFindShortcut, isVaultSearchShortcut, isSettingsShortcut, isSplitPaneShortcut]
     .some((matches) => matches(shortcut, platform)) ||
       editorZoomShortcut(shortcut, platform) || paneFocusShortcut(shortcut, platform)) return true;
   const modified = shortcut.ctrlKey || shortcut.metaKey;

@@ -8,8 +8,9 @@ import {
   isLinkShortcut,
   isNewFileShortcut,
   isNewTabShortcut,
+  isFindShortcut,
   isReplaceShortcut,
-  isSearchShortcut,
+  isVaultSearchShortcut,
   isSettingsShortcut,
   isSplitPaneShortcut,
   paneFocusShortcut,
@@ -64,50 +65,24 @@ describe("replace shortcut", () => {
     ).toBe(true);
   });
 
-  describe("search shortcut", () => {
-    it("uses Command-F on macOS", () => {
-      expect(
-        isSearchShortcut(
-          {
-            ctrlKey: false,
-            metaKey: true,
-            altKey: false,
-            shiftKey: false,
-            code: "KeyF",
-          },
-          "MacIntel",
-        ),
-      ).toBe(true);
+  describe("find and vault search shortcuts", () => {
+    const key = (modifiers: Partial<Parameters<typeof isFindShortcut>[0]>) => ({
+      ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, code: "KeyF", ...modifiers,
     });
 
-    it("uses Control-F on Windows and Linux", () => {
-      expect(
-        isSearchShortcut(
-          {
-            ctrlKey: true,
-            metaKey: false,
-            altKey: false,
-            shiftKey: false,
-            code: "KeyF",
-          },
-          "Linux x86_64",
-        ),
-      ).toBe(true);
-    });
-
-    it("does not activate with extra modifiers", () => {
-      expect(
-        isSearchShortcut(
-          {
-            ctrlKey: false,
-            metaKey: true,
-            altKey: false,
-            shiftKey: false,
-            code: "KeyH",
-          },
-          "MacIntel",
-        ),
-      ).toBe(false);
+    it.each([
+      ["MacIntel", { metaKey: true }, { ctrlKey: true }],
+      ["Win32", { ctrlKey: true }, { metaKey: true }],
+      ["Linux x86_64", { ctrlKey: true }, { metaKey: true }],
+    ])("finds without Shift and searches the vault with it on %s", (platform, modifier, other) => {
+      expect(isFindShortcut(key(modifier), platform)).toBe(true);
+      expect(isVaultSearchShortcut(key(modifier), platform)).toBe(false);
+      expect(isFindShortcut(key({ ...modifier, shiftKey: true }), platform)).toBe(false);
+      expect(isVaultSearchShortcut(key({ ...modifier, shiftKey: true }), platform)).toBe(true);
+      for (const extra of [other, { ...modifier, ...other }, { ...modifier, altKey: true }, { ...modifier, code: "KeyH" }]) {
+        expect(isFindShortcut(key(extra), platform)).toBe(false);
+        expect(isVaultSearchShortcut(key({ ...extra, shiftKey: true }), platform)).toBe(false);
+      }
     });
   });
 

@@ -421,7 +421,7 @@ function ActivityRailComponent({
             title={
               id === "search"
                 ? `Search (${
-                    navigator.platform.includes("Mac") ? "⌘F" : "Ctrl+F"
+                    navigator.platform.includes("Mac") ? "⇧⌘F" : "Ctrl+Shift+F"
                   })`
                 : label
             }
