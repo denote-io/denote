@@ -14,24 +14,24 @@ use crate::error::{AppError, AppResult};
 
 const MAX_KEY_BYTES: usize = 4096;
 const MAX_ENTRIES: usize = 2_000_000;
-pub(crate) const MAX_INLINE_BYTES: usize = 256 * 1024;
+pub const MAX_INLINE_BYTES: usize = 256 * 1024;
 
-pub(crate) type VersionVector = BTreeMap<String, u64>;
+pub type VersionVector = BTreeMap<String, u64>;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "kebab-case")]
-pub(crate) enum EntryValue {
+pub enum EntryValue {
     Object { id: String, size: u64, mode: u32 },
     Inline { json: Json },
     Tombstone,
 }
 
 impl EntryValue {
-    pub(crate) fn is_tombstone(&self) -> bool {
+    pub fn is_tombstone(&self) -> bool {
         matches!(self, Self::Tombstone)
     }
 
-    pub(crate) fn object_id(&self) -> Option<&str> {
+    pub fn object_id(&self) -> Option<&str> {
         match self {
             Self::Object { id, .. } => Some(id),
             _ => None,
@@ -39,7 +39,7 @@ impl EntryValue {
     }
 
     /// Total order used for deterministic tie-breaking after `modified_at`.
-    pub(crate) fn order_key(&self) -> String {
+    pub fn order_key(&self) -> String {
         match self {
             Self::Object { id, size, mode } => format!("2:{id}:{size}:{mode}"),
             Self::Inline { json } => format!("1:{json}"),
@@ -50,7 +50,7 @@ impl EntryValue {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Entry {
+pub struct Entry {
     pub value: EntryValue,
     /// Milliseconds since the Unix epoch.
     pub modified_at: i64,
@@ -59,7 +59,7 @@ pub(crate) struct Entry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum EntryKind<'a> {
+pub enum EntryKind<'a> {
     VaultFile {
         vault: &'a str,
         path: &'a str,
@@ -102,7 +102,7 @@ pub(crate) enum EntryKind<'a> {
 }
 
 impl<'a> EntryKind<'a> {
-    pub(crate) fn parse(key: &'a str) -> Self {
+    pub fn parse(key: &'a str) -> Self {
         let parts: Vec<&str> = key.splitn(4, '/').collect();
         match parts.as_slice() {
             ["v", vault, "f", path] if valid_id(vault) && valid_relative_path(path) => {
@@ -137,7 +137,7 @@ impl<'a> EntryKind<'a> {
         }
     }
 
-    pub(crate) fn vault(&self) -> Option<&'a str> {
+    pub fn vault(&self) -> Option<&'a str> {
         match self {
             Self::VaultFile { vault, .. }
             | Self::VaultMeta { vault }
@@ -149,7 +149,7 @@ impl<'a> EntryKind<'a> {
         }
     }
 
-    pub(crate) fn plugin(&self) -> Option<&'a str> {
+    pub fn plugin(&self) -> Option<&'a str> {
         match self {
             Self::PluginSetting { plugin, .. }
             | Self::PluginState { plugin, .. }
@@ -159,23 +159,23 @@ impl<'a> EntryKind<'a> {
     }
 }
 
-pub(crate) const ENCRYPTION_MANIFEST_PATH: &str = ".denote/encryption.json";
+pub const ENCRYPTION_MANIFEST_PATH: &str = ".denote/encryption.json";
 
 /// A tombstone and an absent value both mean "not present".
-pub(crate) fn present(value: Option<&EntryValue>) -> Option<&EntryValue> {
+pub fn present(value: Option<&EntryValue>) -> Option<&EntryValue> {
     value.filter(|value| !value.is_tombstone())
 }
 
-pub(crate) fn same_presence(left: Option<&EntryValue>, right: Option<&EntryValue>) -> bool {
+pub fn same_presence(left: Option<&EntryValue>, right: Option<&EntryValue>) -> bool {
     present(left) == present(right)
 }
 
 /// Tags may contain `/`, so their key segment escapes `%` and `/`.
-pub(crate) fn encode_segment(value: &str) -> String {
+pub fn encode_segment(value: &str) -> String {
     value.replace('%', "%25").replace('/', "%2F")
 }
 
-pub(crate) fn decode_segment(value: &str) -> Option<String> {
+pub fn decode_segment(value: &str) -> Option<String> {
     let mut decoded = String::with_capacity(value.len());
     let mut rest = value;
     while let Some(index) = rest.find('%') {
@@ -191,15 +191,15 @@ pub(crate) fn decode_segment(value: &str) -> Option<String> {
     Some(decoded)
 }
 
-pub(crate) fn valid_vault_id(value: &str) -> bool {
+pub fn valid_vault_id(value: &str) -> bool {
     valid_id(value)
 }
 
-pub(crate) fn file_key(vault: &str, path: &str) -> String {
+pub fn file_key(vault: &str, path: &str) -> String {
     format!("v/{vault}/f/{path}")
 }
 
-pub(crate) fn is_manifest_key(key: &str) -> bool {
+pub fn is_manifest_key(key: &str) -> bool {
     matches!(EntryKind::parse(key), EntryKind::VaultFile { path, .. } if path == ENCRYPTION_MANIFEST_PATH)
 }
 
@@ -227,7 +227,7 @@ fn valid_segment(value: &str) -> bool {
 }
 
 /// A forward-slash relative path without empty, `.`, `..`, backslash, or control parts.
-pub(crate) fn valid_relative_path(value: &str) -> bool {
+pub fn valid_relative_path(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= MAX_KEY_BYTES
         && !value.contains('\\')
@@ -237,7 +237,7 @@ pub(crate) fn valid_relative_path(value: &str) -> bool {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Snapshot {
+pub struct Snapshot {
     pub format: u32,
     pub repository: String,
     pub writer: String,
@@ -254,7 +254,7 @@ pub(crate) struct Snapshot {
 
 impl Snapshot {
     /// Deflate-compressed JSON, ready for sealing.
-    pub(crate) fn encode(&self) -> AppResult<Vec<u8>> {
+    pub fn encode(&self) -> AppResult<Vec<u8>> {
         let json = serde_json::to_vec(self).map_err(|error| {
             AppError::InvalidData(format!("Unable to encode sync snapshot: {error}"))
         })?;
@@ -269,7 +269,7 @@ impl Snapshot {
         Ok(encoder.finish()?)
     }
 
-    pub(crate) fn decode(
+    pub fn decode(
         bytes: &[u8],
         repository: &str,
         writer: &str,
@@ -319,7 +319,7 @@ impl Snapshot {
     }
 }
 
-pub(crate) fn validate_entry(key: &str, entry: &Entry) -> AppResult<()> {
+pub fn validate_entry(key: &str, entry: &Entry) -> AppResult<()> {
     if key.is_empty() || key.len() > MAX_KEY_BYTES || key.chars().any(char::is_control) {
         return Err(AppError::InvalidData(
             "A sync entry has an invalid key".into(),

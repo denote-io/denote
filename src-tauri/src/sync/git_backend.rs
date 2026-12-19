@@ -51,10 +51,13 @@ use crate::{
             validate_branch_name, validate_remote_url_for,
         },
     },
-    sync::backend::{Backend, PutMode, PutOutcome, REMOTE_PREFIX, validate_key, validate_prefix},
+    sync::{
+        backend::{Backend, PutMode, PutOutcome, REMOTE_PREFIX, validate_key, validate_prefix},
+        config::{BackendContext, GitAuthMode},
+    },
 };
 
-use super::http::MAX_OBJECT_BYTES;
+use super::backends::http::MAX_OBJECT_BYTES;
 
 const OPERATION_OWNER: &str = "host-sync";
 const AUTHOR_NAME: &str = "Denote Sync";
@@ -128,6 +131,46 @@ impl GitBackendConfig {
             transport: GitTransportPolicy::RemoteOnly,
         })
     }
+}
+
+/// The Git plugin whose host-owned executable and GitHub CLI choices the Git
+/// transport reuses when it is installed. Otherwise the sync plugin's own
+/// defaults apply: bundled Git and no GitHub CLI.
+const GIT_TOOLS_PLUGIN_ID: &str = "denote.git";
+
+/// Opens the Git transport with the host's Git tooling.
+pub(crate) fn open(
+    plugins: &PluginManager,
+    remote_url: &str,
+    branch: &str,
+    auth_mode: GitAuthMode,
+    context: &BackendContext,
+) -> AppResult<Box<dyn Backend>> {
+    let tools_plugin = if plugins.settings(GIT_TOOLS_PLUGIN_ID).is_ok() {
+        GIT_TOOLS_PLUGIN_ID
+    } else {
+        &context.plugin_id
+    };
+    let mut git = GitBackendConfig::for_plugin(
+        plugins,
+        tools_plugin,
+        clone_directory(
+            &context.sync_dir.join("backends").join("git"),
+            remote_url,
+            branch,
+        ),
+        remote_url.to_string(),
+        branch.to_string(),
+        match auth_mode {
+            GitAuthMode::System => PluginGitAuthMode::System,
+            GitAuthMode::Public => PluginGitAuthMode::Public,
+            GitAuthMode::SshAgent => PluginGitAuthMode::SshAgent,
+            GitAuthMode::GithubHttps => PluginGitAuthMode::GithubHttps,
+        },
+        context.vault_roots.clone(),
+    )?;
+    git.cancel = Some(context.cancel.clone());
+    Ok(Box::new(GitBackend::new(git)?))
 }
 
 /// A private clone directory under `sync_dir` that is unique per remote and

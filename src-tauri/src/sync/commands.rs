@@ -9,8 +9,14 @@ use tauri_plugin_opener::OpenerExt;
 use zeroize::Zeroizing;
 
 use super::{
-    config::{SyncOptions, SyncSetupRequest, SyncVaultRequest},
+    backend::Backend,
+    backends,
+    config::{
+        BackendConfig, BackendContext, BackendSecrets, SyncOptions, SyncSetupRequest,
+        SyncVaultRequest,
+    },
     engine::VaultLock,
+    git_backend,
     plugin_data::PluginDataSource,
     service::{SecretStore, SyncEnvironment, SyncService},
     status::{GoogleConnectionView, SyncAppliedEvent, SyncStatusView},
@@ -92,8 +98,27 @@ impl SyncEnvironment for TauriSyncEnvironment {
             .ok_or(AppError::AppLocked)
     }
 
-    fn backend_plugins(&self) -> Option<PluginManager> {
-        self.plugins().ok().cloned()
+    fn open_backend(
+        &self,
+        config: &BackendConfig,
+        secrets: &BackendSecrets,
+        context: &BackendContext,
+    ) -> AppResult<Box<dyn Backend>> {
+        match config {
+            BackendConfig::Git {
+                remote_url,
+                branch,
+                auth_mode,
+            } => {
+                let plugins = self.plugins().map_err(|_| {
+                    AppError::State(
+                        "Git sync needs the plugin manager, which is unavailable.".into(),
+                    )
+                })?;
+                git_backend::open(plugins, remote_url, branch, *auth_mode, context)
+            }
+            _ => backends::open(config, secrets, context),
+        }
     }
 
     fn open_url(&self, url: &str) -> AppResult<()> {

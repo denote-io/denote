@@ -51,7 +51,7 @@ const APPLY_BATCH_TIME: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum Phase {
+pub enum Phase {
     Refresh,
     Scan,
     Merge,
@@ -62,11 +62,11 @@ pub(crate) enum Phase {
 }
 
 /// The application's native vault mutation lock.
-pub(crate) trait VaultLock: Send + Sync {
+pub trait VaultLock: Send + Sync {
     fn with_vault_lock(&self, operation: &mut dyn FnMut() -> AppResult<()>) -> AppResult<()>;
 }
 
-pub(crate) struct Engine<'a> {
+pub struct Engine<'a> {
     pub store: &'a Store,
     pub backend: &'a dyn Backend,
     pub keys: &'a Keys,
@@ -82,7 +82,7 @@ pub(crate) struct Engine<'a> {
 /// What a cycle did. Filled in as the cycle runs, so a failed cycle still
 /// reports the changes it applied before failing.
 #[derive(Debug, Default)]
-pub(crate) struct CycleReport {
+pub struct CycleReport {
     pub uploaded: usize,
     pub downloaded: usize,
     pub applied: usize,
@@ -96,22 +96,22 @@ pub(crate) struct CycleReport {
     pub published: Option<u64>,
 }
 
-pub(crate) fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
         .unwrap_or(0)
 }
 
-pub(crate) fn head_key(writer: &str, generation: u64) -> String {
+pub fn head_key(writer: &str, generation: u64) -> String {
     format!("heads/{writer}/{generation:020}")
 }
 
-pub(crate) fn object_key(id: &str) -> String {
+pub fn object_key(id: &str) -> String {
     format!("objects/{}/{id}", id.get(..2).unwrap_or_default())
 }
 
-pub(crate) fn retired_key(writer: &str) -> String {
+pub fn retired_key(writer: &str) -> String {
     format!("retired/{writer}")
 }
 
@@ -147,7 +147,7 @@ fn bump(vv: &VersionVector, writer: &str, counter: &mut u64) -> VersionVector {
 }
 
 /// Creates a fresh writer identity and configuration in an emptied store.
-pub(crate) fn initialize_store(store: &Store, config: &PersistedConfig) -> AppResult<Identity> {
+pub fn initialize_store(store: &Store, config: &PersistedConfig) -> AppResult<Identity> {
     store.reset()?;
     let identity = Identity {
         writer_id: random_hex_id()?,
@@ -432,7 +432,7 @@ impl Engine<'_> {
     }
 
     /// Runs one cycle: refresh, scan, merge, download, apply, publish, commit.
-    pub(crate) fn run(&self, report: &mut CycleReport) -> AppResult<()> {
+    pub fn run(&self, report: &mut CycleReport) -> AppResult<()> {
         match fs::remove_dir_all(self.staging) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -1243,7 +1243,7 @@ impl Engine<'_> {
                         AppError::InvalidPath("A synced file name is not valid Unicode".into())
                     })?
                     .replace('\\', "/");
-                crate::vault::trash_synced_removal(self.app_db, &vault.db.path, &relative)
+                crate::vault_fs::trash_synced_removal(self.app_db, &vault.db.path, &relative)
             };
             let mut applied_here = 0usize;
             let mut next = 0usize;
@@ -1254,7 +1254,7 @@ impl Engine<'_> {
             while next < ordered.len() {
                 let mut run = || -> AppResult<()> {
                     self.check_cancel()?;
-                    let _vault_lock = crate::vault::acquire_vault_control_lock(&vault.root)?;
+                    let _vault_lock = crate::vault_fs::acquire_vault_control_lock(&vault.root)?;
                     let mut cache = DirectoryCache::default();
                     let started = Instant::now();
                     let mut in_batch = 0usize;
@@ -1689,7 +1689,7 @@ fn deletion_hold(
 }
 
 /// Explains a held deletion in the status view.
-pub(crate) fn deletion_hold_message(hold: &DeletionHold) -> String {
+pub fn deletion_hold_message(hold: &DeletionHold) -> String {
     if hold.confirmed {
         return format!(
             "Deleting {} file(s) on every device was confirmed; the next sync applies it.",
@@ -1750,7 +1750,7 @@ fn segment_ok(value: &str) -> bool {
 }
 
 /// The error a device that another device removed reports until it rejoins.
-pub(crate) fn device_removed() -> AppError {
+pub fn device_removed() -> AppError {
     AppError::State("This device was removed from sync. Rejoin to continue.".into())
 }
 
@@ -1758,7 +1758,7 @@ pub(crate) fn device_removed() -> AppError {
 /// state becomes unconfirmed, the comparison a restored or copied device gets,
 /// so every entry is compared as concurrent with the other devices and
 /// nothing on either side is lost.
-pub(crate) fn rejoin(store: &Store) -> AppResult<()> {
+pub fn rejoin(store: &Store) -> AppResult<()> {
     let writer_id = random_hex_id()?;
     store.transaction(|transaction| {
         let removed: bool =
@@ -1791,11 +1791,7 @@ pub(crate) fn rejoin(store: &Store) -> AppResult<()> {
 
 /// Resolves a pending conflict with a new local version that dominates both
 /// sides; the next cycle applies and publishes it.
-pub(crate) fn resolve_conflict(
-    store: &Store,
-    conflict_id: &str,
-    keep_remote: bool,
-) -> AppResult<()> {
+pub fn resolve_conflict(store: &Store, conflict_id: &str, keep_remote: bool) -> AppResult<()> {
     store.transaction(|transaction| {
         let conflict = store::list_conflicts(transaction)?
             .into_iter()
@@ -1851,7 +1847,7 @@ pub(crate) fn resolve_conflict(
 }
 
 /// Human summaries for the status view.
-pub(crate) fn conflict_summaries(conflict: &ConflictRow) -> (String, String) {
+pub fn conflict_summaries(conflict: &ConflictRow) -> (String, String) {
     (
         summarize(conflict.local.as_ref().map(|entry| &entry.value)),
         summarize(Some(&conflict.remote.value)),

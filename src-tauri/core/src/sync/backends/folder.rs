@@ -17,13 +17,13 @@ use crate::{
 const MAX_VALUE_BYTES: u64 = 300 * 1024 * 1024;
 const TEMPORARY_DIRECTORY: &str = "denote-sync/.tmp";
 
-pub(crate) struct FolderBackend {
+pub struct FolderBackend {
     root: PathBuf,
 }
 
 impl FolderBackend {
     /// `root` must be an existing absolute folder that is not a symbolic link.
-    pub(crate) fn open(root: &Path) -> AppResult<Self> {
+    pub fn open(root: &Path) -> AppResult<Self> {
         validate_folder(root)?;
         Ok(Self {
             root: root.to_path_buf(),
@@ -147,7 +147,7 @@ impl Backend for FolderBackend {
         }
         let result = match mode {
             PutMode::Overwrite => fs::rename(&temporary, &path).map(|()| PutOutcome::Written),
-            PutMode::CreateOnly => match crate::vault::rename_no_replace(&temporary, &path) {
+            PutMode::CreateOnly => match crate::vault_fs::rename_no_replace(&temporary, &path) {
                 Ok(()) => Ok(PutOutcome::Written),
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => {
                     Ok(PutOutcome::AlreadyExists)

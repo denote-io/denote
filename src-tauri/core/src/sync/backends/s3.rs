@@ -38,7 +38,7 @@ const MAX_LIST_PAGES: usize = 10_000;
 const MAX_LISTED_KEYS: usize = 2_000_000;
 const MAX_CONTINUATION_TOKEN_BYTES: usize = 4096;
 
-pub(crate) struct S3Backend {
+pub struct S3Backend {
     http: HttpClient,
     /// Bucket root URL, ending in `/`.
     bucket_url: Url,
@@ -51,7 +51,7 @@ pub(crate) struct S3Backend {
 }
 
 impl S3Backend {
-    pub(crate) fn new(
+    pub fn new(
         endpoint: &str,
         region: &str,
         bucket: &str,
@@ -431,22 +431,22 @@ fn host_header(url: &Url) -> AppResult<String> {
     })
 }
 
-pub(crate) struct SigningInput<'a> {
-    pub(crate) method: &'a str,
-    pub(crate) url: &'a Url,
+pub struct SigningInput<'a> {
+    pub method: &'a str,
+    pub url: &'a Url,
     /// Headers to sign, with lowercase names.
-    pub(crate) headers: &'a [(String, String)],
-    pub(crate) payload_sha256: &'a str,
+    pub headers: &'a [(String, String)],
+    pub payload_sha256: &'a str,
     /// `YYYYMMDDTHHMMSSZ`.
-    pub(crate) amz_date: &'a str,
-    pub(crate) region: &'a str,
-    pub(crate) service: &'a str,
-    pub(crate) access_key_id: &'a str,
-    pub(crate) secret_access_key: &'a str,
+    pub amz_date: &'a str,
+    pub region: &'a str,
+    pub service: &'a str,
+    pub access_key_id: &'a str,
+    pub secret_access_key: &'a str,
 }
 
 /// The `Authorization` header value for AWS Signature Version 4.
-pub(crate) fn authorization(input: &SigningInput<'_>) -> String {
+pub fn authorization(input: &SigningInput<'_>) -> String {
     let mut headers: Vec<(String, String)> = input
         .headers
         .iter()

@@ -23,9 +23,9 @@ use crate::error::{AppError, AppResult};
 
 /// Largest single object a transport downloads. Content objects are at most
 /// 256 MiB of plaintext, so this leaves room for the envelope.
-pub(crate) const MAX_OBJECT_BYTES: u64 = 300 * 1024 * 1024;
+pub const MAX_OBJECT_BYTES: u64 = 300 * 1024 * 1024;
 /// Largest listing, metadata, or token response.
-pub(crate) const MAX_LISTING_BYTES: u64 = 16 * 1024 * 1024;
+pub const MAX_LISTING_BYTES: u64 = 16 * 1024 * 1024;
 /// Largest error body read for a diagnostic.
 const MAX_ERROR_BODY_BYTES: u64 = 64 * 1024;
 const MAX_URL_BYTES: usize = 2048;
@@ -36,20 +36,20 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 /// Whole-request ceiling, sized for a 300 MiB object on a slow link.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
-pub(crate) struct HttpResponse {
-    pub(crate) status: StatusCode,
-    pub(crate) headers: HeaderMap,
-    pub(crate) body: Vec<u8>,
+pub struct HttpResponse {
+    pub status: StatusCode,
+    pub headers: HeaderMap,
+    pub body: Vec<u8>,
 }
 
 impl HttpResponse {
-    pub(crate) fn header(&self, name: &str) -> Option<&str> {
+    pub fn header(&self, name: &str) -> Option<&str> {
         self.headers.get(name).and_then(|value| value.to_str().ok())
     }
 }
 
 #[derive(Clone)]
-pub(crate) struct HttpClient {
+pub struct HttpClient {
     client: Client,
     service: &'static str,
     retry_delay: Duration,
@@ -57,7 +57,7 @@ pub(crate) struct HttpClient {
 
 impl HttpClient {
     /// `service` names the storage in user-facing errors, e.g. "WebDAV".
-    pub(crate) fn new(service: &'static str) -> AppResult<Self> {
+    pub fn new(service: &'static str) -> AppResult<Self> {
         let client = Client::builder()
             .user_agent(concat!("Denote/", env!("CARGO_PKG_VERSION"), " sync"))
             .connect_timeout(CONNECT_TIMEOUT)
@@ -82,12 +82,12 @@ impl HttpClient {
     }
 
     #[cfg(test)]
-    pub(crate) fn with_retry_delay(mut self, delay: Duration) -> Self {
+    pub fn with_retry_delay(mut self, delay: Duration) -> Self {
         self.retry_delay = delay;
         self
     }
 
-    pub(crate) fn client(&self) -> &Client {
+    pub fn client(&self) -> &Client {
         &self.client
     }
 
@@ -96,7 +96,7 @@ impl HttpClient {
     /// final status is returned to the caller, which owns its meaning. A
     /// request that times out after connecting is not retried, so one slow
     /// transfer cannot hold a sync cycle for several request timeouts.
-    pub(crate) fn send(&self, request: RequestBuilder, limit: u64) -> AppResult<HttpResponse> {
+    pub fn send(&self, request: RequestBuilder, limit: u64) -> AppResult<HttpResponse> {
         let probe = request.try_clone().ok_or_else(|| {
             AppError::State(format!("{} request body cannot be retried", self.service))
         })?;
@@ -191,7 +191,7 @@ impl HttpClient {
     }
 
     /// The error for a final status a caller did not expect.
-    pub(crate) fn status_error(&self, action: &str, response: &HttpResponse) -> AppError {
+    pub fn status_error(&self, action: &str, response: &HttpResponse) -> AppError {
         status_error(self.service, action, response.status, None)
     }
 }
@@ -199,7 +199,7 @@ impl HttpClient {
 /// Builds a user-facing error for an HTTP status. Authentication failures get
 /// an actionable message; `detail` is a short server-provided code that never
 /// contains credentials (for example an S3 error code).
-pub(crate) fn status_error(
+pub fn status_error(
     service: &str,
     action: &str,
     status: StatusCode,
@@ -257,7 +257,7 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
 
 /// Parses a user-configured service base URL. HTTPS is required; plain HTTP
 /// is accepted only for loopback hosts such as a local MinIO or SeaweedFS.
-pub(crate) fn parse_service_url(value: &str, service: &str) -> AppResult<Url> {
+pub fn parse_service_url(value: &str, service: &str) -> AppResult<Url> {
     let value = value.trim();
     if value.is_empty() || value.len() > MAX_URL_BYTES {
         return Err(AppError::InvalidData(format!(
@@ -276,7 +276,7 @@ pub(crate) fn parse_service_url(value: &str, service: &str) -> AppResult<Url> {
 }
 
 /// The URL policy applied to every request.
-pub(crate) fn ensure_url_allowed(url: &Url, service: &str) -> AppResult<()> {
+pub fn ensure_url_allowed(url: &Url, service: &str) -> AppResult<()> {
     if !url.username().is_empty() || url.password().is_some() {
         return Err(AppError::InvalidData(format!(
             "{service} URL cannot embed credentials; enter them in the credential fields instead"
@@ -309,7 +309,7 @@ fn is_loopback(host: &str) -> bool {
 }
 
 /// Decodes `%XX` escapes. Invalid escapes are kept literally.
-pub(crate) fn percent_decode(value: &str) -> Vec<u8> {
+pub fn percent_decode(value: &str) -> Vec<u8> {
     let bytes = value.as_bytes();
     let mut output = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -340,7 +340,7 @@ fn hex_value(byte: u8) -> Option<u8> {
 
 /// Encodes every byte except RFC 3986 unreserved characters, and `/` when
 /// `keep_slash` is set.
-pub(crate) fn percent_encode(value: &[u8], keep_slash: bool) -> String {
+pub fn percent_encode(value: &[u8], keep_slash: bool) -> String {
     let mut output = String::with_capacity(value.len());
     for &byte in value {
         if byte.is_ascii_alphanumeric()

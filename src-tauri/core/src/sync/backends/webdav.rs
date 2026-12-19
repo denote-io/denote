@@ -38,7 +38,7 @@ const MAX_LISTED_KEYS: usize = 2_000_000;
 const MAX_LIST_DEPTH: usize = 16;
 const PROPFIND_BODY: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/></d:prop></d:propfind>"#;
 
-pub(crate) struct WebDavBackend {
+pub struct WebDavBackend {
     http: HttpClient,
     /// `<base>/denote-sync/v1/`, always ending in `/`.
     root: Url,
@@ -51,7 +51,7 @@ pub(crate) struct WebDavBackend {
 }
 
 impl WebDavBackend {
-    pub(crate) fn new(url: &str, username: &str, password: &str) -> AppResult<Self> {
+    pub fn new(url: &str, username: &str, password: &str) -> AppResult<Self> {
         Self::with_client(url, username, password, HttpClient::new(SERVICE)?)
     }
 

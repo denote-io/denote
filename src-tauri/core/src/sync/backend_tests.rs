@@ -6,7 +6,7 @@ use super::backend::{Backend, PutMode, PutOutcome};
 
 /// Exercises the storage contract against an empty store. Listing assertions are
 /// order-agnostic and use enough keys to cross small page sizes.
-pub(crate) fn conformance(backend: &dyn Backend) {
+pub fn conformance(backend: &dyn Backend) {
     backend.refresh().expect("refresh");
     assert_eq!(backend.get("repository.json").expect("missing get"), None);
     assert!(backend.list("").expect("empty list").is_empty());

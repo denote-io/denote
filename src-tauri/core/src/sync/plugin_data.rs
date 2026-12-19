@@ -24,7 +24,7 @@ const LOCAL_SETTING_KEYS: [&str; 13] = [
     "excludePatterns",
 ];
 
-pub(crate) fn portable_setting(key: &str) -> bool {
+pub fn portable_setting(key: &str) -> bool {
     !LOCAL_SETTING_KEYS.contains(&key)
         && !key.ends_with("Path")
         && !key.ends_with("Executable")
@@ -33,7 +33,7 @@ pub(crate) fn portable_setting(key: &str) -> bool {
 
 /// One enabled plugin's synced data.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct PluginDataView {
+pub struct PluginDataView {
     pub plugin_id: String,
     pub settings_version: u32,
     /// Portable settings whose value differs from the manifest default.
@@ -41,7 +41,7 @@ pub(crate) struct PluginDataView {
     pub state: BTreeMap<String, Value>,
 }
 
-pub(crate) trait PluginDataSource: Send + Sync {
+pub trait PluginDataSource: Send + Sync {
     /// Enabled plugins, plus a warning for each plugin whose data could not be read.
     fn enabled_plugins(&self) -> AppResult<(Vec<PluginDataView>, Vec<String>)>;
     /// Sets (or, for `None`, resets to its default) one portable setting through
@@ -59,7 +59,7 @@ pub(crate) trait PluginDataSource: Send + Sync {
 }
 
 #[cfg(test)]
-pub(crate) mod fake {
+pub mod fake {
     use std::sync::Mutex;
 
     use super::*;
@@ -67,12 +67,12 @@ pub(crate) mod fake {
 
     /// In-memory plugins for engine tests.
     #[derive(Default)]
-    pub(crate) struct FakePlugins {
+    pub struct FakePlugins {
         pub plugins: Mutex<BTreeMap<String, PluginDataView>>,
     }
 
     impl FakePlugins {
-        pub(crate) fn enable(&self, plugin_id: &str, version: u32) {
+        pub fn enable(&self, plugin_id: &str, version: u32) {
             self.plugins.lock().unwrap().insert(
                 plugin_id.into(),
                 PluginDataView {
@@ -83,17 +83,17 @@ pub(crate) mod fake {
             );
         }
 
-        pub(crate) fn view(&self, plugin_id: &str) -> Option<PluginDataView> {
+        pub fn view(&self, plugin_id: &str) -> Option<PluginDataView> {
             self.plugins.lock().unwrap().get(plugin_id).cloned()
         }
 
-        pub(crate) fn set_setting(&self, plugin_id: &str, key: &str, value: Value) {
+        pub fn set_setting(&self, plugin_id: &str, key: &str, value: Value) {
             if let Some(view) = self.plugins.lock().unwrap().get_mut(plugin_id) {
                 view.settings.insert(key.into(), value);
             }
         }
 
-        pub(crate) fn set_state(&self, plugin_id: &str, key: &str, value: Value) {
+        pub fn set_state(&self, plugin_id: &str, key: &str, value: Value) {
             if let Some(view) = self.plugins.lock().unwrap().get_mut(plugin_id) {
                 view.state.insert(key.into(), value);
             }

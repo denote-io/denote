@@ -17,28 +17,28 @@ use std::{
 };
 
 #[derive(Clone, Debug)]
-pub(crate) struct MockRequest {
-    pub(crate) method: String,
+pub struct MockRequest {
+    pub method: String,
     /// Raw request target, including any query string.
-    pub(crate) target: String,
-    pub(crate) headers: Vec<(String, String)>,
-    pub(crate) body: Vec<u8>,
+    pub target: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
 }
 
 impl MockRequest {
-    pub(crate) fn header(&self, name: &str) -> Option<&str> {
+    pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
             .iter()
             .find(|(key, _)| key.eq_ignore_ascii_case(name))
             .map(|(_, value)| value.as_str())
     }
 
-    pub(crate) fn path(&self) -> &str {
+    pub fn path(&self) -> &str {
         self.target.split('?').next().unwrap_or_default()
     }
 
     /// Decoded query parameter.
-    pub(crate) fn query(&self, name: &str) -> Option<String> {
+    pub fn query(&self, name: &str) -> Option<String> {
         let query = self.target.split_once('?')?.1;
         query.split('&').find_map(|pair| {
             let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
@@ -49,14 +49,14 @@ impl MockRequest {
     }
 }
 
-pub(crate) struct MockResponse {
-    pub(crate) status: u16,
-    pub(crate) headers: Vec<(String, String)>,
-    pub(crate) body: Vec<u8>,
+pub struct MockResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
 }
 
 impl MockResponse {
-    pub(crate) fn status(status: u16) -> Self {
+    pub fn status(status: u16) -> Self {
         Self {
             status,
             headers: Vec::new(),
@@ -64,7 +64,7 @@ impl MockResponse {
         }
     }
 
-    pub(crate) fn body(status: u16, body: impl Into<Vec<u8>>) -> Self {
+    pub fn body(status: u16, body: impl Into<Vec<u8>>) -> Self {
         Self {
             status,
             headers: Vec::new(),
@@ -72,22 +72,20 @@ impl MockResponse {
         }
     }
 
-    pub(crate) fn with_header(mut self, name: &str, value: &str) -> Self {
+    pub fn with_header(mut self, name: &str, value: &str) -> Self {
         self.headers.push((name.to_string(), value.to_string()));
         self
     }
 }
 
-pub(crate) struct MockServer {
+pub struct MockServer {
     port: u16,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl MockServer {
-    pub(crate) fn start(
-        handler: impl Fn(&MockRequest) -> MockResponse + Send + Sync + 'static,
-    ) -> Self {
+    pub fn start(handler: impl Fn(&MockRequest) -> MockResponse + Send + Sync + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let stop = Arc::new(AtomicBool::new(false));
@@ -109,7 +107,7 @@ impl MockServer {
         }
     }
 
-    pub(crate) fn url(&self) -> String {
+    pub fn url(&self) -> String {
         format!("http://127.0.0.1:{}", self.port)
     }
 }
@@ -179,7 +177,7 @@ fn serve(stream: TcpStream, handler: &impl Fn(&MockRequest) -> MockResponse) {
 
 /// Conformance checks every transport passes against an empty store. They
 /// mirror the engine's `backend_tests::conformance` and add prefix edge cases.
-pub(crate) fn conformance(backend: &dyn Backend) {
+pub fn conformance(backend: &dyn Backend) {
     backend.refresh().unwrap();
     assert_eq!(backend.get("repository.json").unwrap(), None);
     assert!(backend.list("").unwrap().is_empty());

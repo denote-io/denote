@@ -39,6 +39,13 @@ function metadata(workspace = root) {
         source: null,
         manifest_path: join(workspace, "speech-worker", "Cargo.toml"),
       },
+      {
+        id: "synthetic-shared-core",
+        name: "denote-core",
+        version: "0.1.0",
+        source: null,
+        manifest_path: join(workspace, "core", "Cargo.toml"),
+      },
       ...Object.entries(versions).map(([name, version]) => ({
         id: `synthetic-${name}`,
         name,
@@ -47,7 +54,7 @@ function metadata(workspace = root) {
         manifest_path: join(workspace, "vendor", name, "Cargo.toml"),
       })),
     ],
-    workspace_members: ["synthetic-application", "synthetic-speech-helper"],
+    workspace_members: ["synthetic-application", "synthetic-speech-helper", "synthetic-shared-core"],
     workspace_default_members: ["synthetic-application"],
   };
 }
@@ -88,6 +95,16 @@ describe("Rust source-backport audit", () => {
     const input = metadata();
     change(input.packages.find((entry) => entry.name === "denote-speech-worker"));
     expect(() => verifyResolvedBackports(input, root)).toThrow(/speech helper/i);
+  });
+
+  it.each([
+    ["Git source", (entry) => { entry.source = "git+https://example.invalid/synthetic"; }],
+    ["unreviewed version", (entry) => { entry.version = "9.9.9"; }],
+    ["unreviewed path", (entry) => { entry.manifest_path = join(root, "unapproved", "Cargo.toml"); }],
+  ])("rejects a shared core with %s", (_label, change) => {
+    const input = metadata();
+    change(input.packages.find((entry) => entry.name === "denote-core"));
+    expect(() => verifyResolvedBackports(input, root)).toThrow(/shared core/i);
   });
 
   it("requires one reviewed helper without making it a default workspace member", () => {

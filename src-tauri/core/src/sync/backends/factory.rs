@@ -4,28 +4,23 @@ use std::path::Path;
 
 use crate::{
     error::{AppError, AppResult},
-    plugins::{PluginManager, git::PluginGitAuthMode},
     sync::{
         backend::Backend,
-        config::{BackendConfig, BackendContext, BackendSecrets, GitAuthMode, GoogleConnection},
+        config::{BackendConfig, BackendContext, BackendSecrets, GoogleConnection},
     },
 };
 
 use super::{
     folder::FolderBackend,
     gdrive::{self, GoogleClient, GoogleDriveBackend},
-    git::{GitBackend, GitBackendConfig, clone_directory},
     s3::S3Backend,
     webdav::WebDavBackend,
 };
 
-/// The Git plugin whose host-owned executable and GitHub CLI choices the Git
-/// transport reuses when it is installed. Otherwise the sync plugin's own
-/// defaults apply: bundled Git and no GitHub CLI.
-const GIT_TOOLS_PLUGIN_ID: &str = "denote.git";
-
 /// Opens the transport `config` names. Secrets come from the keychain only.
-pub(crate) fn open(
+/// The Git transport needs a host Git executable, so hosts that have one open
+/// it in their own `SyncEnvironment::open_backend`.
+pub fn open(
     config: &BackendConfig,
     secrets: &BackendSecrets,
     context: &BackendContext,
@@ -85,33 +80,9 @@ pub(crate) fn open(
                 folder_name,
             )?))
         }
-        (
-            BackendConfig::Git {
-                remote_url,
-                branch,
-                auth_mode,
-            },
-            _,
-        ) => {
-            let plugins = context.plugins.as_ref().ok_or_else(|| {
-                AppError::State("Git sync needs the plugin manager, which is unavailable.".into())
-            })?;
-            let mut git = GitBackendConfig::for_plugin(
-                plugins,
-                &git_tools_plugin(plugins, &context.plugin_id),
-                clone_directory(
-                    &context.sync_dir.join("backends").join("git"),
-                    remote_url,
-                    branch,
-                ),
-                remote_url.clone(),
-                branch.clone(),
-                git_auth_mode(*auth_mode),
-                context.vault_roots.clone(),
-            )?;
-            git.cancel = Some(context.cancel.clone());
-            Ok(Box::new(GitBackend::new(git)?))
-        }
+        (BackendConfig::Git { .. }, _) => Err(AppError::State(
+            "Git sync is not available on this device.".into(),
+        )),
         (_, _) => Err(AppError::State(format!(
             "The saved {} sync credentials are missing or do not match. Reconnect sync.",
             config.kind()
@@ -119,26 +90,9 @@ pub(crate) fn open(
     }
 }
 
-fn git_tools_plugin(plugins: &PluginManager, sync_plugin_id: &str) -> String {
-    if plugins.settings(GIT_TOOLS_PLUGIN_ID).is_ok() {
-        GIT_TOOLS_PLUGIN_ID.to_string()
-    } else {
-        sync_plugin_id.to_string()
-    }
-}
-
-fn git_auth_mode(mode: GitAuthMode) -> PluginGitAuthMode {
-    match mode {
-        GitAuthMode::System => PluginGitAuthMode::System,
-        GitAuthMode::Public => PluginGitAuthMode::Public,
-        GitAuthMode::SshAgent => PluginGitAuthMode::SshAgent,
-        GitAuthMode::GithubHttps => PluginGitAuthMode::GithubHttps,
-    }
-}
-
 /// Runs the Google Drive OAuth PKCE loopback flow, opening the consent page
 /// with `open_url`. The result stays host-side until `sync_configure`.
-pub(crate) fn connect_google(
+pub fn connect_google(
     client_id: Option<String>,
     open_url: &dyn Fn(&str) -> AppResult<()>,
 ) -> AppResult<GoogleConnection> {

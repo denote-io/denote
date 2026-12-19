@@ -11,9 +11,9 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 
 use crate::error::{AppError, AppResult};
 
-pub(crate) const MAX_INTERVAL_MINUTES: u32 = 1440;
+pub const MAX_INTERVAL_MINUTES: u32 = 1440;
 /// Portable renderer preferences. Every other key is rejected.
-pub(crate) const PREFERENCE_KEYS: [&str; 6] = [
+pub const PREFERENCE_KEYS: [&str; 6] = [
     "denote-theme",
     "denote-editor-display",
     "denote-markdown-view-mode",
@@ -21,14 +21,14 @@ pub(crate) const PREFERENCE_KEYS: [&str; 6] = [
     "denote.speech-shortcut.v1",
     "denote.plugin-rail.v1",
 ];
-pub(crate) const MAX_PREFERENCE_BYTES: usize = 64 * 1024;
-pub(crate) const DEFAULT_INTERVAL_MINUTES: u32 = 15;
+pub const MAX_PREFERENCE_BYTES: usize = 64 * 1024;
+pub const DEFAULT_INTERVAL_MINUTES: u32 = 15;
 const MAX_FIELD_BYTES: usize = 2048;
 const MAX_SECRET_BYTES: usize = 16 * 1024;
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum GitAuthMode {
+pub enum GitAuthMode {
     System,
     Public,
     SshAgent,
@@ -38,7 +38,7 @@ pub(crate) enum GitAuthMode {
 /// Renderer request. Secrets travel only renderer to host.
 #[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
-pub(crate) enum SyncBackendRequest {
+pub enum SyncBackendRequest {
     Folder {
         path: String,
     },
@@ -73,14 +73,14 @@ pub(crate) enum SyncBackendRequest {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum SetupMode {
+pub enum SetupMode {
     Create,
     Join,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct SyncSetupRequest {
+pub struct SyncSetupRequest {
     pub mode: SetupMode,
     pub device_name: String,
     pub passphrase: String,
@@ -96,7 +96,7 @@ impl Drop for SyncSetupRequest {
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct SyncOptions {
+pub struct SyncOptions {
     pub interval_minutes: u32,
     pub paused: bool,
     pub sync_history: bool,
@@ -117,7 +117,7 @@ impl Default for SyncOptions {
 }
 
 impl SyncOptions {
-    pub(crate) fn validate(&self) -> AppResult<()> {
+    pub fn validate(&self) -> AppResult<()> {
         if self.interval_minutes > MAX_INTERVAL_MINUTES {
             return Err(AppError::InvalidData(format!(
                 "The sync interval must be between 0 and {MAX_INTERVAL_MINUTES} minutes"
@@ -129,7 +129,7 @@ impl SyncOptions {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(tag = "action", rename_all = "kebab-case", deny_unknown_fields)]
-pub(crate) enum SyncVaultRequest {
+pub enum SyncVaultRequest {
     #[serde(rename_all = "camelCase")]
     MapNew { sync_id: String, path: String },
     #[serde(rename_all = "camelCase")]
@@ -148,7 +148,7 @@ pub(crate) enum SyncVaultRequest {
 /// Non-secret, persisted backend identity.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
-pub(crate) enum BackendConfig {
+pub enum BackendConfig {
     Folder {
         path: String,
     },
@@ -178,7 +178,7 @@ pub(crate) enum BackendConfig {
 }
 
 impl BackendConfig {
-    pub(crate) fn kind(&self) -> &'static str {
+    pub fn kind(&self) -> &'static str {
         match self {
             Self::Folder { .. } => "folder",
             Self::Webdav { .. } => "webdav",
@@ -189,7 +189,7 @@ impl BackendConfig {
     }
 
     /// A display label without credentials.
-    pub(crate) fn label(&self) -> String {
+    pub fn label(&self) -> String {
         match self {
             Self::Folder { path } => path.clone(),
             Self::Webdav { url } => url.clone(),
@@ -220,7 +220,7 @@ impl BackendConfig {
 /// Non-secret configuration persisted in the sync store.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PersistedConfig {
+pub struct PersistedConfig {
     /// The plugin whose enabled `sync` permission authorizes sync.
     pub plugin_id: String,
     pub repository_id: String,
@@ -233,7 +233,7 @@ pub(crate) struct PersistedConfig {
 /// Credentials stored only in the operating-system keychain.
 #[derive(Debug, Deserialize, Serialize, Zeroize, ZeroizeOnDrop, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
-pub(crate) enum BackendSecrets {
+pub enum BackendSecrets {
     None,
     Webdav {
         username: String,
@@ -252,7 +252,7 @@ pub(crate) enum BackendSecrets {
 
 /// Host services a transport may need. Never contains secrets.
 #[derive(Clone)]
-pub(crate) struct BackendContext {
+pub struct BackendContext {
     /// The sync plugin whose permission authorizes this transport.
     pub plugin_id: String,
     /// `sync/` in application data. Transports keep private state only under
@@ -260,13 +260,12 @@ pub(crate) struct BackendContext {
     pub sync_dir: PathBuf,
     /// Set when the operation that opened this transport is cancelled.
     pub cancel: Arc<AtomicBool>,
-    pub plugins: Option<crate::plugins::PluginManager>,
     /// Every known vault root; a transport's private data may not overlap them.
     pub vault_roots: Vec<PathBuf>,
 }
 
 /// Result of the Google Drive OAuth flow, held by the host until `sync_configure`.
-pub(crate) struct GoogleConnection {
+pub struct GoogleConnection {
     pub account_label: String,
     pub refresh_token: String,
     pub client_id: Option<String>,
@@ -278,7 +277,7 @@ impl Drop for GoogleConnection {
     }
 }
 
-pub(crate) fn bounded_field(value: &str, label: &str, allow_empty: bool) -> AppResult<String> {
+pub fn bounded_field(value: &str, label: &str, allow_empty: bool) -> AppResult<String> {
     let trimmed = value.trim();
     if (!allow_empty && trimmed.is_empty())
         || trimmed.len() > MAX_FIELD_BYTES
@@ -289,7 +288,7 @@ pub(crate) fn bounded_field(value: &str, label: &str, allow_empty: bool) -> AppR
     Ok(trimmed.to_string())
 }
 
-pub(crate) fn bounded_secret(value: &str, label: &str) -> AppResult<String> {
+pub fn bounded_secret(value: &str, label: &str) -> AppResult<String> {
     if value.is_empty()
         || value.len() > MAX_SECRET_BYTES
         || value.chars().any(|character| character == '\0')
@@ -299,7 +298,7 @@ pub(crate) fn bounded_secret(value: &str, label: &str) -> AppResult<String> {
     Ok(value.to_string())
 }
 
-pub(crate) fn validate_device_name(name: &str) -> AppResult<String> {
+pub fn validate_device_name(name: &str) -> AppResult<String> {
     let trimmed = name.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 64 || trimmed.chars().any(char::is_control) {
         return Err(AppError::InvalidData(

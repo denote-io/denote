@@ -15,7 +15,7 @@ name = "denote_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [workspace]
-members = ["speech-worker"]
+members = ["core", "speech-worker"]
 default-members = ["."]
 # Backports are patch-only here; vendor/Cargo.toml owns their test workspace.
 exclude = ["target", "vendor"]
@@ -34,6 +34,7 @@ sha2 = "0.11.0"
 hex = "0.4.3"
 
 [dependencies]
+denote-core = { path = "core" }
 tauri = { version = "=2.13.0", features = [] }
 tauri-runtime = "=2.13.0"
 tauri-plugin-clipboard-manager = "2"
@@ -48,7 +49,6 @@ hex = "0.4.3"
 base64 = "0.23.1"
 mime_guess = "2.0.5"
 quick-xml = "0.42"
-hmac = "0.13.0"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 jiff = { version = "1.0.1", default-features = false, features = ["std"] }
 uuid = { version = "1.26.0", features = ["v4", "serde"] }
@@ -82,6 +82,7 @@ tauri-plugin-deep-link = "2"
 notify = "9"
 
 [dev-dependencies]
+denote-core = { path = "core", features = ["test-support"] }
 tauri = { version = "=2.13.0", default-features = false, features = ["test"] }
 
 [target."cfg(unix)".dependencies]

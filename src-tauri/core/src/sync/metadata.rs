@@ -17,21 +17,18 @@ use crate::{
 };
 
 /// History rows read per cycle and vault; the remainder follows next cycle.
-pub(crate) const HISTORY_BATCH: i64 = 2_000;
+pub const HISTORY_BATCH: i64 = 2_000;
 
 /// A local vault resolved from its plugin storage scope.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct DbVault {
+pub struct DbVault {
     pub id: i64,
     pub path: String,
     pub name: String,
     pub scope_id: String,
 }
 
-pub(crate) fn vault_by_scope(
-    connection: &Connection,
-    scope_id: &str,
-) -> AppResult<Option<DbVault>> {
+pub fn vault_by_scope(connection: &Connection, scope_id: &str) -> AppResult<Option<DbVault>> {
     Ok(connection
         .query_row(
             "SELECT id, path, name, plugin_scope_id FROM vaults WHERE plugin_scope_id = ?1",
@@ -48,7 +45,7 @@ pub(crate) fn vault_by_scope(
         .optional()?)
 }
 
-pub(crate) fn all_vaults(connection: &Connection) -> AppResult<Vec<DbVault>> {
+pub fn all_vaults(connection: &Connection) -> AppResult<Vec<DbVault>> {
     let mut statement = connection.prepare(
         "SELECT id, path, name, plugin_scope_id FROM vaults ORDER BY name COLLATE NOCASE, path",
     )?;
@@ -104,7 +101,7 @@ struct ProjectRoot {
 /// One revision row; its keyed object ID is its history entry ID.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct HistoryRecord {
+pub struct HistoryRecord {
     pub path: String,
     pub content: String,
     pub encoding: String,
@@ -133,29 +130,29 @@ fn parse<T: for<'de> Deserialize<'de>>(value: &EntryValue) -> AppResult<T> {
         .map_err(|error| AppError::InvalidData(format!("Synced metadata is invalid: {error}")))
 }
 
-pub(crate) fn meta_key(vault: &str) -> String {
+pub fn meta_key(vault: &str) -> String {
     format!("v/{vault}/meta")
 }
 
-pub(crate) fn note_key(vault: &str, path: &str) -> String {
+pub fn note_key(vault: &str, path: &str) -> String {
     format!("v/{vault}/note/{path}")
 }
 
-pub(crate) fn tag_key(vault: &str, tag: &str) -> String {
+pub fn tag_key(vault: &str, tag: &str) -> String {
     format!("v/{vault}/tag/{}", encode_segment(tag))
 }
 
-pub(crate) fn project_key(vault: &str, root: &str) -> String {
+pub fn project_key(vault: &str, root: &str) -> String {
     format!("v/{vault}/project/{root}")
 }
 
-pub(crate) fn history_key(vault: &str, id: &str) -> String {
+pub fn history_key(vault: &str, id: &str) -> String {
     format!("v/{vault}/history/{id}")
 }
 
 /// Vault preferences, note placement, tag colors, and explicit project roots.
 /// Default values are absent, so a fresh device never outvotes a configured one.
-pub(crate) fn observe(
+pub fn observe(
     connection: &Connection,
     vault: &DbVault,
     sync_id: &str,
@@ -220,7 +217,7 @@ pub(crate) fn observe(
 }
 
 /// Revision rows added since `watermark`, oldest first, with their row IDs.
-pub(crate) fn history_since(
+pub fn history_since(
     connection: &Connection,
     vault_id: i64,
     watermark: i64,
@@ -248,12 +245,12 @@ pub(crate) fn history_since(
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
-pub(crate) fn encode_history(record: &HistoryRecord) -> AppResult<Vec<u8>> {
+pub fn encode_history(record: &HistoryRecord) -> AppResult<Vec<u8>> {
     serde_json::to_vec(record)
         .map_err(|error| AppError::InvalidData(format!("Unable to encode a revision: {error}")))
 }
 
-pub(crate) fn decode_history(bytes: &[u8]) -> AppResult<HistoryRecord> {
+pub fn decode_history(bytes: &[u8]) -> AppResult<HistoryRecord> {
     let record: HistoryRecord = serde_json::from_slice(bytes)
         .map_err(|error| AppError::InvalidData(format!("A synced revision is invalid: {error}")))?;
     let valid = valid_relative_path(&record.path)
@@ -270,7 +267,7 @@ pub(crate) fn decode_history(bytes: &[u8]) -> AppResult<HistoryRecord> {
 
 /// Inserts a revision unless it is already present or older than every
 /// revision the per-file limit keeps.
-pub(crate) fn apply_history(
+pub fn apply_history(
     connection: &mut Connection,
     vault_id: i64,
     record: &HistoryRecord,
@@ -332,7 +329,7 @@ fn valid_color(color: &str) -> bool {
 }
 
 /// Applies one vault metadata entry; `None` restores the default.
-pub(crate) fn apply(
+pub fn apply(
     connection: &mut Connection,
     vault_id: i64,
     kind: &super::model::EntryKind<'_>,

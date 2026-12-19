@@ -1,0 +1,43 @@
+[package]
+name = "denote-core"
+version = "0.1.0"
+description = "Denote's platform-neutral metadata, vault cryptography, and whole-app sync engine"
+authors = ["Matteo Bianchi"]
+edition = "2024"
+license = "MIT"
+publish = false
+
+[features]
+# Exposes the transport conformance checks to hosts that add their own transports.
+test-support = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2.0.20"
+sha2 = "0.11.0"
+hex = "0.4.3"
+base64 = "0.23.1"
+quick-xml = "0.42"
+hmac = "0.13.0"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+jiff = { version = "1.0.1", default-features = false, features = ["std"] }
+uuid = { version = "1.26.0", features = ["v4", "serde"] }
+atomic-write-file = "0.3.1"
+fs2 = "0.4.3"
+argon2 = { version = "0.6.0", features = ["zeroize"] }
+chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
+getrandom = "0.4.3"
+zeroize = { version = "1.9.0", features = ["derive"] }
+unicode-normalization = "0.1.25"
+libc = "0.2.189"
+reqwest = { version = "0.13.4", default-features = false, features = ["blocking", "rustls"] }
+flate2 = "1.1.10"
+walkdir = "3.1.0"
+subtle = "2.6.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.101.0", features = ["Win32_Storage_FileSystem", "Win32_Foundation"] }

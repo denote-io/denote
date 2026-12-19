@@ -11,13 +11,13 @@ use crate::{
 };
 
 #[derive(Default)]
-pub(crate) struct MemoryBackend {
+pub struct MemoryBackend {
     values: Mutex<BTreeMap<String, Vec<u8>>>,
     failing: Mutex<BTreeSet<String>>,
 }
 
 impl MemoryBackend {
-    pub(crate) fn raw(&self, key: &str) -> Option<Vec<u8>> {
+    pub fn raw(&self, key: &str) -> Option<Vec<u8>> {
         self.values
             .lock()
             .expect("memory backend")
@@ -25,19 +25,19 @@ impl MemoryBackend {
             .cloned()
     }
 
-    pub(crate) fn remove_raw(&self, key: &str) {
+    pub fn remove_raw(&self, key: &str) {
         self.values.lock().expect("memory backend").remove(key);
     }
 
     /// Every operation on a key starting with `prefix` fails until cleared.
-    pub(crate) fn fail_prefix(&self, prefix: &str) {
+    pub fn fail_prefix(&self, prefix: &str) {
         self.failing
             .lock()
             .expect("memory backend")
             .insert(prefix.to_string());
     }
 
-    pub(crate) fn clear_failures(&self) {
+    pub fn clear_failures(&self) {
         self.failing.lock().expect("memory backend").clear();
     }
 

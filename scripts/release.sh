@@ -130,7 +130,7 @@ npm run prepare:bundled-tools
 npm run verify:bundled-tools
 npm run build
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml -p denote -p denote-core
 cargo check --manifest-path src-tauri/Cargo.toml
 
 git diff --cached --quiet ||

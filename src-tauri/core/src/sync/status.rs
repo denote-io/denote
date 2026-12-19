@@ -14,7 +14,7 @@ const MAX_REPORTED_WARNINGS: usize = 50;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum SyncState {
+pub enum SyncState {
     NotConfigured,
     NeedsPassphrase,
     Idle,
@@ -24,13 +24,13 @@ pub(crate) enum SyncState {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct BackendView {
+pub struct BackendView {
     pub kind: &'static str,
     pub label: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct ProgressView {
+pub struct ProgressView {
     pub phase: Phase,
     pub done: usize,
     pub total: usize,
@@ -38,7 +38,7 @@ pub(crate) struct ProgressView {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct LastRun {
+pub struct LastRun {
     pub finished_at: String,
     pub ok: bool,
     pub message: String,
@@ -52,13 +52,13 @@ pub(crate) struct LastRun {
 /// The stored last run with the warnings the status view lists separately.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct LastRunRecord {
+pub struct LastRunRecord {
     pub run: LastRun,
     pub warnings: Vec<String>,
 }
 
 impl LastRunRecord {
-    pub(crate) fn from_report(report: &CycleReport, error: Option<String>) -> Self {
+    pub fn from_report(report: &CycleReport, error: Option<String>) -> Self {
         let message = match (&error, report.published) {
             (Some(error), _) => error.clone(),
             (None, _) if report.applied == 0 && report.uploaded == 0 => "Up to date".into(),
@@ -95,7 +95,7 @@ impl LastRunRecord {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DeviceView {
+pub struct DeviceView {
     pub writer_id: String,
     pub name: String,
     /// Another device removed this one; it syncs again only after a rejoin.
@@ -104,7 +104,7 @@ pub(crate) struct DeviceView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DeviceEntryView {
+pub struct DeviceEntryView {
     pub writer_id: String,
     pub name: String,
     pub last_generation: u64,
@@ -115,7 +115,7 @@ pub(crate) struct DeviceEntryView {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-pub(crate) enum VaultViewState {
+pub enum VaultViewState {
     Synced,
     NotEnrolled,
     PendingMapping,
@@ -129,7 +129,7 @@ pub(crate) enum VaultViewState {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct VaultView {
+pub struct VaultView {
     pub sync_id: Option<String>,
     pub name: String,
     pub scope_id: Option<String>,
@@ -140,7 +140,7 @@ pub(crate) struct VaultView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ConflictView {
+pub struct ConflictView {
     pub id: String,
     pub kind: &'static str,
     pub vault_sync_id: Option<String>,
@@ -154,14 +154,14 @@ pub(crate) struct ConflictView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SuggestionView {
+pub struct SuggestionView {
     pub plugin_id: String,
     pub from_device: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SyncStatusView {
+pub struct SyncStatusView {
     pub state: SyncState,
     pub backend: Option<BackendView>,
     pub remember_passphrase: bool,
@@ -178,14 +178,14 @@ pub(crate) struct SyncStatusView {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SyncAppliedEvent {
+pub struct SyncAppliedEvent {
     pub vault_roots: Vec<String>,
     pub preferences: BTreeMap<String, Option<String>>,
     pub plugin_ids: Vec<String>,
 }
 
 impl SyncAppliedEvent {
-    pub(crate) fn from_report(report: &CycleReport) -> Option<Self> {
+    pub fn from_report(report: &CycleReport) -> Option<Self> {
         let event = Self {
             vault_roots: report.vault_roots.iter().cloned().collect(),
             preferences: report.preferences.clone(),
@@ -200,7 +200,7 @@ impl SyncAppliedEvent {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GoogleConnectionView {
+pub struct GoogleConnectionView {
     pub connection_token: String,
     pub account_label: String,
 }

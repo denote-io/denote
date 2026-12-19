@@ -3,23 +3,23 @@
 use crate::error::{AppError, AppResult};
 
 /// Remote prefix under which every key lives.
-pub(crate) const REMOTE_PREFIX: &str = "denote-sync/v1/";
+pub const REMOTE_PREFIX: &str = "denote-sync/v1/";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PutMode {
+pub enum PutMode {
     CreateOnly,
     Overwrite,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PutOutcome {
+pub enum PutOutcome {
     Written,
     AlreadyExists,
 }
 
 /// A flat key-value store. Keys are relative to [`REMOTE_PREFIX`] and validated
 /// with [`validate_key`] before any transport sees them.
-pub(crate) trait Backend: Send + Sync {
+pub trait Backend: Send + Sync {
     fn get(&self, key: &str) -> AppResult<Option<Vec<u8>>>;
     /// Never exposes a partially written value under `key`.
     fn put(&self, key: &str, bytes: &[u8], mode: PutMode) -> AppResult<PutOutcome>;
@@ -46,7 +46,7 @@ pub(crate) trait Backend: Send + Sync {
 /// attempt landed, or a Google Drive duplicate resolved to that first upload,
 /// reports the key as taken although this device wrote it. Sealed envelopes
 /// carry a random nonce, so equal bytes prove the write was this one.
-pub(crate) fn put_new(backend: &dyn Backend, key: &str, bytes: &[u8]) -> AppResult<PutOutcome> {
+pub fn put_new(backend: &dyn Backend, key: &str, bytes: &[u8]) -> AppResult<PutOutcome> {
     match backend.put(key, bytes, PutMode::CreateOnly)? {
         PutOutcome::Written => Ok(PutOutcome::Written),
         PutOutcome::AlreadyExists if backend.get(key)?.as_deref() == Some(bytes) => {
@@ -59,7 +59,7 @@ pub(crate) fn put_new(backend: &dyn Backend, key: &str, bytes: &[u8]) -> AppResu
 const MAX_KEY_LENGTH: usize = 512;
 
 /// Accepts `[a-z0-9._/-]` segments without empty, `.`, or `..` parts.
-pub(crate) fn validate_key(key: &str) -> AppResult<()> {
+pub fn validate_key(key: &str) -> AppResult<()> {
     let valid = !key.is_empty()
         && key.len() <= MAX_KEY_LENGTH
         && key.bytes().all(|byte| {
@@ -80,7 +80,7 @@ pub(crate) fn validate_key(key: &str) -> AppResult<()> {
 }
 
 /// Validates a listing prefix: empty, or a valid key optionally ending in `/`.
-pub(crate) fn validate_prefix(prefix: &str) -> AppResult<()> {
+pub fn validate_prefix(prefix: &str) -> AppResult<()> {
     if prefix.is_empty() {
         return Ok(());
     }

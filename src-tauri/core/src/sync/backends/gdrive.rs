@@ -47,7 +47,7 @@ use super::http::{
 };
 
 const SERVICE: &str = "Google Drive";
-pub(crate) const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
+pub const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 const FOLDER_MIME: &str = "application/vnd.google-apps.folder";
 const FOLDER_PROPERTY: &str = "denoteSyncFolder";
 const KEY_PROPERTY: &str = "denoteKey";
@@ -67,17 +67,17 @@ const MAX_IGNORED_REDIRECTS: usize = 32;
 
 /// OAuth and API endpoints, injectable for tests.
 #[derive(Clone, Debug)]
-pub(crate) struct GoogleEndpoints {
-    pub(crate) authorize: String,
-    pub(crate) token: String,
+pub struct GoogleEndpoints {
+    pub authorize: String,
+    pub token: String,
     /// Base for `/drive/v3/...`.
-    pub(crate) api: String,
+    pub api: String,
     /// Base for `/upload/drive/v3/...`.
-    pub(crate) upload: String,
+    pub upload: String,
 }
 
 impl GoogleEndpoints {
-    pub(crate) fn google() -> Self {
+    pub fn google() -> Self {
         Self {
             authorize: "https://accounts.google.com/o/oauth2/v2/auth".to_string(),
             token: "https://oauth2.googleapis.com/token".to_string(),
@@ -90,9 +90,9 @@ impl GoogleEndpoints {
 /// An OAuth client. Google treats installed-app client secrets as public, but
 /// still requires the one issued with a desktop client in token requests.
 #[derive(Clone)]
-pub(crate) struct GoogleClient {
-    pub(crate) id: String,
-    pub(crate) secret: Option<String>,
+pub struct GoogleClient {
+    pub id: String,
+    pub secret: Option<String>,
 }
 
 impl fmt::Debug for GoogleClient {
@@ -108,7 +108,7 @@ impl fmt::Debug for GoogleClient {
 impl GoogleClient {
     /// The user's client ID when given, otherwise the build-time default.
     /// The build-time secret is used only with the build-time client ID.
-    pub(crate) fn resolve(client_id: Option<String>) -> AppResult<Self> {
+    pub fn resolve(client_id: Option<String>) -> AppResult<Self> {
         let default_id = option_env!("DENOTE_GOOGLE_OAUTH_CLIENT_ID").filter(|id| !id.is_empty());
         let default_secret =
             option_env!("DENOTE_GOOGLE_OAUTH_CLIENT_SECRET").filter(|secret| !secret.is_empty());
@@ -164,10 +164,10 @@ impl GoogleClient {
 /// operating-system credential store only. `client_id` is the user's own
 /// OAuth client, or `None` for the build-time default; pass it back to
 /// [`GoogleClient::resolve`] when opening the backend.
-pub(crate) struct GoogleConnection {
-    pub(crate) account_label: String,
-    pub(crate) refresh_token: String,
-    pub(crate) client_id: Option<String>,
+pub struct GoogleConnection {
+    pub account_label: String,
+    pub refresh_token: String,
+    pub client_id: Option<String>,
 }
 
 impl fmt::Debug for GoogleConnection {
@@ -191,7 +191,7 @@ impl Drop for GoogleConnection {
 /// `open_url`, waits up to five minutes for the loopback redirect, and
 /// exchanges the code for a refresh token. `client_id` overrides the
 /// build-time OAuth client.
-pub(crate) fn connect(
+pub fn connect(
     client_id: Option<String>,
     open_url: &dyn Fn(&str) -> AppResult<()>,
 ) -> AppResult<GoogleConnection> {
@@ -593,7 +593,7 @@ struct AccessToken {
     expires_at: Instant,
 }
 
-pub(crate) struct GoogleDriveBackend {
+pub struct GoogleDriveBackend {
     http: HttpClient,
     endpoints: GoogleEndpoints,
     client: GoogleClient,
@@ -609,7 +609,7 @@ pub(crate) struct GoogleDriveBackend {
 impl GoogleDriveBackend {
     /// Resolve `client_id` and `client_secret` with [`GoogleClient::resolve`]
     /// from the connection's stored client override.
-    pub(crate) fn new(
+    pub fn new(
         refresh_token: &str,
         client_id: &str,
         client_secret: Option<&str>,
@@ -627,7 +627,7 @@ impl GoogleDriveBackend {
         )
     }
 
-    pub(crate) fn with_endpoints(
+    pub fn with_endpoints(
         refresh_token: &str,
         client: GoogleClient,
         folder_name: &str,
