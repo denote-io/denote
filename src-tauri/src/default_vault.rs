@@ -21,6 +21,7 @@ const PLUGIN_EXAMPLE_V6_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v6";
 const PLUGIN_EXAMPLE_V7_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v7";
 const PLUGIN_EXAMPLE_V8_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v8";
 const PLUGIN_EXAMPLE_V9_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v9";
+const PLUGIN_EXAMPLE_V10_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v10";
 const PLUGIN_EXAMPLE_V1_PATH: &str = "plugins/Kanban board.kanban.md";
 const PLUGIN_EXAMPLE_V2_PATHS: &[&str] = &[
     "plugins/README.md",
@@ -51,7 +52,65 @@ const PLUGIN_EXAMPLE_V8_PATHS: &[&str] = &[
     "plugins/Ghostty terminal.md",
 ];
 const PLUGIN_EXAMPLE_V9_PATHS: &[&str] = &["plugins/Sync.md"];
+const PLUGIN_EXAMPLE_V10_PATHS: &[&str] = &["plugins/Math formulas.md"];
+/// Marker, paths, and label of each set. A new set reaches existing vaults once.
+const PLUGIN_EXAMPLE_SETS: &[(&str, &[&str], &str)] = &[
+    (
+        PLUGIN_EXAMPLE_FIXTURE_MARKER,
+        &[PLUGIN_EXAMPLE_V1_PATH],
+        "plugin example",
+    ),
+    (
+        PLUGIN_EXAMPLE_V2_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V2_PATHS,
+        "plugin example v2",
+    ),
+    (
+        PLUGIN_EXAMPLE_V3_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V3_PATHS,
+        "plugin example v3",
+    ),
+    (
+        PLUGIN_EXAMPLE_V4_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V4_PATHS,
+        "plugin example v4",
+    ),
+    (
+        PLUGIN_EXAMPLE_V5_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V5_PATHS,
+        "plugin example v5",
+    ),
+    (
+        PLUGIN_EXAMPLE_V6_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V6_PATHS,
+        "plugin example v6",
+    ),
+    (
+        PLUGIN_EXAMPLE_V7_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V7_PATHS,
+        "plugin example v7",
+    ),
+    (
+        PLUGIN_EXAMPLE_V8_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V8_PATHS,
+        "plugin example v8",
+    ),
+    (
+        PLUGIN_EXAMPLE_V9_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V9_PATHS,
+        "plugin example v9",
+    ),
+    (
+        PLUGIN_EXAMPLE_V10_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V10_PATHS,
+        "plugin example v10",
+    ),
+];
 const SEED_FILES: &[(&str, &[u8])] = &[
+    (
+        "plugins/Math formulas.md",
+        include_bytes!("../../docs/user-guide/plugins/Math formulas.md"),
+    ),
     (
         "plugins/Sync.md",
         include_bytes!("../../docs/user-guide/plugins/Sync.md"),
@@ -698,69 +757,16 @@ fn add_missing_examples_once(root: &Path, vault_key: Option<&[u8; 32]>) -> AppRe
 }
 
 fn add_missing_plugin_examples_once(root: &Path, vault_key: Option<&[u8; 32]>) -> AppResult<()> {
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_FIXTURE_MARKER,
-        |path| path == PLUGIN_EXAMPLE_V1_PATH,
-        "plugin example",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V2_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V2_PATHS.contains(&path),
-        "plugin example v2",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V3_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V3_PATHS.contains(&path),
-        "plugin example v3",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V4_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V4_PATHS.contains(&path),
-        "plugin example v4",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V5_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V5_PATHS.contains(&path),
-        "plugin example v5",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V6_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V6_PATHS.contains(&path),
-        "plugin example v6",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V7_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V7_PATHS.contains(&path),
-        "plugin example v7",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V8_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V8_PATHS.contains(&path),
-        "plugin example v8",
-    )?;
-    add_missing_seed_collection_once(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V9_FIXTURE_MARKER,
-        |path| PLUGIN_EXAMPLE_V9_PATHS.contains(&path),
-        "plugin example v9",
-    )
+    for (marker, paths, label) in PLUGIN_EXAMPLE_SETS {
+        add_missing_seed_collection_once(
+            root,
+            vault_key,
+            marker,
+            |path| paths.contains(&path),
+            label,
+        )?;
+    }
+    Ok(())
 }
 
 fn add_missing_seed_collection_once(
@@ -855,60 +861,10 @@ fn write_plugin_example_fixture_markers(
     root: &Path,
     vault_key: Option<&[u8; 32]>,
 ) -> AppResult<()> {
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_FIXTURE_MARKER,
-        "plugin example",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V2_FIXTURE_MARKER,
-        "plugin example v2",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V3_FIXTURE_MARKER,
-        "plugin example v3",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V4_FIXTURE_MARKER,
-        "plugin example v4",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V5_FIXTURE_MARKER,
-        "plugin example v5",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V6_FIXTURE_MARKER,
-        "plugin example v6",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V7_FIXTURE_MARKER,
-        "plugin example v7",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V8_FIXTURE_MARKER,
-        "plugin example v8",
-    )?;
-    write_seed_collection_marker(
-        root,
-        vault_key,
-        PLUGIN_EXAMPLE_V9_FIXTURE_MARKER,
-        "plugin example v9",
-    )
+    for (marker, _, label) in PLUGIN_EXAMPLE_SETS {
+        write_seed_collection_marker(root, vault_key, marker, label)?;
+    }
+    Ok(())
 }
 
 fn write_seed_collection_marker(
@@ -1268,6 +1224,71 @@ mod tests {
     }
 
     #[test]
+    fn plugin_v10_preserves_previous_markers_and_never_restores_a_deleted_example() {
+        let directory = tempdir().unwrap();
+        let root = directory.path();
+        fs::create_dir_all(root.join(".denote/fixtures")).unwrap();
+        fs::create_dir(root.join("plugins")).unwrap();
+        let older = [
+            PLUGIN_EXAMPLE_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V2_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V3_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V4_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V5_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V6_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V7_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V8_FIXTURE_MARKER,
+            PLUGIN_EXAMPLE_V9_FIXTURE_MARKER,
+        ];
+        for marker in older {
+            fs::write(root.join(marker), b"Retained earlier marker\n").unwrap();
+        }
+        add_missing_plugin_examples_once(root, None).unwrap();
+        assert!(root.join("plugins/Math formulas.md").is_file());
+        assert!(!root.join("plugins/Sync.md").exists());
+        fs::remove_file(root.join("plugins/Math formulas.md")).unwrap();
+        add_missing_plugin_examples_once(root, None).unwrap();
+        assert!(!root.join("plugins/Math formulas.md").exists());
+        for marker in older {
+            assert_eq!(
+                fs::read(root.join(marker)).unwrap(),
+                b"Retained earlier marker\n"
+            );
+        }
+    }
+
+    #[test]
+    fn plugin_v10_defers_while_locked_and_adds_only_ciphertext_after_unlock() {
+        let directory = tempdir().unwrap();
+        let root = directory.path();
+        fs::create_dir_all(root.join(".denote/fixtures")).unwrap();
+        let (mut manifest, vault_key, _) =
+            crate::crypto::create_manifest("Synthetic math example passphrase").unwrap();
+        manifest.phase = crate::crypto::EncryptionPhase::Encrypted;
+        crate::crypto::save_manifest(root, &manifest).unwrap();
+        add_missing_plugin_examples_once(root, None).unwrap();
+        assert!(!root.join(PLUGIN_EXAMPLE_V10_FIXTURE_MARKER).exists());
+        assert!(!root.join("plugins/Math formulas.md").exists());
+        let key = vault_key.copy_bytes();
+        add_missing_plugin_examples_once(root, Some(&key)).unwrap();
+        let bytes = fs::read(root.join("plugins/Math formulas.md")).unwrap();
+        let (_, expected) = SEED_FILES
+            .iter()
+            .find(|(candidate, _)| *candidate == "plugins/Math formulas.md")
+            .unwrap();
+        assert_ne!(bytes.as_slice(), *expected);
+        assert_eq!(
+            crate::crypto::decrypt_file_content(&key, &bytes).unwrap(),
+            *expected
+        );
+        let marker = fs::read(root.join(PLUGIN_EXAMPLE_V10_FIXTURE_MARKER)).unwrap();
+        assert_eq!(
+            crate::crypto::decrypt_file_content(&key, &marker).unwrap(),
+            b"applied\n"
+        );
+    }
+
+    #[test]
     fn plugin_examples_cover_every_user_facing_catalog_entry() {
         let examples: &[(&str, &[&str])] = &[
             (
@@ -1287,6 +1308,7 @@ mod tests {
                 ],
             ),
             ("denote.kanban", &["plugins/Kanban board.kanban.md"]),
+            ("denote.math", &["plugins/Math formulas.md"]),
             ("denote.mermaid", &["plugins/Mermaid flow.md"]),
             (
                 "denote.note-graph",
@@ -1359,6 +1381,7 @@ mod tests {
                 - PLUGIN_EXAMPLE_V7_PATHS.len()
                 - PLUGIN_EXAMPLE_V8_PATHS.len()
                 - PLUGIN_EXAMPLE_V9_PATHS.len()
+                - PLUGIN_EXAMPLE_V10_PATHS.len()
         );
         assert_eq!(
             PLUGIN_EXAMPLE_V2_PATHS
@@ -1376,6 +1399,7 @@ mod tests {
                         && !PLUGIN_EXAMPLE_V7_PATHS.contains(path)
                         && !PLUGIN_EXAMPLE_V8_PATHS.contains(path)
                         && !PLUGIN_EXAMPLE_V9_PATHS.contains(path)
+                        && !PLUGIN_EXAMPLE_V10_PATHS.contains(path)
                 })
                 .collect::<BTreeSet<_>>()
         );

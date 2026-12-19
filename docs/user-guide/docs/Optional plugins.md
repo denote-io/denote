@@ -1363,6 +1363,41 @@ Open [the Mermaid decision loop](<../plugins/Mermaid flow.md>) in the Denote
 Welcome vault. The earlier [simple diagram](<../examples/Mermaid diagram.md>)
 remains available at its original path too.
 
+## Math
+
+Enable **Math** under **Diagrams and visualization** to show TeX math in Markdown
+Rich view as formulas. The plugin is disabled by default. Its package, including
+MathJax 4.1.3, is downloaded only after you approve **Diagram renderer**. It
+requires Denote 1.1.8 or newer and has no settings.
+
+Write math as on GitHub:
+
+- `$x^2$` inside a line of text
+- `` $`x^2`$ `` inside a line, when the formula has characters that Markdown uses
+- `$$` before and after a formula that stands on its own
+- a fenced code block with the language `math`
+
+Select a formula to edit its source. Return finishes a formula in a line,
+Command-Return or Ctrl-Enter one that stands on its own, and Escape cancels.
+Prices such as `$5 and $10` stay text. Write `\$` for a dollar sign that must not
+start a formula.
+
+The commands of LaTeX and AMS math are available, and packages such as `mhchem`
+for chemistry (`\ce{H2O}`), `cancel`, and `braket`. A macro from `\newcommand`
+works only in the formula that defines it. Automatic numbers, `\label`, and
+`\ref` across formulas are not available, and neither are commands that add
+links, styles, HTML, or images.
+
+A formula that cannot be read shows its source and the reason. A formula can have
+up to 32 KiB and 1,000 lines, and Denote stops one that takes longer than five
+seconds.
+
+Rendering is local and offline. Disabling the plugin shows the source of each
+formula again. Your notes stay the same.
+
+Open [the paper glider math](<../plugins/Math formulas.md>) in the Denote Welcome
+vault.
+
 ## Other optional features
 
 These capabilities are planned as separately enabled plugins:

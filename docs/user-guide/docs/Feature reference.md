@@ -334,6 +334,8 @@ more detail and examples.
   Rich view, keeps exact source available, isolates located errors, follows live
   themes and accessibility modes, exports sanitized SVG, and clears all derived
   content on tab, vault-lock, plugin, crash, update, and teardown boundaries.
+- The optional Math plugin shows TeX math in Rich view as formulas, keeps exact
+  source, and works without network access.
 - The Welcome vault includes a Mermaid note, deterministic synthetic PDF,
   nested JSON and YAML examples, and a `code` folder covering every distinct
   core syntax mode plus filename-only and ambiguous detection cases. Its

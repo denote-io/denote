@@ -2,9 +2,10 @@ import { expect, it } from "vitest";
 import { assertValidPluginCatalogEntry, checkPluginCompatibility } from "@denote/plugin-sdk";
 import catalogJson from "../plugins/catalog.json";
 
-// Catalog plugins that need host support first published after 1.0.0, with the
-// first Denote release that provides it. Every other plugin runs on all of 1.x.
+// Catalog plugins with a minimum Denote version after 1.0.0. Every other plugin
+// runs on all of 1.x.
 const LATER_MINIMUM: Record<string, string> = {
+  "denote.math": "1.1.8",
   "denote.sync": "1.1.0",
 };
 

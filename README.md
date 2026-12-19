@@ -123,7 +123,7 @@ approval; it is not included in the desktop installer or enabled by default.
   adds a standalone timer, countdowns, and alarms alongside note/project sessions,
   summaries, audited corrections, and local exports.
 - **Structured and visual content:** JSON and YAML viewer, Mermaid diagrams,
-  and Kanban boards. Existing Obsidian Kanban boards, including escaped exports,
+  Math, and Kanban boards. Existing Obsidian Kanban boards, including escaped exports,
   open read-only without changing their source; explicit migration makes them
   editable while retaining the original source for recovery.
 - **Advanced authoring:** accessible text highlighting and coloring, local
