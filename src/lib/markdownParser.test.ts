@@ -1,6 +1,6 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { describe, expect, it, vi } from "vitest";
-import { createMarkdownParser, MarkdownParseHistory } from "./markdownParser";
+import { createMarkdownParser, MarkdownParseHistory, reparseBlocks } from "./markdownParser";
 
 vi.mock("mdast-util-from-markdown", async (importOriginal) => {
   const actual = await importOriginal<typeof import("mdast-util-from-markdown")>();
@@ -85,5 +85,31 @@ describe("MarkdownParseHistory", () => {
     const parse = createMarkdownParser();
     expect(parse("# Note")).toBe(parse("# Note"));
     expect(createMarkdownParser()("# Note")).not.toBe(parse("# Note"));
+  });
+});
+
+describe("reparseBlocks", () => {
+  const parse = (source: string) => fromMarkdown(source);
+  const note = "# Heading\n\nOne [link][guide].\n\nTwo.\n\nThree.\n\n" +
+    "Four.\n\n[guide]: https://example.test/guide\n";
+  const reparse = (next: string) => reparseBlocks(note, parse(note), next, parse);
+
+  it.each([
+    ["the first block", note.replace("# Heading", "# Other")],
+    ["a block in the middle", note.replace("Two.", "Two.\n\nMore.")],
+    ["the last paragraph", note.replace("Four.", "4")],
+  ])("gives the tree of a complete parse after changing %s", (_name, next) => {
+    expect(reparse(next)?.root).toEqual(parse(next));
+  });
+
+  it("says which blocks changed", () => {
+    const change = reparse(note.replace("Three.", "Three.\n\nMore."))!;
+    expect(change.from).toBeGreaterThan(0);
+    expect(change.added).toBe(change.removed + 1);
+    expect(change.root.children).toHaveLength(parse(note).children.length + 1);
+  });
+
+  it("leaves a changed definition to a complete parse", () => {
+    expect(reparse(note.replace("[guide]: ", "[other]: "))).toBeNull();
   });
 });

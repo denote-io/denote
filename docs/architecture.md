@@ -2422,6 +2422,13 @@ Typing never switches a note to Source; moving to a match Rich view cannot show
 does. JavaScript cannot interrupt a running regular expression, so
 `lib/regexProbe.ts` runs each one in a worker with a three-second limit before the
 main thread uses it. Replace and undo both save over an exact content hash.
+After saving, the open editor shows the new text in place. When it cannot, the app
+opens a new editor for the tab by raising its `editorRevision`.
+
+A pane shows one editor and keeps up to four editors of recent tabs hidden behind
+it, so returning to a tab is immediate. `lib/recentEditors.ts` drops one when its
+tab closes, its note changes, or the vault changes or locks. Hidden editors do not
+render and register no host actions.
 
 The folder context menu scopes search with a vault-relative `<folder>/` prefix,
 switches the sidebar to Search, and focuses the search-text field. A trailing

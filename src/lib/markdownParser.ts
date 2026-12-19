@@ -32,7 +32,7 @@ export class MarkdownParseHistory {
     }
     const root =
       (base && change && changeSize(change) < source.length / 4
-        ? reparseChangedBlocks(base.source, base.root, source, change)
+        ? reparseChangedBlocks(base.source, base.root, source, change, fromMarkdown)?.root
         : null) ?? fromMarkdown(source);
     this.retain({ source, root });
     return root;
@@ -62,7 +62,7 @@ export function createMarkdownParser(history?: MarkdownParseHistory): MarkdownPa
   };
 }
 
-interface TextChange {
+export interface TextChange {
   start: number;
   oldEnd: number;
   newEnd: number;
@@ -72,7 +72,7 @@ function changeSize(change: TextChange): number {
   return Math.max(change.oldEnd, change.newEnd) - change.start;
 }
 
-function textChange(previous: string, next: string): TextChange {
+export function textChange(previous: string, next: string): TextChange {
   const limit = Math.min(previous.length, next.length);
   let start = 0;
   while (start < limit && previous.charCodeAt(start) === next.charCodeAt(start)) start += 1;
@@ -88,6 +88,26 @@ function textChange(previous: string, next: string): TextChange {
   return { start, oldEnd, newEnd };
 }
 
+/** The new tree, and which of its top-level blocks take the place of which old ones. */
+export interface BlockChange {
+  root: Root;
+  from: number;
+  removed: number;
+  added: number;
+}
+
+/** Parses only the blocks around an edit, or returns null when that is not safe. */
+export function reparseBlocks(
+  previousSource: string,
+  previousRoot: Root,
+  source: string,
+  parse: MarkdownParser,
+): BlockChange | null {
+  return reparseChangedBlocks(
+    previousSource, previousRoot, source, textChange(previousSource, source), parse,
+  );
+}
+
 /**
  * A top-level block after a blank line starts with no open container, so the
  * parser state there does not depend on earlier text. That makes it safe to
@@ -100,16 +120,20 @@ function reparseChangedBlocks(
   previousRoot: Root,
   source: string,
   change: TextChange,
-): Root | null {
+  parse: MarkdownParser,
+): BlockChange | null {
   const blocks = previousRoot.children;
   if (blocks.length === 0 || previousSource.startsWith("﻿") || source.startsWith("﻿")) {
     return null;
   }
+  // Frontmatter only parses at the very start, where definitions would go.
+  const earliest = isFrontmatter(blocks[0]) ? 1 : 0;
+  if (earliest === 1 && (blocks.length === 1 || change.start <= endOffset(blocks[0]))) return null;
   let first = blocks.findIndex((block) => endOffset(block) >= change.start);
   if (first < 0) first = blocks.length - 1;
   first -= 1;
-  while (first > 0 && !followsBlankLine(previousSource, blocks[first])) first -= 1;
-  first = Math.max(0, first);
+  while (first > earliest && !followsBlankLine(previousSource, blocks[first])) first -= 1;
+  first = Math.max(earliest, first);
 
   // One untouched line between the edit and the resumed block keeps its
   // preceding blank line identical in both versions.
@@ -129,7 +153,7 @@ function reparseChangedBlocks(
   const shift = source.length - previousSource.length;
   const resumed = blocks[resume];
   const sliceEnd = resumed ? endOffset(resumed) + shift : source.length;
-  const parsed = fromMarkdown(prefix + source.slice(sliceStart, sliceEnd));
+  const parsed = parse(prefix + source.slice(sliceStart, sliceEnd));
   if (
     parsed.children.length < definitions.length ||
     parsed.children.slice(0, definitions.length).some((node, index) =>
@@ -158,13 +182,18 @@ function reparseChangedBlocks(
     ? movePoint(previousRoot.position!.end, shift, suffixLineDelta)
     : movePoint(parsed.position!.end, offsetDelta, lineDelta);
   return {
-    type: "root",
-    children: [
-      ...blocks.slice(0, first),
-      ...replacement.map((node) => moveNode(node, offsetDelta, lineDelta)),
-      ...suffix.map((node) => moveNode(node, shift, suffixLineDelta)),
-    ],
-    position: { start: previousRoot.position!.start, end },
+    root: {
+      type: "root",
+      children: [
+        ...blocks.slice(0, first),
+        ...replacement.map((node) => moveNode(node, offsetDelta, lineDelta)),
+        ...suffix.map((node) => moveNode(node, shift, suffixLineDelta)),
+      ],
+      position: { start: previousRoot.position!.start, end },
+    },
+    from: first,
+    removed: replaced.length,
+    added: replacement.length,
   };
 }
 
@@ -190,6 +219,10 @@ function sameDefinitions(left: readonly Nodes[], right: readonly Nodes[]): boole
   const before = nestedDefinitions(left);
   const after = nestedDefinitions(right);
   return before.length === after.length && before.every((value, index) => value === after[index]);
+}
+
+export function isFrontmatter(node: RootContent | undefined): boolean {
+  return node !== undefined && ["yaml", "toml"].includes(node.type);
 }
 
 function followsBlankLine(source: string, node: RootContent): boolean {

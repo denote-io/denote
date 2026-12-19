@@ -259,10 +259,34 @@ and 500 ms maximum per keystroke in Rich and Source.
 In the same note, no keystroke in the find field may take 250 ms.
 Find parses a note once while the search changes and drops that text when the bar
 closes. When marking matches takes more than 4 ms, it waits for a pause in typing.
-Code block editors start detached and attach together, because Chromium lays out
-the page each time one starts in a changed page. Replace and its undo reindex only
-the files they changed, like a save; they read the vault again only after a
-conflict or a change to a `.gitignore` file.
+Match highlights use static ranges. WebKit updates every live range on every
+change to the page, which made one edit with a thousand matches take seconds.
+Replace and its undo reindex only the files they changed, like a save; they read
+the vault again only after a conflict or a change to a `.gitignore` file.
+
+Four things keep a long note quick to open, return to, and replace in:
+
+- A code block shows its plain text until it comes within 1,000 pixels of the view.
+  Then its CodeMirror editor starts (`src/lib/nearViewport.ts`). The stand-in text
+  has the same size, so nothing moves. Editors that start together attach together,
+  because Chromium lays out the page each time one starts in a changed page.
+- Lexical marks every node dirty for each node transform a plugin registers. While a
+  note opens, `src/lib/nodeTransformBatch.ts` runs them once, in a single update.
+- A pane keeps up to four editors of recent tabs, hidden (`src/lib/recentEditors.ts`).
+  They keep their caret, scroll position, and undo history, and do not render while
+  hidden. An editor is reused only for exactly the text it was hidden with; any
+  other change to the note, or locking the vault, drops it. Code that looks for the
+  editor of a pane must look inside `VISIBLE_SURFACE`.
+- Replace and its undo show the new text in the open editor. Source views take the
+  smallest change. Rich text imports only the changed blocks
+  (`src/lib/richSourcePatch.ts`), after it checked that the page shows the old ones.
+  When it cannot be sure, for example after a change to frontmatter, a link
+  definition, or the kind of line endings, the app opens a new editor as before.
+
+`src/components/MarkdownEditor.sourceUpdate.test.tsx` compares each updated page with
+the one a new editor shows. The browser benchmark checks that one replacement,
+replacing 1,099 matches, undoing them, and returning to a tab keep the editor.
+Their longest frames must stay below 750 ms, 2,500 ms, 2,500 ms, and 750 ms.
 Markdown coverage also checks that opening, focus, and Rich/Source switches do
 not publish edits or start autosave, including trailing spaces/tabs and LF, CRLF,
 and CR input. Explicit Source whitespace removal must survive later Rich edits.

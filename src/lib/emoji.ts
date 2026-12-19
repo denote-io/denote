@@ -255,6 +255,12 @@ export class EmojiSourceHistory {
     this.historyChange = false;
     return source;
   }
+  /** Ends a prepared change. Nothing asks for its source when the text came out the same. */
+  settle() {
+    if (this.pending === null) return;
+    if (this.baseline) this.baseline = { ...this.baseline, source: this.pending };
+    this.pending = null;
+  }
   private forget(serialized: string) {
     // Hashing a new serialized note can flatten/scan it. Ordinary typing usually
     // changes its length, so reject impossible matches without touching the text.

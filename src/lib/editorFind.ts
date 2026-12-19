@@ -1,8 +1,9 @@
 import { EditorView } from "@codemirror/view";
 import type { Nodes } from "mdast";
 import type { EditorSearchNavigation, SearchMatch } from "../types";
-import { createMarkdownParser } from "./markdownParser";
+import { MarkdownParseHistory } from "./markdownParser";
 import { findMatches, type FindQuery } from "./replace";
+import { VISIBLE_SURFACE } from "./recentEditors";
 
 const ALL_MATCHES = "denote-find";
 const CURRENT_MATCH = "denote-find-current";
@@ -43,13 +44,25 @@ export function renderedText(root: HTMLElement): RenderedText {
   return { text, entries };
 }
 
-export function rangeOf({ entries }: RenderedText, match: SearchMatch): Range | null {
+function boundsOf({ entries }: RenderedText, match: SearchMatch): StaticRangeInit | null {
   const start = entries.find((entry) => match.from >= entry.start && match.from < entry.end);
   const end = entries.find((entry) => match.to > entry.start && match.to <= entry.end);
-  if (!start || !end) return null;
+  return start && end
+    ? {
+        startContainer: start.node,
+        startOffset: match.from - start.start,
+        endContainer: end.node,
+        endOffset: match.to - end.start,
+      }
+    : null;
+}
+
+export function rangeOf(rendered: RenderedText, match: SearchMatch): Range | null {
+  const bounds = boundsOf(rendered, match);
+  if (!bounds) return null;
   const range = document.createRange();
-  range.setStart(start.node, match.from - start.start);
-  range.setEnd(end.node, match.to - end.start);
+  range.setStart(bounds.startContainer, bounds.startOffset);
+  range.setEnd(bounds.endContainer, bounds.endOffset);
   return range;
 }
 
@@ -72,6 +85,8 @@ export function shownMatches(markdown: string, matches: SearchMatch[]): SearchMa
 
 /** Of the last note, so typing a search or stepping through it parses the note once. */
 let shownText: { markdown: string; ranges: SearchMatch[] } | null = null;
+/** After a replacement, only the blocks around it are parsed again. */
+let shownHistory = new MarkdownParseHistory();
 
 function shownRanges(markdown: string): SearchMatch[] {
   const ranges: SearchMatch[] = [];
@@ -86,7 +101,7 @@ function shownRanges(markdown: string): SearchMatch[] {
     }
     if (from >= frontmatter) ranges.push({ from, to: node.position.end.offset! });
   };
-  visit(createMarkdownParser()(markdown));
+  visit(shownHistory.parse(markdown));
   return ranges.sort((left, right) => left.from - right.from);
 }
 
@@ -154,18 +169,19 @@ export function selectionOffset(
     const { doc, selection } = sourceEditor.state;
     return doc.sliceString(0, selection.main.from, source.includes("\r\n") ? "\r\n" : "\n").length;
   }
-  const root = pane?.querySelector<HTMLElement>(RICH_EDITOR);
+  const root = surface(pane)?.querySelector<HTMLElement>(RICH_EDITOR);
   const selection = window.getSelection();
   if (!root || !query || !selection?.rangeCount) return 0;
-  const start = selection.getRangeAt(0);
+  const start = selection.getRangeAt(0).cloneRange();
   if (!root.contains(start.startContainer)) return 0;
+  start.collapse(true);
   const rendered = renderedText(root);
   const shown = shownMatches(source, findMatches(source, query));
   const matches = findMatches(rendered.text, query);
   if (shown.length !== matches.length) return 0;
   const index = matches.findIndex((match) => {
-    const range = rangeOf(rendered, match);
-    return range !== null && range.compareBoundaryPoints(Range.START_TO_END, start) > 0;
+    const bounds = boundsOf(rendered, match);
+    return bounds !== null && start.comparePoint(bounds.endContainer, bounds.endOffset) > 0;
   });
   return shown[index]?.from ?? 0;
 }
@@ -174,11 +190,16 @@ export function selectionOffset(
 export function focusEditor(pane: Element | null): void {
   const sourceEditor = visibleSourceEditor(pane);
   if (sourceEditor) sourceEditor.focus();
-  else pane?.querySelector<HTMLElement>(RICH_EDITOR)?.focus();
+  else surface(pane)?.querySelector<HTMLElement>(RICH_EDITOR)?.focus();
+}
+
+/** A pane also holds the hidden editors of recent tabs. */
+function surface(pane: Element | null): Element | null {
+  return pane?.querySelector(VISIBLE_SURFACE) ?? pane;
 }
 
 function visibleSourceEditor(pane: Element | null): EditorView | null {
-  const element = pane?.querySelector<HTMLElement>(
+  const element = surface(pane)?.querySelector<HTMLElement>(
     ".plain-code-editor .cm-editor, .mdxeditor-source-editor .cm-editor",
   );
   return element ? EditorView.findFromDOM(element) : null;
@@ -190,7 +211,7 @@ function highlights(): HighlightRegistry | null {
     : null;
 }
 
-export function highlightCurrentMatch(range: Range): void {
+export function highlightCurrentMatch(range: AbstractRange): void {
   const highlight = highlights() && new Highlight(range);
   if (!highlight) return;
   highlight.priority = 1;
@@ -200,6 +221,7 @@ export function highlightCurrentMatch(range: Range): void {
 /** Drops the note text kept for find, once find is done with it. */
 export function forgetShownText(): void {
   shownText = null;
+  shownHistory = new MarkdownParseHistory();
 }
 
 export function clearMatchHighlights(): void {
@@ -207,24 +229,28 @@ export function clearMatchHighlights(): void {
   highlights()?.delete(CURRENT_MATCH);
 }
 
-/** Marks matches without touching the document, its selection, or its undo history. */
+/**
+ * Marks matches without touching the document, its selection, or its undo
+ * history. WebKit updates every live range on every change to the page, so with
+ * a thousand matches one edit would take seconds. These ranges do not follow.
+ */
 export function highlightMatches(pane: Element, query: FindQuery): void {
   const registry = highlights();
   if (!registry) return;
   const sourceEditor = visibleSourceEditor(pane);
-  const root = sourceEditor?.contentDOM ?? pane.querySelector<HTMLElement>(RICH_EDITOR);
+  const root = sourceEditor?.contentDOM ?? surface(pane)?.querySelector<HTMLElement>(RICH_EDITOR);
   if (!root) {
     registry.delete(ALL_MATCHES);
     return;
   }
   const rendered = renderedText(root);
-  const ranges: Range[] = [];
+  const ranges: StaticRange[] = [];
   let entry = 0;
   for (const match of findMatches(rendered.text, query)) {
     if (ranges.length >= MAX_HIGHLIGHTS) break;
     while (entry < rendered.entries.length && rendered.entries[entry].end <= match.from) entry += 1;
-    const range = rangeOf({ text: "", entries: rendered.entries.slice(entry, entry + 50) }, match);
-    if (range && match.to > match.from) ranges.push(range);
+    const bounds = boundsOf({ text: "", entries: rendered.entries.slice(entry, entry + 50) }, match);
+    if (bounds && match.to > match.from) ranges.push(new StaticRange(bounds));
   }
   registry.set(ALL_MATCHES, new Highlight(...ranges));
   if (!sourceEditor) return;

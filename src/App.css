@@ -1157,6 +1157,14 @@ button:disabled {
   background: var(--editor-bg);
 }
 
+.pane-surface {
+  display: contents;
+}
+
+.pane-surface[hidden] {
+  display: none;
+}
+
 .markdown-editor-shell {
   display: flex;
   min-height: 0;
@@ -1544,6 +1552,25 @@ button:disabled {
   color: var(--text-tertiary);
   cursor: default;
   opacity: 0.7;
+}
+
+/* Stands in for the editor until it is near, so it takes the same space. */
+.denote-code-block-editor__text {
+  display: block;
+  min-height: 86px;
+  padding: 12px 16px 38px 20px;
+  color: var(--text-primary);
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.88em;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  white-space: break-spaces;
+}
+
+/* An editor also shows the empty line after a final line break. */
+.denote-code-block-editor__text::after {
+  content: "\200b";
 }
 
 .denote-code-block-editor__surface .cm-editor {
@@ -8849,7 +8876,7 @@ kbd {
 }
 
 /* Rich view's own toolbar stays reachable. */
-.editor-pane:has(.mdxeditor-toolbar) .find-bar {
+.editor-pane:has(.pane-surface:not([hidden]) .mdxeditor-toolbar) .find-bar {
   top: 50px;
   max-height: calc(100% - 58px);
 }
