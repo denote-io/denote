@@ -342,6 +342,9 @@ failure/recovery and teardown, reject stale deletion snapshots, and retain the
 subtree deduplication, traversal/internal-path refusal, and small remaining
 budgets. No real vault content is used.
 
+CI does not run for changes that touch only Markdown files. If such a change
+edits the Welcome vault or plugin guides, run `npm test` yourself.
+
 CI runs the browser gate once on Linux, reusing its existing frontend build
 instead of building again, and uploads evidence on failure. After an existing
 local build, use `npx tsc --noEmit -p tsconfig.benchmarks.json` followed by
