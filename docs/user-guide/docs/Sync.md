@@ -1,15 +1,22 @@
 # Sync
 
-The optional **Whole-app sync** plugin keeps several computers in step. Every
-vault you choose to sync, your portable preferences, revision history, and
-plugin data replicate through one storage location you control: a local or
-mounted folder, WebDAV, an S3-compatible bucket, Google Drive, or a dedicated
-Git repository. Sync is two-way: each device publishes its own changes and
-merges what the others published.
+The optional **Whole-app sync** plugin keeps your computers and Android phone in
+step: every vault you choose to sync, your portable preferences, revision
+history, and plugin data. Sync is two-way: each device publishes its own changes
+and merges what the others published.
 
-Everything stored remotely is end-to-end encrypted with a **sync passphrase**
-before it leaves the device. The storage provider sees only opaque object names
-and ciphertext. Sync is separate from [Git vault versioning](<Optional plugins.md#other-optional-features>),
+There are two ways to use it:
+
+- **No external storage.** One computer keeps the encrypted sync data, and phones
+  sync with it directly over your local network. You scan a QR code once; there
+  is no account, server, or passphrase.
+- **Storage you control.** A local or mounted folder, WebDAV, an S3-compatible
+  bucket, Google Drive, or a dedicated Git repository. Devices need not be on at
+  the same time.
+
+Everything is end-to-end encrypted before it leaves the device. With external
+storage the key comes from your **sync passphrase**, and the provider sees only
+opaque object names and ciphertext. Sync is separate from [Git vault versioning](<Optional plugins.md#other-optional-features>),
 which keeps the history of one vault in that vault's own repository; the two
 can be used together.
 
@@ -29,7 +36,28 @@ can be used together.
    the Welcome screen, or the locked-vault screen. Sync works with any vault
    open, and also before you open or unlock one.
 
-### First device
+### Sync a phone without external storage
+
+1. In the **Sync** panel on the computer, keep **Create new sync storage** and
+   **This computer (no external storage)** selected, name the computer, and
+   choose **Create sync**.
+2. Enroll each vault you want to sync with **Sync this vault** in the **Vaults**
+   list.
+3. Connect the phone to the same network as the computer.
+4. Under **Add a phone**, choose **Show QR code**. In Denote for Android, open
+   **Sync**, choose **Scan QR code**, and point the camera at the screen. The
+   panel confirms the pairing with the phone's name.
+
+Each code adds one phone and expires after 5 minutes. Show it only to your own
+phone: whoever scans it can read the vaults you sync. Without a camera, open
+**Enter the code instead** and paste the text on the phone.
+
+The phone syncs while Denote is open and unlocked on the computer and both are on
+the same network, including a private overlay network such as Tailscale. At other
+times it keeps working on its own copy and catches up later. Your operating
+system may ask whether Denote may use the local network; allow it.
+
+### First device with external storage
 
 1. Keep **Create new sync storage** selected and give the device a name you will
    recognize, such as “Work laptop”.
@@ -44,6 +72,14 @@ can be used together.
    **Sync this vault** in the **Vaults** list.
 
 ### More devices
+
+An Android phone can join by QR code here too: choose **Show QR code** under
+**Add a phone**. With WebDAV or S3-compatible storage the phone receives the
+storage settings and then syncs on its own; with a folder it syncs through this
+computer over the local network. The phone app cannot use Google Drive or Git
+storage.
+
+On another computer:
 
 1. Choose **Join sync from another device**, enter the same storage settings,
    and the passphrase you chose on the first device.
@@ -181,7 +217,9 @@ remote** for each. A vault with an encryption conflict pauses until you choose.
 **Devices** lists every device that has synced, with the time it last synced.
 **Remove** (with confirmation) makes the other devices ignore what a lost or
 retired device publishes from now on. It does not take back what that device
-already downloaded.
+already downloaded. A phone paired by QR code with this computer also loses its
+connection at once; to use it again, disconnect sync on the phone and scan a new
+code.
 
 A removed device that tries to sync again stops and shows **This device was
 removed from sync. Rejoin to continue.** It does not sync, automatically or with
@@ -190,6 +228,9 @@ device: its files are compared with your other devices, and versions that
 differ are kept as conflict copies, so nothing it holds is lost.
 
 ## Passphrase
+
+Sync without external storage has no passphrase: the key is kept in the system
+keychain of the computer and the phone.
 
 **Change passphrase** re-protects the same encryption key with a new
 passphrase; other devices ask for the new one. Devices that knew the old
@@ -210,7 +251,9 @@ device that still has your files.
 - **Disconnect this device…** removes this device's sync settings, sync index,
   saved storage credentials, and remembered passphrase after you confirm. Local
   files and the data in your storage are kept; delete the remote folder, bucket,
-  or repository yourself if you no longer need it.
+  or repository yourself if you no longer need it. Without external storage, the
+  encrypted sync data on this computer is deleted and paired phones stop syncing;
+  your vaults stay on every device.
 
 The protocol and remote format are described in the
 [sync reference](https://github.com/denote-io/denote/blob/main/docs/sync.md).

@@ -71,7 +71,8 @@ import type { SpeechEngineStatus, SpeechProgress, SpeechTranscript } from "./spe
 import type { UpdateChannel } from "./updateChannel";
 import {
   SYNC_APPLIED_EVENT, SYNC_STATUS_EVENT, isSyncAppliedEvent, isSyncStatusView,
-  type SyncAppliedEvent, type SyncGoogleConnection, type SyncOptions, type SyncSetupRequest, type SyncStatusView,
+  type SyncAppliedEvent, type SyncGoogleConnection, type SyncOptions, type SyncPairingCode,
+  type SyncSetupRequest, type SyncStatusView,
   type SyncVaultRequest,
 } from "./sync";
 
@@ -152,6 +153,8 @@ export const api = {
   syncRejoin: (pluginId: string) => invoke<SyncStatusView>("sync_rejoin", { pluginId }),
   syncChangePassphrase: (pluginId: string, current: string, next: string) =>
     invoke<SyncStatusView>("sync_change_passphrase", { pluginId, current, next }),
+  syncStartPairing: (pluginId: string) => invoke<SyncPairingCode>("sync_start_pairing", { pluginId }),
+  syncStopPairing: (pluginId: string) => invoke<SyncStatusView>("sync_stop_pairing", { pluginId }),
   syncDisconnect: (pluginId: string) => invoke<SyncStatusView>("sync_disconnect", { pluginId }),
   /** Opens the host folder chooser for a folder backend or a new vault mapping; null when cancelled. */
   syncChooseFolder: (pluginId: string, purpose: "backend" | "vault") =>

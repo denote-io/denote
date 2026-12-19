@@ -147,10 +147,14 @@ fn bump(vv: &VersionVector, writer: &str, counter: &mut u64) -> VersionVector {
 }
 
 /// Creates a fresh writer identity and configuration in an emptied store.
-pub fn initialize_store(store: &Store, config: &PersistedConfig) -> AppResult<Identity> {
+pub fn initialize_store(
+    store: &Store,
+    config: &PersistedConfig,
+    writer_id: String,
+) -> AppResult<Identity> {
     store.reset()?;
     let identity = Identity {
-        writer_id: random_hex_id()?,
+        writer_id,
         counter: 0,
         generation: 0,
     };

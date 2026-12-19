@@ -4,6 +4,7 @@
 export type SyncGitAuthMode = "system" | "public" | "ssh-agent" | "github-https";
 
 export type SyncBackendRequest =
+  | { kind: "this-device" }
   | { kind: "folder"; path: string }
   | { kind: "webdav"; url: string; username: string; password: string }
   | {
@@ -13,7 +14,8 @@ export type SyncBackendRequest =
   | { kind: "google-drive"; connectionToken: string; folderName: string }
   | { kind: "git"; remoteUrl: string; branch: string; authMode: SyncGitAuthMode };
 
-export type SyncBackendKind = SyncBackendRequest["kind"];
+/** `paired-device` is set up by scanning a code, never from this form. */
+export type SyncBackendKind = SyncBackendRequest["kind"] | "paired-device";
 
 export interface SyncSetupRequest {
   mode: "create" | "join";
@@ -97,11 +99,21 @@ export interface SyncStatusView {
   lastRun: null | SyncLastRun;
   /** `removed`: another device removed this one; it syncs again only after a rejoin. */
   device: null | { writerId: string; name: string; removed: boolean };
+  /** The pairing code shown last, until it is dismissed. */
+  pairing: null | { state: "waiting" | "paired" | "expired"; deviceName: string | null };
   devices: SyncDevice[];
   vaults: SyncVault[];
   conflicts: SyncConflict[];
   pluginSuggestions: { pluginId: string; fromDevice: string }[];
   warnings: string[];
+}
+
+/** A new one-time pairing code; the picture is one SVG path of unit squares. */
+export interface SyncPairingCode {
+  code: string;
+  qrPath: string;
+  qrSize: number;
+  expiresInSeconds: number;
 }
 
 export interface SyncGoogleConnection {

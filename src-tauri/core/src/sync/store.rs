@@ -25,6 +25,19 @@ pub const META_VAULT_MARKERS: &str = "vault-markers";
 pub const META_DEVICE_REMOVED: &str = "device-removed";
 /// Deletions held back per vault sync ID; see [`DeletionHold`].
 pub const META_DELETION_HOLDS: &str = "deletion-holds";
+/// Devices paired with the store this device serves; see [`PairedPeer`].
+pub const META_PAIRED_PEERS: &str = "paired-peers";
+/// The port paired devices know this device by.
+pub const META_LOCAL_PORT: &str = "local-port";
+
+/// A device that may reach the store this device serves.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PairedPeer {
+    /// SHA-256 of the token only that device holds.
+    pub token_hash: String,
+    pub writer_id: String,
+}
 
 /// A scan that would delete most of a vault publishes nothing for it until the
 /// files come back or the user confirms the deletions.

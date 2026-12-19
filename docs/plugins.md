@@ -371,10 +371,16 @@ panel, preference push and apply, tree refresh, and plugin reloads.
 
 Security boundaries:
 
-- Remote data is always end-to-end encrypted with a mandatory sync passphrase.
-  The panel requires at least 12 characters and confirmation when creating
+- Stored data is always end-to-end encrypted. External storage needs a sync
+  passphrase: the panel requires at least 12 characters and confirmation when creating
   storage and warns that a lost passphrase makes remote data unrecoverable.
-- Secrets travel only from renderer to host and are never returned. The panel
+- Local sync without external storage, and phones paired by QR code, use a TLS
+  server in the trusted host. It accepts only devices that redeemed a one-time
+  code, only from local addresses, and stops with the plugin, on app lock, and
+  in safe mode. See
+  [Local sync and pairing](sync.md#local-sync-and-pairing).
+- Secrets travel only from renderer to host and are never returned. The pairing
+  code is the exception: it is shown to be scanned, works once, and expires. The panel
   keeps them in password inputs, reads them once on submit, and clears them
   immediately, on failure, and on unmount. Storage credentials and a remembered
   passphrase live only in the operating-system keychain.
@@ -382,7 +388,7 @@ Security boundaries:
   encrypted vault, but app lock, safe mode, a disabled, crashed, or updating
   plugin, and `stop_sensitive_tools` stop it. Disabling keeps the
   configuration; **Disconnect** removes local configuration, index, and
-  keychain entries and never deletes local files or remote data.
+  keychain entries and never deletes local files or external storage.
 - Received preferences are limited to the portable allowlist; trust, network
   consent, update, and automation preferences stay local. Plugin settings and
   state are applied through validated settings import followed by an ordinary

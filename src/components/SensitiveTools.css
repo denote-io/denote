@@ -4,7 +4,7 @@
 .sensitive-tool-panel__body p { margin: 0; }
 .sensitive-tool-panel__body .authoring-actions { align-items: end; }
 .sensitive-tool-panel__body label { min-width: 0; max-width: 100%; }
-.sensitive-tool-panel__body input:not([type="checkbox"]), .sensitive-tool-panel__body textarea { width: 100%; }
+.sensitive-tool-panel__body input:not([type="checkbox"], [type="radio"]), .sensitive-tool-panel__body textarea { width: 100%; }
 .sensitive-tool { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 16px; }
 .sensitive-tool form, .sensitive-tool section { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 12px; }
 .sensitive-tool label:not(.sensitive-tool__check) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }

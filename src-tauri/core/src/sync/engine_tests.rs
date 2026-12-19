@@ -67,6 +67,7 @@ impl Device {
                 remember_passphrase: false,
                 options: SyncOptions::default(),
             },
+            random_hex_id().unwrap(),
         )
         .unwrap();
         Self {

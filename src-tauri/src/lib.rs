@@ -382,6 +382,8 @@ pub fn run() {
             sync::commands::sync_rejoin,
             sync::commands::sync_change_passphrase,
             sync::commands::sync_disconnect,
+            sync::commands::sync_start_pairing,
+            sync::commands::sync_stop_pairing,
             sync::commands::sync_choose_folder,
             commands::get_last_vault,
             commands::list_known_vaults,

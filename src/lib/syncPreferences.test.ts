@@ -25,7 +25,7 @@ vi.mock("./api", async (original) => ({
 
 function status(state: SyncStatusView["state"], syncPreferences = true): SyncStatusView {
   return {
-    state, backend: null, rememberPassphrase: true, progress: null, lastRun: null, device: null,
+    state, backend: null, rememberPassphrase: true, progress: null, lastRun: null, device: null, pairing: null,
     options: { intervalMinutes: 15, paused: false, syncHistory: true, syncPreferences, syncPluginData: true },
     devices: [], vaults: [], conflicts: [], pluginSuggestions: [], warnings: [],
   };

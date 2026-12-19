@@ -159,6 +159,32 @@ pub struct SuggestionView {
     pub from_device: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PairingState {
+    Waiting,
+    Paired,
+    Expired,
+}
+
+/// The QR code shown last, until the panel closes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingView {
+    pub state: PairingState,
+    pub device_name: Option<String>,
+}
+
+/// A new QR code. `code` and the picture hold the same one-time secret.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PairingCodeView {
+    pub code: String,
+    pub qr_path: String,
+    pub qr_size: i32,
+    pub expires_in_seconds: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncStatusView {
@@ -169,6 +195,7 @@ pub struct SyncStatusView {
     pub progress: Option<ProgressView>,
     pub last_run: Option<LastRun>,
     pub device: Option<DeviceView>,
+    pub pairing: Option<PairingView>,
     pub devices: Vec<DeviceEntryView>,
     pub vaults: Vec<VaultView>,
     pub conflicts: Vec<ConflictView>,
@@ -226,6 +253,10 @@ mod tests {
             }),
             last_run: Some(LastRun::default()),
             device: None,
+            pairing: Some(PairingView {
+                state: PairingState::Waiting,
+                device_name: None,
+            }),
             devices: vec![],
             vaults: vec![VaultView {
                 sync_id: None,
@@ -243,6 +274,7 @@ mod tests {
         assert_eq!(json["state"], "needs-passphrase");
         assert_eq!(json["options"]["intervalMinutes"], 15);
         assert_eq!(json["progress"]["phase"], "download");
+        assert_eq!(json["pairing"]["state"], "waiting");
         assert_eq!(json["vaults"][0]["state"], "not-enrolled");
         assert!(json["lastRun"].get("warnings").is_none());
         assert!(json["lastRun"].get("finishedAt").is_some());

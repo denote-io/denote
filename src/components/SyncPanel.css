@@ -18,6 +18,9 @@
 .sync-panel__removed { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 5px; }
 .sync-panel__strength { color: var(--text-secondary); }
 .sync-panel__strength[data-strength="too-short"], .sync-panel__strength[data-strength="weak"] { color: var(--danger); }
+.sync-panel__pairing { display: grid; gap: 10px; min-width: 0; }
+.sync-panel__pairing ol { display: grid; gap: 4px; margin: 0; padding-inline-start: 20px; }
+.sync-panel__qr { display: block; width: min(100%, 260px); height: auto; border-radius: 5px; forced-color-adjust: none; }
 .sync-panel__details > form { margin-top: 12px; }
 .sync-dialog { width: min(560px, calc(100vw - 48px)); max-height: calc(100vh - 60px); padding: 0; overflow: hidden; }
 .sync-dialog[open] { display: flex; flex-direction: column; }

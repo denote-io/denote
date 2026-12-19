@@ -8,6 +8,7 @@ pub mod backends;
 pub mod config;
 pub mod crypto;
 pub mod engine;
+pub mod local;
 pub mod merge;
 pub mod metadata;
 pub mod model;

@@ -2,6 +2,7 @@
 //! See `docs/sync.md` ("Command payloads").
 
 use std::{
+    net::IpAddr,
     path::PathBuf,
     sync::{Arc, atomic::AtomicBool},
 };
@@ -39,6 +40,8 @@ pub enum GitAuthMode {
 #[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum SyncBackendRequest {
+    /// Keeps the store on this device and serves it to paired ones.
+    ThisDevice {},
     Folder {
         path: String,
     },
@@ -149,6 +152,16 @@ pub enum SyncVaultRequest {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum BackendConfig {
+    /// The store lives in this device's application data.
+    ThisDevice {},
+    /// The store lives on the computer this device was paired with.
+    #[serde(rename_all = "camelCase")]
+    PairedDevice {
+        name: String,
+        addresses: Vec<IpAddr>,
+        port: u16,
+        fingerprint: String,
+    },
     Folder {
         path: String,
     },
@@ -180,6 +193,8 @@ pub enum BackendConfig {
 impl BackendConfig {
     pub fn kind(&self) -> &'static str {
         match self {
+            Self::ThisDevice {} => "this-device",
+            Self::PairedDevice { .. } => "paired-device",
             Self::Folder { .. } => "folder",
             Self::Webdav { .. } => "webdav",
             Self::S3 { .. } => "s3",
@@ -191,6 +206,8 @@ impl BackendConfig {
     /// A display label without credentials.
     pub fn label(&self) -> String {
         match self {
+            Self::ThisDevice {} => "No external storage".into(),
+            Self::PairedDevice { name, .. } => name.clone(),
             Self::Folder { path } => path.clone(),
             Self::Webdav { url } => url.clone(),
             Self::S3 {
@@ -235,6 +252,9 @@ pub struct PersistedConfig {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum BackendSecrets {
     None,
+    PairedDevice {
+        token: String,
+    },
     Webdav {
         username: String,
         password: String,

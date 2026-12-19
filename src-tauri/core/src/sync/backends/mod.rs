@@ -11,4 +11,4 @@ pub mod s3;
 pub mod test_support;
 pub mod webdav;
 
-pub use factory::{connect_google, open};
+pub use factory::{THIS_DEVICE_STORE, connect_google, open};
