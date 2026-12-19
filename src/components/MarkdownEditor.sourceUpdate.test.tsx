@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { forceParsing } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -90,6 +91,13 @@ async function open(source: string, mode: MarkdownViewMode = "rich-text") {
 
 /** What a reader sees, without ids that differ for every editor. */
 function page(editor: HTMLElement) {
+  // CodeMirror colors code in the background when the first pass takes too long.
+  act(() => {
+    for (const block of editor.querySelectorAll<HTMLElement>(".cm-editor")) {
+      const view = EditorView.findFromDOM(block)!;
+      forceParsing(view, view.state.doc.length, 5_000);
+    }
+  });
   const copy = editor.cloneNode(true) as HTMLElement;
   for (const element of [copy, ...copy.querySelectorAll("*")]) {
     for (const { name, value } of [...element.attributes]) {
