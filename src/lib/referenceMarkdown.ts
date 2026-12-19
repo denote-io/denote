@@ -1,6 +1,5 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Definition, LinkReference, Root } from "mdast";
-import type { MarkdownParser } from "./markdownParser";
+import { parseMarkdown, type MarkdownParser } from "./markdownParser";
 
 const GENERATED_REFERENCE_ATTRIBUTES = new Set([
   "kind",
@@ -36,7 +35,7 @@ export interface ReferenceMarkdownSnapshot {
 
 export function captureReferenceMarkdown(
   markdown: string,
-  parse: MarkdownParser = fromMarkdown,
+  parse: MarkdownParser = parseMarkdown,
 ): ReferenceMarkdownSnapshot {
   if (!markdown.includes("[")) return emptyReferenceSnapshot(markdown);
   let root: Root;
@@ -134,7 +133,7 @@ export function rawDefinitionGroupSource(
 
 export function maskReferenceDefinitions(
   markdown: string,
-  parse: MarkdownParser = fromMarkdown,
+  parse: MarkdownParser = parseMarkdown,
 ): string {
   if (!markdown.includes("[")) return markdown;
   const snapshot = captureReferenceMarkdown(markdown, parse);

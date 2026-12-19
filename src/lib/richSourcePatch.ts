@@ -32,6 +32,7 @@ import {
 } from "lexical";
 import type { Root, RootContent } from "mdast";
 import { fromMarkdown, type Options } from "mdast-util-from-markdown";
+import { hasUnpairedHtml } from "./githubMarkdown";
 import { isFrontmatter, reparseBlocks } from "./markdownParser";
 
 declare module "@mdxeditor/editor" {
@@ -104,6 +105,8 @@ export const richSourcePatchPlugin = realmPlugin<{
         previousBlocks = root.children;
         parsed = { source: next, root: change.root };
         patches = blockPatches(previous, next, root.children, change);
+        // The other half of a tag can be in a block that is not read again.
+        if (patches.some(({ removed, added }) => hasUnpairedHtml([...removed, ...added]))) return false;
       } catch {
         return false;
       }
@@ -236,7 +239,8 @@ function blockPatches(
   const before = blocks.slice(from, from + change.removed);
   const after = change.root.children.slice(from, from + change.added);
   const same = (left: RootContent, right: RootContent) =>
-    left.type === right.type && sourceOf(previous, left) === sourceOf(next, right);
+    left.type === right.type && sourceOf(previous, left) === sourceOf(next, right) &&
+    JSON.stringify(left.data?.denoteTight) === JSON.stringify(right.data?.denoteTight);
   while (before.length > 0 && after.length > 0 && same(before[0], after[0])) {
     before.shift();
     after.shift();

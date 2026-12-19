@@ -1,6 +1,6 @@
 import { useMemo, type RefObject } from "react";
 import type { EditorTab } from "../types";
-import { findRichMarkdownBlocker } from "./markdown";
+import { findRichMarkdownBlockers, UNSUPPORTED_HTML } from "./markdown";
 import { sanitizeMarkdown } from "./sanitizeMarkdown";
 
 interface SanitizerOptions {
@@ -71,7 +71,8 @@ export function useMarkdownSanitizer({
         if (!tab || tab.readOnly || workspaceLockedRef.current) return;
         try {
           const content = sanitizeMarkdown(tab.content);
-          const blocker = findRichMarkdownBlocker(content);
+          const blocker = findRichMarkdownBlockers(content).find(({ reason, sourceOnly }) =>
+            sourceOnly || reason === UNSUPPORTED_HTML);
           const reason = blocker
             ? `Line ${blocker.line} contains ${blocker.reason}.`
             : undefined;

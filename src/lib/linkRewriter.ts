@@ -1,6 +1,6 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
 import { hasUriScheme } from "./links";
 import { workspacePathMatches } from "./workspaceTree";
+import { parseMarkdown } from "./markdownParser";
 
 interface MarkdownNode {
   type: string;
@@ -50,7 +50,7 @@ export function rewriteMarkdownLinksAfterMove(
     : availablePaths;
   const frontmatterEnd = yamlFrontmatterEnd(markdown);
   const edits: Edit[] = [];
-  visit(fromMarkdown(markdown), (node) => {
+  visit(parseMarkdown(markdown), (node) => {
     if (
       !node.url ||
       !["link", "image", "definition"].includes(node.type) ||

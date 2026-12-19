@@ -1205,24 +1205,6 @@ button:disabled {
   --baseSolidHover: var(--text-secondary);
   --baseText: var(--text-secondary);
   --baseTextContrast: var(--text-primary);
-  --admonitionTipBg: color-mix(in srgb, var(--info) 13%, var(--editor-bg));
-  --admonitionTipBorder: var(--info);
-  --admonitionInfoBg: color-mix(in srgb, var(--accent) 12%, var(--editor-bg));
-  --admonitionInfoBorder: var(--accent);
-  --admonitionCautionBg: color-mix(
-    in srgb,
-    var(--warning) 12%,
-    var(--editor-bg)
-  );
-  --admonitionCautionBorder: var(--warning);
-  --admonitionDangerBg: color-mix(
-    in srgb,
-    var(--danger) 12%,
-    var(--editor-bg)
-  );
-  --admonitionDangerBorder: var(--danger);
-  --admonitionNoteBg: var(--editor-raised);
-  --admonitionNoteBorder: var(--border-strong);
 }
 
 .denote-editor-root .mdxeditor-toolbar button[data-placeholder] > span:first-child {
@@ -1413,14 +1395,122 @@ button:disabled {
   width: 100%;
 }
 
-.denote-editor-content .safe-rich-html__block {
-  min-height: 1.2em;
+.denote-editor-content .safe-rich-html--inline {
+  display: inline;
 }
 
-.denote-editor-content .safe-rich-html__block img {
+.denote-editor-content .safe-rich-html[hidden] {
+  display: none;
+}
+
+.denote-editor-content .safe-rich-html img {
   display: inline-block;
-  margin: 0.25em;
+  max-width: 100%;
   vertical-align: middle;
+}
+
+.denote-editor-content .safe-rich-html table {
+  border-collapse: collapse;
+}
+
+.denote-editor-content .safe-rich-html :is(td, th) {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+}
+
+.denote-editor-content kbd {
+  padding: 1px 5px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  background: var(--editor-raised);
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.denote-editor-content mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--warning) 28%, transparent);
+}
+
+.denote-editor-content .markdown-source {
+  color: var(--text-secondary);
+  font-size: 0.86em;
+  background: var(--code-bg);
+  border: 1px dashed var(--border-strong);
+  border-radius: 4px;
+}
+
+.denote-editor-content pre.markdown-source {
+  margin: 1em 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.denote-editor-content code.markdown-source {
+  padding: 1px 4px;
+}
+
+.denote-editor-content .denote-footnote {
+  display: flex;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.9em;
+}
+
+.denote-editor-content .denote-footnote > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.denote-editor-content .denote-footnote p {
+  margin: 0.3em 0;
+}
+
+.denote-editor-content .denote-footnote__back {
+  flex: none;
+  margin: 0.3em 0;
+}
+
+.denote-editor-content .denote-callout {
+  --callout: var(--border-strong);
+  margin: 8px 0;
+  padding: 8px;
+  background: color-mix(in srgb, var(--callout) 12%, var(--editor-bg));
+  border-inline-start: 3px solid var(--callout);
+}
+
+.denote-editor-content .denote-callout::before {
+  color: var(--text-secondary);
+  font-size: 0.82em;
+  font-weight: 650;
+  content: attr(data-label);
+}
+
+.denote-editor-content .denote-callout--tip {
+  --callout: var(--info);
+}
+
+.denote-editor-content .denote-callout--info {
+  --callout: var(--accent);
+}
+
+.denote-editor-content .denote-callout--important {
+  --callout: var(--syntax-keyword);
+}
+
+.denote-editor-content .denote-callout--warning {
+  --callout: var(--warning);
+}
+
+.denote-editor-content .denote-callout--caution {
+  --callout: color-mix(in srgb, var(--warning) 45%, var(--danger));
+}
+
+.denote-editor-content .denote-callout--danger {
+  --callout: var(--danger);
 }
 
 .denote-editor-content .safe-rich-html__image-loading,

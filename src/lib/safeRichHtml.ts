@@ -1,138 +1,258 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
-import type { MarkdownParser } from "./markdownParser";
+/** Formatting and links inside a line of text. */
+const PHRASING = words(
+  "a b br code del em i img ins kbd mark picture q s samp strike strong sub sup u var",
+);
+const BLOCKS = words("blockquote details div dl h1 h2 h3 h4 h5 h6 hr ol p pre table ul");
+const VOID = words("br hr img source");
+const FLOW = new Set([...PHRASING, ...BLOCKS]);
+const TABLE_SECTIONS = words("tbody tfoot thead");
+const ROWS = words("tr");
 
-const BLOCK_TAGS = new Set(["p", "h1", "h2", "h3", "h4", "h5", "h6"]);
-const INLINE_TAGS = new Set(["a", "strong", "img"]);
-const ROOT_TAGS = new Set([...BLOCK_TAGS, "img"]);
-const ALIGNMENTS = new Set(["left", "center", "right"]);
-const BLOCKED_LINK_SCHEMES = new Set([
-  "about",
-  "blob",
-  "data",
-  "javascript",
-  "vbscript",
-]);
+/** What each element may hold. The rest holds formatted text. */
+const CONTENT = new Map(Object.entries<ReadonlySet<string>>({
+  blockquote: FLOW,
+  dd: FLOW,
+  details: new Set([...FLOW, "summary"]),
+  div: FLOW,
+  dl: words("dd dt"),
+  li: FLOW,
+  ol: words("li"),
+  picture: words("img source"),
+  summary: new Set([...PHRASING, "h1", "h2", "h3", "h4", "h5", "h6"]),
+  table: new Set([...TABLE_SECTIONS, ...ROWS, "caption"]),
+  tbody: ROWS,
+  td: FLOW,
+  tfoot: ROWS,
+  th: FLOW,
+  thead: ROWS,
+  tr: words("td th"),
+  ul: words("li"),
+}));
+const WITHOUT_TEXT = words("dl ol picture table tbody tfoot thead tr ul");
+const TAGS = new Set([...FLOW, ...CONTENT.keys(), "caption", "dt", "source"]);
+
 const MAX_IMAGE_DIMENSION = 4096;
+const MAX_SPAN = 1000;
+const isText = () => true;
+const isAlignment = oneOf("center justify left right");
+const isSpan = (value: string) => /^[1-9]\d{0,3}$/.test(value) && Number(value) <= MAX_SPAN;
+const isSize = (value: string) => {
+  const match = /^([1-9]\d{0,3})(px|%)?$/.exec(value);
+  return match !== null && Number(match[1]) <= (match[2] === "%" ? 100 : MAX_IMAGE_DIMENSION);
+};
 
-export type SafeRichHtmlAlignment = "left" | "center" | "right";
+type AttributeRule = (value: string) => boolean;
 
-export type SafeRichHtmlInline =
-  | { type: "text"; value: string }
-  | { type: "strong"; children: SafeRichHtmlInline[] }
-  | { type: "link"; href: string; children: SafeRichHtmlInline[] }
+const ANY_TAG = { id: isText, title: isText };
+const ALIGNED = { align: isAlignment };
+const CELL = {
+  align: isAlignment,
+  colspan: isSpan,
+  height: isSize,
+  rowspan: isSpan,
+  valign: oneOf("baseline bottom middle top"),
+  width: isSize,
+};
+
+const ATTRIBUTES = new Map(Object.entries<Record<string, AttributeRule>>({
+  a: { href: isSafeRichHtmlLinkHref, name: isText, rel: isText, target: isText },
+  details: { open: oneOf(" open") },
+  div: ALIGNED,
+  h1: ALIGNED,
+  h2: ALIGNED,
+  h3: ALIGNED,
+  h4: ALIGNED,
+  h5: ALIGNED,
+  h6: ALIGNED,
+  img: {
+    align: oneOf("bottom left middle right top"),
+    alt: isText,
+    height: isSize,
+    src: isSafeRichHtmlImageSrc,
+    width: isSize,
+  },
+  ol: { start: (value) => /^\d{1,9}$/.test(value) },
+  p: ALIGNED,
+  source: {
+    media: (value) => /^[\w\s():.,-]+$/.test(value),
+    srcset: (value) => {
+      const candidates = imageCandidates(value);
+      return candidates.length > 0 && candidates.every(isSafeRichHtmlImageSrc);
+    },
+    type: (value) => /^image\/[\w.+-]+$/.test(value),
+  },
+  table: { align: isAlignment, border: (value) => /^\d{1,2}$/.test(value), width: isSize },
+  td: CELL,
+  th: { ...CELL, scope: oneOf("col colgroup row rowgroup") },
+  tr: { align: isAlignment, valign: CELL.valign },
+}));
+
+const BLOCKED_LINK_SCHEMES = words("about blob data javascript vbscript");
+
+const TAG =
+  /<(\/?)([a-z][a-z0-9]*)((?:\s+[a-z_:@][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/iy;
+const ATTRIBUTE = /\s+([a-z_:@][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gi;
+const COMMENT = /<!--(?:>|->|[\s\S]*?-->)/y;
+
+export type HtmlAttributes = Readonly<Record<string, string>>;
+
+export type HtmlToken =
+  | { type: "text"; raw: string }
+  | { type: "comment"; raw: string }
+  | { type: "open"; tag: string; attributes: HtmlAttributes; raw: string }
+  | { type: "close"; tag: string; raw: string };
+
+/** Each node keeps its exact source, so it can be written back unchanged. */
+export type HtmlNode =
+  | { type: "text"; value: string; raw: string }
+  | { type: "comment"; raw: string }
   | {
-      type: "image";
-      src: string;
-      alt: string;
-      title?: string;
-      width?: number;
-      height?: number;
-      remote: boolean;
+      type: "element";
+      tag: string;
+      attributes: HtmlAttributes;
+      open: string;
+      close: string;
+      children: HtmlNode[];
     };
 
-export type SafeRichHtmlModel =
-  | {
-      type: "block";
-      tag: "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
-      align?: SafeRichHtmlAlignment;
-      children: SafeRichHtmlInline[];
-    }
-  | {
-      type: "image";
-      image: Extract<SafeRichHtmlInline, { type: "image" }>;
-    };
+export type HtmlElement = Extract<HtmlNode, { type: "element" }>;
 
-export interface SafeRichHtmlRange {
-  start: number;
-  end: number;
-  raw: string;
-  model: SafeRichHtmlModel;
-}
-
-interface MarkdownNode {
-  type: string;
-  value?: string;
-  children?: MarkdownNode[];
-  position?: {
-    start: { offset?: number };
-    end: { offset?: number };
+/**
+ * Splits HTML into its tags and text. Returns null when a tag, an attribute, or
+ * a URL is not on the allowlist, or when the syntax is not complete.
+ */
+export function tokenizeHtml(source: string): HtmlToken[] | null {
+  const tokens: HtmlToken[] = [];
+  let text = 0;
+  let offset = source.indexOf("<");
+  const add = (token: HtmlToken, start: number) => {
+    if (start > text) tokens.push({ type: "text", raw: source.slice(text, start) });
+    tokens.push(token);
+    text = start + token.raw.length;
   };
+  while (offset >= 0) {
+    COMMENT.lastIndex = offset;
+    const comment = COMMENT.exec(source);
+    TAG.lastIndex = offset;
+    const tag = comment ? null : TAG.exec(source);
+    if (comment) {
+      add({ type: "comment", raw: comment[0] }, offset);
+    } else if (tag) {
+      const token = tagToken(tag);
+      if (!token) return null;
+      add(token, offset);
+    } else if (/[a-z/!?]/i.test(source[offset + 1] ?? "")) {
+      return null;
+    }
+    offset = source.indexOf("<", Math.max(text, offset + 1));
+  }
+  if (text < source.length) tokens.push({ type: "text", raw: source.slice(text) });
+  return tokens;
 }
 
-interface OpenElement {
-  tag: string;
-  meaningful: boolean;
+function tagToken([raw, slash, name, source, selfClosing]: RegExpExecArray): HtmlToken | null {
+  const tag = name.toLowerCase();
+  if (!TAGS.has(tag)) return null;
+  if (slash) return source || selfClosing || VOID.has(tag) ? null : { type: "close", tag, raw };
+  if (selfClosing && !VOID.has(tag)) return null;
+  const rules = new Map(Object.entries<AttributeRule>({ ...ANY_TAG, ...ATTRIBUTES.get(tag) }));
+  const attributes: Record<string, string> = {};
+  for (const [, attribute, double, single, bare] of source.matchAll(ATTRIBUTE)) {
+    const key = attribute.toLowerCase();
+    const value = decodeHtmlText(double ?? single ?? bare ?? "");
+    // Deleting the rule also rejects an attribute that is given twice.
+    if (!rules.get(key)?.(value)) return null;
+    rules.delete(key);
+    attributes[key] = value;
+  }
+  if (tag === "img" && attributes.src === undefined) return null;
+  if (tag === "source" && attributes.srcset === undefined) return null;
+  return { type: "open", tag, attributes, raw };
 }
 
-export function parseSafeRichHtml(raw: string): SafeRichHtmlModel | null {
-  if (!validateHtmlSyntax(raw) || typeof DOMParser === "undefined") {
-    return null;
+/**
+ * Builds the elements, or returns null when they are not nested or closed as
+ * HTML requires. `container` names the element around them, if there is one.
+ */
+export function htmlTree(tokens: readonly HtmlToken[], container?: string): HtmlNode[] | null {
+  const root: HtmlNode[] = [];
+  const open: HtmlElement[] = [];
+  for (const token of tokens) {
+    const parent = open[open.length - 1];
+    const siblings = parent?.children ?? root;
+    if (token.type === "text") {
+      if (parent && WITHOUT_TEXT.has(parent.tag) && token.raw.trim()) return null;
+      siblings.push({ type: "text", value: decodeHtmlText(token.raw), raw: token.raw });
+    } else if (token.type === "comment") {
+      siblings.push({ type: "comment", raw: token.raw });
+    } else if (token.type === "close") {
+      if (parent?.tag !== token.tag) return null;
+      parent.close = token.raw;
+      open.pop();
+    } else {
+      if (!allowsHtmlChild([container ?? "div", ...open.map(({ tag }) => tag)], token.tag)) return null;
+      if (token.tag === "summary" && siblings.some((node) => node.type === "element")) return null;
+      const { tag, attributes, raw } = token;
+      const element: HtmlElement = { type: "element", tag, attributes, open: raw, close: "", children: [] };
+      siblings.push(element);
+      if (!VOID.has(tag)) open.push(element);
+    }
   }
-  const document = new DOMParser().parseFromString(raw, "text/html");
-  const roots = [...document.body.childNodes].filter(
-    (node) => node.nodeType !== Node.TEXT_NODE || node.textContent?.trim(),
-  );
-  if (
-    roots.length !== 1 ||
-    !(roots[0] instanceof HTMLElement) ||
-    !ROOT_TAGS.has(roots[0].localName)
-  ) {
-    return null;
-  }
-  if (roots[0].localName === "img") {
-    const image = parseImage(roots[0]);
-    return image ? { type: "image", image } : null;
-  }
-  return parseBlock(roots[0]);
+  return open.length === 0 ? root : null;
 }
 
-export function safeRichHtmlRanges(
-  markdown: string,
-  parse: MarkdownParser = fromMarkdown,
-): SafeRichHtmlRange[] {
-  if (!/<(?!\!--)/.test(markdown)) return [];
-  let root: MarkdownNode;
-  try {
-    root = parse(markdown) as MarkdownNode;
-  } catch {
-    return [];
-  }
-  const ranges: SafeRichHtmlRange[] = [];
-  visitMarkdown(root, (node) => {
-    if (node.type !== "html" || node.value === undefined) {
-      return;
+export function parseSafeRichHtml(source: string): HtmlNode[] | null {
+  const tokens = tokenizeHtml(source);
+  return tokens && htmlTree(tokens);
+}
+
+export function isVoidHtmlTag(tag: string): boolean {
+  return VOID.has(tag);
+}
+
+/** Whether text inside this element is shown. Between table rows, for one, it is not. */
+export function htmlHoldsText(tag: string): boolean {
+  return !WITHOUT_TEXT.has(tag);
+}
+
+export function isPhrasingHtmlTag(tag: string): boolean {
+  return PHRASING.has(tag);
+}
+
+function allowsHtmlChild(ancestors: readonly string[], tag: string): boolean {
+  if (tag === "a" && ancestors.includes("a")) return false;
+  const parent = ancestors[ancestors.length - 1];
+  return (CONTENT.get(parent) ?? PHRASING).has(tag);
+}
+
+/** Whether HTML that starts like this ends a paragraph without a blank line. */
+export function interruptsParagraph(source: string): boolean {
+  const tag = /^\s*<\/?([a-z][a-z0-9]*)/i.exec(source)?.[1].toLowerCase();
+  return tag === undefined ? /^\s*<!/.test(source) : !PHRASING.has(tag);
+}
+
+const decodedReferences = new Map<string, string>();
+
+export function decodeHtmlText(source: string): string {
+  return source.replace(/&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]{1,31});/gi, (reference) => {
+    let text = decodedReferences.get(reference);
+    if (text === undefined) {
+      const element = document.createElement("textarea");
+      element.innerHTML = reference;
+      text = element.value;
+      if (decodedReferences.size < 512) decodedReferences.set(reference, text);
     }
-    const start = node.position?.start.offset;
-    const end = node.position?.end.offset;
-    if (start === undefined || end === undefined) {
-      return;
-    }
-    const model = parseSafeRichHtml(node.value);
-    if (model) {
-      ranges.push({ start, end, raw: node.value, model });
-    }
+    return text;
   });
-  return ranges;
 }
 
-export function maskSafeRichHtml(
-  markdown: string,
-  parse: MarkdownParser = fromMarkdown,
-): string {
-  const ranges = safeRichHtmlRanges(markdown, parse);
-  if (ranges.length === 0) {
-    return markdown;
-  }
-  let masked = "";
-  let cursor = 0;
-  for (const range of ranges) {
-    masked += markdown.slice(cursor, range.start);
-    masked += markdown
-      .slice(range.start, range.end)
-      .replace(/[^\r\n]/g, " ");
-    cursor = range.end;
-  }
-  return masked + markdown.slice(cursor);
+export function encodeHtmlText(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** The URLs in a `srcset`. */
+export function imageCandidates(srcset: string): string[] {
+  return srcset.split(/,\s+|,$/).map((candidate) => candidate.trim().split(/\s+/)[0]).filter(Boolean);
 }
 
 export function isSafeRichHtmlLinkHref(href: string): boolean {
@@ -175,300 +295,6 @@ export function isSafeRichHtmlImageSrc(src: string): boolean {
   );
 }
 
-function validateHtmlSyntax(raw: string): boolean {
-  const stack: OpenElement[] = [];
-  let rootCount = 0;
-  let offset = 0;
-  while (offset < raw.length) {
-    if (raw[offset] !== "<") {
-      const next = raw.indexOf("<", offset);
-      const end = next < 0 ? raw.length : next;
-      const text = raw.slice(offset, end);
-      if (/[{}]/.test(text)) {
-        return false;
-      }
-      if (stack.length === 0) {
-        if (text.trim()) {
-          return false;
-        }
-      } else if (text.trim()) {
-        stack[stack.length - 1].meaningful = true;
-      }
-      offset = end;
-      continue;
-    }
-
-    const token = readTag(raw, offset);
-    if (!token) {
-      return false;
-    }
-    offset = token.end;
-    if (token.closing) {
-      const current = stack.pop();
-      if (!current || current.tag !== token.tag || !current.meaningful) {
-        return false;
-      }
-      if (stack.length > 0) {
-        stack[stack.length - 1].meaningful = true;
-      }
-      continue;
-    }
-
-    if (!isAllowedNesting(stack[stack.length - 1]?.tag, token.tag)) {
-      return false;
-    }
-    if (stack.length === 0) {
-      rootCount += 1;
-      if (rootCount > 1 || !ROOT_TAGS.has(token.tag)) {
-        return false;
-      }
-    }
-    if (token.tag === "img") {
-      if (stack.length > 0) {
-        stack[stack.length - 1].meaningful = true;
-      }
-      continue;
-    }
-    if (token.selfClosing) {
-      return false;
-    }
-    stack.push({ tag: token.tag, meaningful: false });
-  }
-  return stack.length === 0 && rootCount === 1;
-}
-
-function readTag(
-  raw: string,
-  start: number,
-): {
-  tag: string;
-  closing: boolean;
-  selfClosing: boolean;
-  end: number;
-} | null {
-  let cursor = start + 1;
-  let quote = "";
-  while (cursor < raw.length) {
-    const character = raw[cursor];
-    if (quote) {
-      if (character === quote) {
-        quote = "";
-      } else if (character === "<" || character === "{" || character === "}") {
-        return null;
-      }
-    } else if (character === '"' || character === "'") {
-      quote = character;
-    } else if (character === ">") {
-      break;
-    } else if (character === "<" || character === "{" || character === "}") {
-      return null;
-    }
-    cursor += 1;
-  }
-  if (cursor >= raw.length || quote) {
-    return null;
-  }
-  const source = raw.slice(start + 1, cursor);
-  const closing = source.startsWith("/");
-  const content = closing ? source.slice(1) : source;
-  const tagMatch = /^([a-z][a-z0-9]*)/.exec(content);
-  if (!tagMatch) {
-    return null;
-  }
-  const tag = tagMatch[1];
-  if (!BLOCK_TAGS.has(tag) && !INLINE_TAGS.has(tag)) {
-    return null;
-  }
-  let rest = content.slice(tag.length);
-  if (closing) {
-    if (!/^\s*$/.test(rest) || tag === "img") {
-      return null;
-    }
-    return { tag, closing: true, selfClosing: false, end: cursor + 1 };
-  }
-  const selfClosing = /\/\s*$/.test(rest);
-  if (selfClosing) {
-    rest = rest.replace(/\/\s*$/, "");
-  }
-  const attributes = new Set<string>();
-  while (rest.length > 0) {
-    if (/^\s*$/.test(rest)) {
-      break;
-    }
-    const attribute = /^\s+([a-z][a-z0-9-]*)\s*=\s*(["'])(.*?)\2/s.exec(
-      rest,
-    );
-    if (!attribute) {
-      return null;
-    }
-    const name = attribute[1];
-    if (
-      attributes.has(name) ||
-      name.startsWith("on") ||
-      !allowedAttributes(tag).has(name)
-    ) {
-      return null;
-    }
-    attributes.add(name);
-    rest = rest.slice(attribute[0].length);
-  }
-  return { tag, closing: false, selfClosing, end: cursor + 1 };
-}
-
-function isAllowedNesting(parent: string | undefined, child: string): boolean {
-  if (!parent) {
-    return ROOT_TAGS.has(child);
-  }
-  if (BLOCK_TAGS.has(parent)) {
-    return INLINE_TAGS.has(child);
-  }
-  if (parent === "a") {
-    return child === "strong" || child === "img";
-  }
-  return false;
-}
-
-function parseBlock(
-  element: HTMLElement,
-): Extract<SafeRichHtmlModel, { type: "block" }> | null {
-  const tag = element.localName as Extract<
-    SafeRichHtmlModel,
-    { type: "block" }
-  >["tag"];
-  const allowed = allowedAttributes(tag);
-  if (!attributesAreAllowed(element, allowed)) {
-    return null;
-  }
-  const alignValue = element.getAttribute("align");
-  if (alignValue !== null && !ALIGNMENTS.has(alignValue)) {
-    return null;
-  }
-  const children = parseChildren(element);
-  if (!children || !hasMeaningfulContent(children)) {
-    return null;
-  }
-  return {
-    type: "block",
-    tag,
-    ...(alignValue
-      ? { align: alignValue as SafeRichHtmlAlignment }
-      : {}),
-    children,
-  };
-}
-
-function parseChildren(element: HTMLElement): SafeRichHtmlInline[] | null {
-  const children: SafeRichHtmlInline[] = [];
-  for (const node of element.childNodes) {
-    if (node.nodeType === Node.TEXT_NODE) {
-      children.push({ type: "text", value: node.textContent ?? "" });
-      continue;
-    }
-    if (!(node instanceof HTMLElement)) {
-      return null;
-    }
-    const tag = node.localName;
-    if (!isAllowedNesting(element.localName, tag)) {
-      return null;
-    }
-    if (tag === "img") {
-      const image = parseImage(node);
-      if (!image) {
-        return null;
-      }
-      children.push(image);
-      continue;
-    }
-    if (!attributesAreAllowed(node, allowedAttributes(tag))) {
-      return null;
-    }
-    const nested = parseChildren(node);
-    if (!nested || !hasMeaningfulContent(nested)) {
-      return null;
-    }
-    if (tag === "strong") {
-      children.push({ type: "strong", children: nested });
-    } else if (tag === "a") {
-      const href = node.getAttribute("href");
-      if (href === null || !isSafeRichHtmlLinkHref(href)) {
-        return null;
-      }
-      children.push({ type: "link", href, children: nested });
-    } else {
-      return null;
-    }
-  }
-  return children;
-}
-
-function parseImage(
-  element: HTMLElement,
-): Extract<SafeRichHtmlInline, { type: "image" }> | null {
-  if (!attributesAreAllowed(element, allowedAttributes("img"))) {
-    return null;
-  }
-  const src = element.getAttribute("src");
-  const alt = element.getAttribute("alt");
-  if (src === null || alt === null || !isSafeRichHtmlImageSrc(src)) {
-    return null;
-  }
-  const width = parseDimension(element.getAttribute("width"));
-  const height = parseDimension(element.getAttribute("height"));
-  if (width === null || height === null) {
-    return null;
-  }
-  const title = element.getAttribute("title");
-  return {
-    type: "image",
-    src,
-    alt,
-    ...(title === null ? {} : { title }),
-    ...(width === undefined ? {} : { width }),
-    ...(height === undefined ? {} : { height }),
-    remote: /^https?:\/\//i.test(src),
-  };
-}
-
-function parseDimension(value: string | null): number | undefined | null {
-  if (value === null) {
-    return undefined;
-  }
-  if (!/^[1-9]\d*$/.test(value)) {
-    return null;
-  }
-  const dimension = Number(value);
-  return dimension <= MAX_IMAGE_DIMENSION ? dimension : null;
-}
-
-function attributesAreAllowed(
-  element: HTMLElement,
-  allowed: Set<string>,
-): boolean {
-  return [...element.attributes].every(
-    (attribute) =>
-      allowed.has(attribute.name) && !attribute.name.startsWith("on"),
-  );
-}
-
-function allowedAttributes(tag: string): Set<string> {
-  if (BLOCK_TAGS.has(tag)) {
-    return new Set(["align"]);
-  }
-  if (tag === "a") {
-    return new Set(["href"]);
-  }
-  if (tag === "img") {
-    return new Set(["src", "alt", "title", "width", "height"]);
-  }
-  return new Set();
-}
-
-function hasMeaningfulContent(children: SafeRichHtmlInline[]): boolean {
-  return children.some(
-    (child) => child.type !== "text" || child.value.trim().length > 0,
-  );
-}
-
 function isCleanUrlValue(value: string): boolean {
   return (
     value.length > 0 &&
@@ -477,12 +303,22 @@ function isCleanUrlValue(value: string): boolean {
   );
 }
 
-function visitMarkdown(
-  node: MarkdownNode,
-  callback: (node: MarkdownNode) => void,
-) {
-  callback(node);
-  for (const child of node.children ?? []) {
-    visitMarkdown(child, callback);
+function words(list: string): ReadonlySet<string> {
+  return new Set(list.split(" "));
+}
+
+function oneOf(list: string): AttributeRule {
+  const values = words(list);
+  return (value) => values.has(value.toLowerCase());
+}
+
+/** Where the source has the element that a link such as `#name` goes to. */
+export function namedAnchorRange(source: string, name: string): { from: number; to: number } | null {
+  for (const match of source.matchAll(/<[a-z][^<>]*>/gi)) {
+    const token = tokenizeHtml(match[0])?.[0];
+    if (token?.type === "open" && [token.attributes.id, token.attributes.name].includes(name)) {
+      return { from: match.index, to: match.index + match[0].length };
+    }
   }
+  return null;
 }

@@ -2,8 +2,8 @@ import type {
   PluginEmojiEntry,
   PluginEmojiPicker,
 } from "@denote/plugin-sdk";
-import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Nodes, Root } from "mdast";
+import { parseMarkdown } from "./markdownParser";
 
 export const MAX_EMOJI_SHORTCODE_LENGTH = 80;
 
@@ -105,7 +105,7 @@ export function emojiSourceProjection(source: string, snapshot?: EmojiSourceSnap
         if (entity) {
           let decoded = entities.get(entity);
           if (decoded === undefined) {
-            const paragraph = fromMarkdown(entity).children[0];
+            const paragraph = parseMarkdown(entity).children[0];
             const child = paragraph && "children" in paragraph ? paragraph.children[0] : undefined;
             decoded = child?.type === "text" ? child.value : entity;
             entities.set(entity, decoded);
@@ -140,7 +140,7 @@ export function emojiSourceProjection(source: string, snapshot?: EmojiSourceSnap
   const prose = source
     .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, (value) => value.replace(/[^\r\n]/g, " "))
     .replace(/^ {0,3}>[ \t]*(?:!\[[a-z-]+\]|\[![a-z-]+\])[ \t]*$/gim, (value) => value.replace(/[^\r\n]/g, " "));
-  const root = snapshot?.source === prose && snapshot.root ? snapshot.root : fromMarkdown(prose);
+  const root = snapshot?.source === prose && snapshot.root ? snapshot.root : parseMarkdown(prose);
   visit(root);
   return { text, offsets, ends, root };
 }
@@ -159,7 +159,7 @@ export function emojiSelectionPatch(source: string, from: number, to: number, un
     }
     if ("children" in node) node.children.forEach(visit);
   };
-  visit(root ?? fromMarkdown(source));
+  visit(root ?? parseMarkdown(source));
   const closing = start.filter((node) => !end.includes(node)).reverse().map((node) =>
     "children" in node ? source.slice(node.children[node.children.length - 1]?.position?.end.offset, node.position?.end.offset)
       : node.type === "inlineCode" ? /`+$/.exec(source.slice(node.position?.start.offset, node.position?.end.offset))?.[0] ?? "" : "",

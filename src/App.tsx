@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { RemoteImagesAllowedContext, useRemoteImagePreference } from "./lib/remoteImages";
+import { namedAnchorRange } from "./lib/safeRichHtml";
 import { useUpdateChannelPreference, withUpdateChannel } from "./lib/updateChannel";
 import { listen } from "@tauri-apps/api/event";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -9182,7 +9183,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         activeFileTab?.kind === "markdown" &&
         activeFileTab.encoding === "utf8"
       ) {
-        const range = sourceHeadingRange(sourceView, slug);
+        const range = sourceHeadingRange(sourceView, slug) ??
+          namedAnchorRange(sourceView.state.doc.toString(), anchor);
         if (!range) {
           return false;
         }
@@ -9208,8 +9210,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             .display !== "none" &&
           (element.id === slug ||
             slugifyHeading(element.textContent ?? "") === slug),
-      );
+      ) ?? [...document.querySelectorAll<HTMLElement>(
+        `${focusedPaneSelector} .denote-editor-content [data-denote-anchor]`,
+      )].find(({ dataset }) => dataset.denoteAnchor?.split(" ").includes(anchor));
       if (target) {
+        for (let details = target.closest("details"); details; details = details.parentElement?.closest("details") ?? null) {
+          details.open = true;
+        }
         const previousTabIndex = target.getAttribute("tabindex");
         target.tabIndex = -1;
         target.classList.add("denote-heading-target");

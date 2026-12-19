@@ -1,6 +1,6 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Nodes } from "mdast";
 import type { AuthoringSelection } from "./authoring";
+import { parseMarkdown } from "./markdownParser";
 
 export const SPEECH_SAMPLE_RATE = 16000;
 export const MAX_SPEECH_SECONDS = 600;
@@ -57,7 +57,7 @@ export function speechText(source: string): string {
       if (["paragraph", "heading", "listItem", "code", "blockquote"].includes(node.type)) text.push("\n");
     }
   };
-  visit(fromMarkdown(prose));
+  visit(parseMarkdown(prose));
   return text.join(" ").replace(/[ \t]+/g, " ").trim();
 }
 
