@@ -5,6 +5,8 @@ export type MarkdownParser = (source: string) => Root;
 
 const MIN_INCREMENTAL_LENGTH = 16 * 1024;
 const MAX_RETAINED_TREES = 4;
+const MAX_STEPS = 4;
+const MAX_STEP_LINES = 12;
 
 /**
  * Keeps the last few trees of one open large note so the next keystroke can
@@ -33,7 +35,7 @@ export class MarkdownParseHistory {
     const root =
       (base && change && changeSize(change) < source.length / 4
         ? reparseChangedBlocks(base.source, base.root, source, change, fromMarkdown)?.root
-        : null) ?? fromMarkdown(source);
+        : base && reparseDistantChanges(base.source, base.root, source)) ?? fromMarkdown(source);
     this.retain({ source, root });
     return root;
   }
@@ -86,6 +88,59 @@ export function textChange(previous: string, next: string): TextChange {
     newEnd -= 1;
   }
   return { start, oldEnd, newEnd };
+}
+
+/**
+ * Reparses a note with a few small changes far apart, one after another. Typing
+ * at the end of a note whose TOC markers were just taken out is such a case.
+ */
+function reparseDistantChanges(previous: string, previousRoot: Root, source: string): Root | null {
+  const steps: string[] = [];
+  for (let text = previous; text !== source;) {
+    const next = steps.length < MAX_STEPS ? applyFirstChange(text, source) : null;
+    if (next === null) return null;
+    steps.push(next);
+    text = next;
+  }
+  let root: Root | undefined = previousRoot;
+  let text = previous;
+  for (const next of steps) {
+    root = reparseChangedBlocks(text, root, next, textChange(text, next), fromMarkdown)?.root;
+    if (!root) return null;
+    text = next;
+  }
+  return root;
+}
+
+/** The previous text with the first changed lines as in the source, or null when that is a large part. */
+function applyFirstChange(previous: string, source: string): string | null {
+  const { start, oldEnd, newEnd } = textChange(previous, source);
+  if (Math.max(oldEnd, newEnd) - start < source.length / 4) return source;
+  const line = previous.lastIndexOf("\n", start - 1) + 1;
+  const before = lineStarts(previous, line);
+  const after = lineStarts(source, line);
+  const textAt = (text: string, starts: number[], index: number) => text.slice(starts[index], starts[index + 1]);
+  for (let distance = 1; distance < MAX_STEP_LINES * 2; distance += 1) {
+    for (let removed = Math.max(0, distance - after.length + 2); removed <= distance; removed += 1) {
+      if (removed > before.length - 2) break;
+      const same = textAt(previous, before, removed);
+      if (same.trim() !== "" && same === textAt(source, after, distance - removed)) {
+        return source.slice(0, after[distance - removed]) + previous.slice(before[removed]);
+      }
+    }
+  }
+  return null;
+}
+
+/** Where the next few lines start, then where the last of them ends. */
+function lineStarts(text: string, from: number): number[] {
+  const starts = [from];
+  while (starts.length <= MAX_STEP_LINES) {
+    const end = text.indexOf("\n", starts[starts.length - 1]);
+    if (end < 0) break;
+    starts.push(end + 1);
+  }
+  return starts;
 }
 
 /** The new tree, and which of its top-level blocks take the place of which old ones. */
