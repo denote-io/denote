@@ -1854,6 +1854,11 @@ toward the edge. Center/ring attraction, spring distance, collision,
 repulsion, damping, cooling, and view-bound forces cannot modify the provider
 model or vault.
 
+Note titles render in their own layer above every dot and ignore the pointer; a
+transparent target in the note's group keeps the title clickable. Titles are
+placed by priority (selected note, open note, then most connected), and any
+title that would overlap one already placed is left out.
+
 Pointer capture converts client coordinates through the SVG's letterboxed
 640×520 viewBox and current center zoom. A dragged node is fixed to that graph
 coordinate while the solver continues, so its neighbors follow; movement above

@@ -53,6 +53,34 @@ const model: PluginNoteGraphModel = {
 };
 
 describe("NoteGraphPanel", () => {
+  it("draws note titles above every dot", async () => {
+    const { container } = render(
+      <NoteGraphPanel
+        provider={provider}
+        snapshot={snapshot()}
+        activePath="notes/Alpha.md"
+        indexNoteGraph={vi.fn(async () => {})}
+        queryNoteGraph={vi.fn(async () => model)}
+        onOpenFile={vi.fn()}
+        onError={vi.fn()}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(
+        container.querySelectorAll(".note-graph-plot__label"),
+      ).toHaveLength(2),
+    );
+    const nodes = [...container.querySelectorAll(".note-graph-plot__node")];
+    const [label] = container.querySelectorAll(".note-graph-plot__label");
+    expect(label).toHaveTextContent("Alpha");
+    for (const node of nodes) {
+      expect(
+        node.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
   it("launches the graph into a full tab and adapts its layout", async () => {
     const user = userEvent.setup();
     const onOpenInTab = vi.fn();

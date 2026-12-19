@@ -31,6 +31,10 @@ import {
   noteGraphPointFromClient,
 } from "../lib/noteGraphForce";
 import {
+  NOTE_GRAPH_LABEL_HEIGHT,
+  placeNoteGraphLabels,
+} from "../lib/noteGraphLabels";
+import {
   noteGraphFolders,
   noteGraphTags,
   type NoteGraphSnapshot,
@@ -494,6 +498,24 @@ function GraphPlot({
     }
   }, [model]);
   const positions = new Map(layout.map((entry) => [entry.id, entry]));
+  const activeNodeId = model?.activeNodeId ?? null;
+  const labelPriority = (id: string) =>
+    id === selectedNodeId ? 0 : id === activeNodeId ? 1 : 2;
+  const labels = placeNoteGraphLabels(
+    layout
+      .filter(
+        ({ id }, index) =>
+          layout.length <= (large ? 120 : 42) ||
+          index < (large ? 16 : 8) ||
+          labelPriority(id) < 2,
+      )
+      .sort((left, right) => labelPriority(left.id) - labelPriority(right.id))
+      .flatMap((entry) => {
+        const node = modelNodes.get(entry.id);
+        return node ? [{ ...entry, title: node.title }] : [];
+      }),
+  );
+  const labelById = new Map(labels.map((label) => [label.id, label]));
   const minimumZoom = large ? 0.45 : 0.7;
   const maximumZoom = large ? 2.5 : 1.75;
   const graphPoint = (clientX: number, clientY: number) => {
@@ -654,18 +676,14 @@ function GraphPlot({
                   />
                 ) : null;
               })}
-              {layout.map(({ id, x, y, radius }, index) => {
+              {layout.map(({ id, x, y, radius }) => {
                 const node = modelNodes.get(id);
                 if (!node) {
                   return null;
                 }
                 const selected = node.id === selectedNodeId;
-                const active = node.id === model.activeNodeId;
-                const showLabel =
-                  model.nodes.length <= (large ? 120 : 42) ||
-                  selected ||
-                  active ||
-                  index < (large ? 16 : 8);
+                const active = node.id === activeNodeId;
+                const label = labelById.get(id);
                 return (
                   <g
                     className="note-graph-plot__node"
@@ -691,14 +709,30 @@ function GraphPlot({
                       node,
                     )}. Drag to rearrange; click to open.`}</title>
                     <circle r={radius} />
-                    {showLabel ? (
-                      <text x={radius + 5} y={4}>
-                        {truncateLabel(node.title)}
-                      </text>
+                    {label ? (
+                      <rect
+                        className="note-graph-plot__label-target"
+                        x={label.x - x}
+                        y={-NOTE_GRAPH_LABEL_HEIGHT / 2}
+                        width={label.width}
+                        height={NOTE_GRAPH_LABEL_HEIGHT}
+                      />
                     ) : null}
                   </g>
                 );
               })}
+              {labels.map(({ id, text, x, y }) => (
+                <text
+                  className="note-graph-plot__label"
+                  data-active={id === activeNodeId}
+                  data-selected={id === selectedNodeId}
+                  key={id}
+                  x={x}
+                  y={y + 4}
+                >
+                  {text}
+                </text>
+              ))}
             </g>
           </svg>
           <p className="sr-only">
@@ -843,10 +877,6 @@ function GraphList({
       )}
     </div>
   );
-}
-
-function truncateLabel(value: string): string {
-  return value.length <= 24 ? value : `${value.slice(0, 21)}…`;
 }
 
 function connectionLabel(node: PluginNoteGraphNode): string {

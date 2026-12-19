@@ -4693,7 +4693,12 @@ button.tag-chip:active,
   vector-effect: non-scaling-stroke;
 }
 
-.note-graph-plot__node text {
+.note-graph-plot__label-target {
+  fill: transparent;
+}
+
+.note-graph-plot__label {
+  pointer-events: none;
   fill: var(--text-secondary);
   font-size: 11px;
   font-weight: 560;
@@ -4720,8 +4725,8 @@ button.tag-chip:active,
   stroke-width: 3;
 }
 
-.note-graph-plot__node[data-selected="true"] text,
-.note-graph-plot__node[data-active="true"] text {
+.note-graph-plot__label[data-selected="true"],
+.note-graph-plot__label[data-active="true"] {
   fill: var(--text-primary);
   font-weight: 700;
 }
@@ -4879,7 +4884,7 @@ button.tag-chip:active,
     stroke: CanvasText;
   }
 
-  .note-graph-plot__node text {
+  .note-graph-plot__label {
     fill: CanvasText;
     stroke: Canvas;
   }
