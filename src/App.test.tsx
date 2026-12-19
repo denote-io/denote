@@ -92,6 +92,7 @@ const mockApi = vi.hoisted(() => ({
   trashEntry: vi.fn(),
   setBookmark: vi.fn(),
   restoreTrashItem: vi.fn(),
+  emptyTrash: vi.fn(),
   openExternalUri: vi.fn(),
   pluginAutomaticCommit: vi.fn(),
   choosePluginGitCloneDestination: vi.fn(),
@@ -3559,6 +3560,31 @@ kanban-plugin: board
         [""],
       );
     });
+  });
+
+  it("empties the trash without reading every note again", async () => {
+    const note = fileNode("a.md");
+    const snapshot = workspaceSnapshot([note]);
+    snapshot.trash = [
+      { id: 7, originalPath: "synthetic.md", deletedAt: "2026-01-01T00:00:00Z", isDirectory: false },
+    ];
+    mockApi.getLastVault.mockResolvedValue(snapshot);
+    mockApi.refreshVault.mockResolvedValue(workspaceSnapshot([note]));
+    mockApi.emptyTrash.mockResolvedValue(1);
+
+    render(<App />);
+    await waitFor(() => expect(mockApi.listSearchDocuments).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "Trash" }));
+    await act(async () => {});
+    const reads = mockApi.listSearchDocuments.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Empty trash permanently" }));
+    const dialog = await screen.findByRole("dialog", { name: "Empty trash permanently" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Empty trash" }));
+
+    expect((await screen.findAllByText("Permanently deleted 1 trash item")).length).toBeGreaterThan(0);
+    expect(mockApi.emptyTrash).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Empty trash permanently" })).toBeDisabled();
+    expect(mockApi.listSearchDocuments).toHaveBeenCalledTimes(reads);
   });
 
   it("refreshes source control whenever its view opens but not before", async () => {

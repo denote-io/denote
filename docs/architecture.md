@@ -2375,7 +2375,10 @@ A dedicated worker builds and queries the in-memory ZBSearch index. ZBSearch pro
 typo-tolerant full-text retrieval; Denote applies metadata filters and a Unicode
 substring fallback so mixed-script queries still find local content.
 Insertion is split into overlapping chunks of roughly 64 KiB and yields between
-batches, including for individual files near the 10 MB search limit. Changed
+batches, including for individual files near the 10 MB search limit. Queries yield
+after every 64 KiB scanned, so a newer query can stop an older one. Both yield with a
+`MessageChannel` task (`src/lib/yieldTask.ts`): browsers hold nested timers for about
+4 ms each, and a microtask would not let the newer request in. Changed
 documents replace only their old chunk IDs; unchanged bodies are not tokenized
 again, and metadata-only changes do not rebuild their text entries. Mutations
 are serialized, superseded queries cancel, and replies contain compact paths,

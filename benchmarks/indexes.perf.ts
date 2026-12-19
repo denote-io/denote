@@ -91,6 +91,7 @@ for (const text of ["similar", "varied"] as const) {
         constructor(url: string | URL, options?: WorkerOptions) {
           super(url, options);
           if (!String(url).includes("search.worker")) return;
+          Reflect.set(window, "__searchWorker", this);
           const sent = new Map<number, { type: string; query: string; at: number }>();
           const post = this.postMessage.bind(this);
           this.postMessage = (request: { id: number; type: string; request?: { query: string } }) => {
@@ -125,6 +126,13 @@ for (const text of ["similar", "varied"] as const) {
       if (word === "absentword") await expect(page.locator(".search-result")).toHaveCount(0);
       else await expect(page.locator(".search-result").first()).toBeVisible();
     }
+    // Both reach the worker together, so the first must notice the second while it runs.
+    const superseded = await page.evaluate((word) => new Promise<boolean>((resolve) => {
+      const worker = Reflect.get(window, "__searchWorker") as Worker;
+      worker.addEventListener("message", ({ data }) => { if (data.id === -1) resolve(data.cancelled === true); });
+      for (const id of [-1, -2]) worker.postMessage({ id, type: "query", request: word });
+    }), words[0]);
+    expect(superseded, "a newer query must stop the older one").toBe(true);
     const { updates, queries } = await log();
     const result = {
       text, build: updates.reduce((total, value) => total + value, 0),
@@ -132,7 +140,7 @@ for (const text of ["similar", "varied"] as const) {
     };
     console.log(JSON.stringify({ benchmark: "large-vault-search", ...result }));
     await info.attach(`large-vault-search-${text}`, { body: JSON.stringify(result), contentType: "application/json" });
-    expect(Math.max(...Object.values(result.queries)), "slowest query").toBeLessThan(1000);
+    expect(Math.max(...Object.values(result.queries)), "slowest query").toBeLessThan(750);
     expect(errors).toEqual([]);
     await expect(page.getByRole("alert")).toHaveCount(0);
   });
