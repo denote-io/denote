@@ -498,7 +498,10 @@ function groupPhrasing(
         }
         const span = position && closePosition ? { position: { start: position.start, end: closePosition.end } } : {};
         const { tag, attributes, raw } = token;
-        if (!nested && ["heading", "paragraph", "tableCell"].includes(parentType) && TEXT_FORMATS.has(tag) &&
+        const previous = output[output.length - 1] as PhrasingContent | { type: "mdxJsxTextElement"; name: string } | undefined;
+        // Text formats have no tags of their own, so two in a row would become one.
+        const continues = previous?.type === "mdxJsxTextElement" && "name" in previous && previous.name === tag;
+        if (!nested && !continues && ["heading", "paragraph", "tableCell"].includes(parentType) && TEXT_FORMATS.has(tag) &&
             raw === `<${tag}>` && close === `</${tag}>` &&
             inner.every((node) => node.type === "text" && !node.data?.denoteEscapes)) {
           output.push({ type: "mdxJsxTextElement", name: tag, attributes: [], children: inner, ...span } as unknown as PhrasingContent);
@@ -572,6 +575,12 @@ export function githubFromMarkdown(): FromMarkdownExtension {
         slice = this.sliceSerialize;
         starts.set(token.start.offset, token.start);
       },
+      // Task lists use the exit of a paragraph.
+      paragraph(token) {
+        const raw = this.sliceSerialize(token);
+        const math = /(?:^|\n)[ \t]*\$\$[\s\S]*?\$\$/.test(raw);
+        this.enter({ type: "paragraph", children: [], ...(math ? { data: { denoteRaw: raw } } : {}) }, token);
+      },
     },
     exit: {
       directiveContainer(token) {
@@ -582,18 +591,13 @@ export function githubFromMarkdown(): FromMarkdownExtension {
         this.exit(token);
       },
       labelMarker: rememberEnd,
-      paragraph(token) {
-        const node = this.stack[this.stack.length - 1] as Paragraph;
-        if (hasDisplayMath(node)) {
-          const raw = this.sliceSerialize(token);
-          if (/(?:^|\n)[ \t]*\$\$[\s\S]*?\$\$/.test(raw)) node.data = { ...node.data, denoteRaw: raw };
-        }
-        this.exit(token);
-      },
       referenceMarker: rememberEnd,
     },
     transforms: [(root) => {
       const read = slice;
+      visitMarkdown(root, (node) => {
+        if (node.type === "paragraph" && node.data?.denoteRaw !== undefined && !hasDisplayMath(node)) delete node.data;
+      });
       if (read) {
         visitMarkdown(root, (node) => {
           if (node.type !== "imageReference") return;

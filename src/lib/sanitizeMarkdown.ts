@@ -394,11 +394,10 @@ function removeMarkup(markdown: string, parse: MarkdownParser): string {
 function maskSupportedMarkup(markdown: string, parse: MarkdownParser): string {
   const root = parse(markdown);
   const unsupported = new Set(unsupportedHtml(root).map(({ node }) => startOf(node)));
-  return markupRanges(root)
+  const masked = maskReferenceDefinitions(markdown, parse);
+  return applyEdits(masked, markupRanges(root)
     .filter(([start]) => !unsupported.has(start))
-    .reduce((masked, [start, end]) =>
-      masked.slice(0, start) + masked.slice(start, end).replace(/[^\r\n]/g, " ") + masked.slice(end),
-    maskReferenceDefinitions(markdown, parse));
+    .map(([start, end]) => ({ start, end, text: masked.slice(start, end).replace(/[^\r\n]/g, " ") })));
 }
 
 /** Whether an angle bracket wraps a link target, as in `[text](<a b.md>)`. */

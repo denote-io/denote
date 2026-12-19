@@ -288,7 +288,8 @@ export function restoreRichTextLiteralPunctuation(
     ...markupRanges(parse(markdown)),
   ]);
   return markdown.replace(/[^\n]+/g, (line: string, lineStart: number) => {
-    const onlyTilde = line.match(/~/g)?.length === 1;
+    // One tilde strikes nothing through, and neither does one in the address of a link.
+    const onlyTilde = line.replace(/\]\([^()\s]*\)/g, "]").match(/~/g)?.length === 1;
     const literals = protectedLiterals?.(line) ?? [];
     return line.replace(
       /(?<!\\)\\~|(?<!\\)\\>(?=[<=>])|(?<=[<>])\\=|&(?:#x26|#38|amp);/gi,

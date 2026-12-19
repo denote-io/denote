@@ -73,7 +73,7 @@ export function preserveRichSourceFormatting(
 
 /** Whether an edit only spells the same thing in another way. */
 function sameText(before: string, { from, to, text }: SourceEdit): boolean {
-  if (/^-*$/.test(before.slice(from, to) + text)) {
+  if (/^[-\s]*$/.test(before.slice(from, to) + text)) {
     const start = before.lastIndexOf("\n", from - 1) + 1;
     const line = /^.*/.exec(before.slice(start))![0];
     // The width of a table column is not part of the table.
@@ -82,5 +82,5 @@ function sameText(before: string, { from, to, text }: SourceEdit): boolean {
   // `&` and `&amp;` start with the same character.
   const shared = before[from - 1] === "&" ? "&" : "";
   const source = shared + text;
-  return /^&[#\w]+;$/.test(source) && decodeHtmlText(source) === shared + before.slice(from, to);
+  return /^&[#\w]+;$/.test(source) && decodeHtmlText(source) === shared + before.slice(from, to).replace(/^\\/, "");
 }

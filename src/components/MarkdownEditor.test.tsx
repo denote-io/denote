@@ -466,10 +466,10 @@ describe("MarkdownEditor links", () => {
   it.each([
     "<mailto:mock@example.test>",
     "<mock@example.test>",
-  ])("preserves exact email autolinks in their existing Source fallback: %s", async (link) => {
+  ])("preserves exact email autolinks in Rich mode: %s", async (link) => {
     const onChange = vi.fn();
     const source = `${link} \t\n\nEdit here`;
-    const { container } = render(
+    render(
       <MarkdownEditor
         notePath="synthetic.md"
         markdown={source}
@@ -484,14 +484,8 @@ describe("MarkdownEditor links", () => {
         onImageUpload={vi.fn()}
       />,
     );
-    const view = await waitFor(() => {
-      const element = container.querySelector<HTMLElement>(".cm-sourceView .cm-editor");
-      expect(element).not.toBeNull();
-      return EditorView.findFromDOM(element!)!;
-    });
-    await waitFor(() => expect(view.state.doc.toString()).toBe(source));
-    expect(onChange).not.toHaveBeenCalled();
-    act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: "!" } }));
+    expect(await screen.findByRole("link", { name: link.slice(1, -1) })).toBeInTheDocument();
+    await appendSyntheticRichText("!");
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(`${source}!`));
   });
 
@@ -1564,12 +1558,12 @@ describe("MarkdownEditor links", () => {
     expect(saved).toContain("<mock-key");
   });
 
-  it("keeps raw HTML images locked to lossless source mode", async () => {
+  it("shows HTML with an unknown attribute as source and keeps it", async () => {
     const onChange = vi.fn();
-    const { container } = render(
+    render(
       <MarkdownEditor
         notePath="note.md"
-        markdown={'<img src="pic.png" alt="x" data-id="1">\n\nEdit me'}
+        markdown={'<img src="pic.png" alt="x" data-id="1">\n\nEdit here'}
         lineEnding="lf"
         displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
         preferredViewMode="rich-text"
@@ -1582,31 +1576,13 @@ describe("MarkdownEditor links", () => {
       />,
     );
 
-    expect(
-      await screen.findByText("Source only: HTML or an angle-bracket link on line 1"),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", {
-        name: "Rich text mode unavailable for source-only Markdown syntax",
-      }),
-    ).toBeDisabled();
-    const editorElement = await waitFor(() => {
-      const element = container.querySelector<HTMLElement>(".cm-editor");
-      expect(element).not.toBeNull();
-      return element!;
-    });
-    const view = EditorView.findFromDOM(editorElement)!;
-    expect(view.state.doc.toString()).toContain(
-      '<img src="pic.png" alt="x" data-id="1">',
-    );
-    view.dispatch({
-      changes: { from: view.state.doc.length, insert: "!" },
-    });
-    await waitFor(() => expect(onChange).toHaveBeenCalled());
-    const saved =
-      onChange.mock.calls[onChange.mock.calls.length - 1]?.[0] ?? "";
-    expect(saved).toContain('<img src="pic.png" alt="x" data-id="1">');
-    expect(saved).not.toContain("![x]");
+    const source = await screen.findByText('<img src="pic.png" alt="x" data-id="1">');
+    expect(source.closest(".markdown-source")).not.toBeNull();
+    expect(screen.queryByRole("img", { name: "x" })).toBeNull();
+    await appendSyntheticRichText("!");
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(
+      '<img src="pic.png" alt="x" data-id="1">\n\nEdit here!',
+    ));
   });
 
   it.each([
@@ -1683,7 +1659,7 @@ describe("MarkdownEditor links", () => {
     rerender(
       <MarkdownEditor
         {...props}
-        markdown={'# Note\n\n<a href="https://example.com">'}
+        markdown={"# Note\n\n$$\nx\n\ny\n$$"}
       />,
     );
     expect(
@@ -1966,7 +1942,7 @@ describe("MarkdownEditor links", () => {
     );
   });
 
-  it("keeps mixed details and unsupported HTML syntax in source mode", async () => {
+  it("renders links in angle brackets inside details", async () => {
     const onMarkdownError = vi.fn();
     render(
       <MarkdownEditor
@@ -1987,11 +1963,8 @@ describe("MarkdownEditor links", () => {
       />,
     );
 
-    expect(
-      await screen.findByRole("button", {
-        name: "Source mode locked for source-only Markdown syntax",
-      }),
-    ).toBeInTheDocument();
+    const link = await screen.findByRole("link", { name: "https://example.com", hidden: true });
+    expect(link.closest("details")).not.toBeNull();
     expect(onMarkdownError).not.toHaveBeenCalled();
   });
 
@@ -2220,7 +2193,7 @@ describe("MarkdownEditor links", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("does not label ordinary items merged beside a generated TOC", async () => {
+  it("labels only the generated TOC beside an ordinary list", async () => {
     render(
       <MarkdownEditor
         notePath="note.md"
@@ -2240,10 +2213,9 @@ describe("MarkdownEditor links", () => {
     );
 
     expect(await screen.findByRole("link", { name: "One" })).toBeInTheDocument();
-    expect(screen.getByText("ordinary")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("list", { name: "Table of contents" }),
-    ).not.toBeInTheDocument();
+    const toc = screen.getByRole("list", { name: "Table of contents" });
+    expect(toc).toHaveTextContent("One");
+    expect(toc).not.toContainElement(screen.getByText("ordinary"));
   });
 
   it("labels the document TOC instead of a matching quoted list", async () => {
@@ -2309,7 +2281,7 @@ describe("MarkdownEditor links", () => {
       "mdxeditor-full-height",
     );
     expect(editorRef.current?.getMarkdown()).toContain(
-      "\\#guide #project/日本語",
+      "\n#guide #project/日本語",
     );
   });
 
@@ -2771,8 +2743,8 @@ describe("MarkdownEditor links", () => {
       );
       expect(link.querySelector("strong")).toHaveTextContent("the guide");
       expect(
-        container.querySelector(".safe-rich-html__block"),
-      ).toHaveStyle({ textAlign: "center" });
+        container.querySelector(".safe-rich-html > p"),
+      ).toHaveAttribute("align", "center");
       const localImage = await screen.findByRole("img", {
         name: "Project leaf",
       });
@@ -2876,7 +2848,7 @@ describe("MarkdownEditor links", () => {
     ).toBe(raw);
   });
 
-  it("keeps unsafe and mixed-details HTML out of the rich DOM", async () => {
+  it("keeps unsafe HTML out of the rich DOM, also beside details", async () => {
     const { container, rerender } = render(
       <MarkdownEditor
         notePath="notes/project.md"
@@ -2893,14 +2865,12 @@ describe("MarkdownEditor links", () => {
       />,
     );
 
-    expect(
-      await screen.findByText("Source only: HTML or an angle-bracket link on line 1"),
-    ).toBeInTheDocument();
-    expect(container.querySelector(".safe-rich-html")).toBeNull();
-    expect(screen.queryByRole("img", { name: "Unsafe" })).toBeNull();
+    await waitFor(() => expect(container.querySelector("pre.markdown-source")).not.toBeNull());
+    expect(screen.queryByRole("img")).toBeNull();
 
     rerender(
       <MarkdownEditor
+        key="details"
         notePath="notes/project.md"
         markdown={
           '<details>\n<summary>More</summary>\n\nHidden.\n\n</details>\n\n<p align="center">Visible</p>'
@@ -2916,13 +2886,12 @@ describe("MarkdownEditor links", () => {
         onImageUpload={vi.fn()}
       />,
     );
-    expect(
-      await screen.findByText("Source only: an angle bracket in a note with collapsible details on line 8"),
-    ).toBeInTheDocument();
-    expect(container.querySelector(".safe-rich-html")).toBeNull();
+    await waitFor(() => expect(container.querySelector("details")).not.toBeNull());
+    expect(await screen.findByText("Visible")).toHaveAttribute("align", "center");
+    expect(container.querySelector(".markdown-source")).toBeNull();
   });
 
-  it("offers Sanitize only for editable source-only notes and reports the import", async () => {
+  it("offers Sanitize only for editable notes with unsupported HTML and reports the import", async () => {
     const onSanitize = vi.fn();
     const onImported = vi.fn();
     const editor = (markdown: string, readOnly: boolean) => (
@@ -2943,12 +2912,12 @@ describe("MarkdownEditor links", () => {
         onImported={onImported}
       />
     );
-    const { rerender } = render(editor("A <u>word</u>", false));
+    const { rerender } = render(editor("A <big>word</big>", false));
     fireEvent.click(await screen.findByRole("button", { name: "Sanitize" }));
     expect(onSanitize).toHaveBeenCalledOnce();
 
-    rerender(editor("A <u>word</u>", true));
-    await screen.findByText("Source only: HTML or an angle-bracket link on line 1");
+    rerender(editor("A <big>word</big>", true));
+    await screen.findByText("<big>");
     expect(screen.queryByRole("button", { name: "Sanitize" })).toBeNull();
 
     onImported.mockClear();
