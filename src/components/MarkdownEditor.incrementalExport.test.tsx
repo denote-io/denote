@@ -19,6 +19,17 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_EDITOR_DISPLAY_SETTINGS } from "../lib/editorDisplay";
 import { MarkdownEditor } from "./MarkdownEditor";
 
+vi.mock("../lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../lib/api")>();
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      readImageDataUrl: vi.fn().mockResolvedValue("data:image/svg+xml;base64,PHN2Zy8+"),
+    },
+  };
+});
+
 const SOURCE = `---
 title: Synthetic
 ---
