@@ -21,6 +21,11 @@ declare module "mdast" {
 
 const emphasisMarker = createState("denoteEmphasisMarker", { parse: (value) => value === "_" || value === "*" ? value : null });
 const strongMarker = createState("denoteStrongMarker", { parse: (value) => value === "_" || value === "*" ? value : null });
+/** How the formatting around this node is written, where that is known. */
+export const $markersOf = (node: LexicalNode) => ({
+  emphasis: $getState(node, emphasisMarker),
+  strong: $getState(node, strongMarker),
+});
 const bulletMarker = createState("denoteBulletMarker", { parse: (value) => value === "-" || value === "+" || value === "*" ? value : null });
 
 function addedChildren(parent: LexicalNode, previous: LexicalNode | null): LexicalNode[] {
@@ -112,8 +117,9 @@ export const markdownSourceMarkersPlugin = realmPlugin<{ source: () => string }>
         const marker = offset === undefined ? undefined : params?.source()[offset];
         if ((marker !== "_" && marker !== "*") || !$isElementNode(lexicalParent)) return;
         for (const child of addedChildren(lexicalParent, previous)) {
-          const texts = $isTextNode(child) ? [child] : $isElementNode(child) ? child.getAllTextNodes() : [];
-          for (const node of texts) $setState(node, mdastNode.type === "emphasis" ? emphasisMarker : strongMarker, marker);
+          // The formatting around an HTML element is not that of the text inside it.
+          const inner = $isElementNode(child) && child.getType() !== "html-element" ? child.getAllTextNodes() : [];
+          for (const node of [child, ...inner]) $setState(node, mdastNode.type === "emphasis" ? emphasisMarker : strongMarker, marker);
         }
       },
     };

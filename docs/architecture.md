@@ -163,7 +163,7 @@ The browser is the review/edit surface; Denote never submits an issue.
 
 Remote image consent is a separate, off-by-default host preference, not an
 external-link domain grant or a plugin permission. One React context governs
-ordinary Markdown images, the safe HTML subset, read views and presentations.
+ordinary Markdown images, supported HTML, read views and presentations.
 Preview resolution substitutes an explicitly labelled local placeholder before
 any remote URL reaches an image element while consent is absent; local vault
 images continue through native bounded reads. Revocation updates existing
@@ -2593,19 +2593,37 @@ a following paragraph and records the new delimiter as `---` before
 serialization.
 For `.md`, MDXEditor's HTML/JSX processing remains suppressed so
 CommonMark/GFM owns autolinks, indented code, raw HTML, comparisons, hearts, and
-placeholders. A high-priority standard-HTML visitor imports HTML tokens as
-literal text and inherits surrounding formatting; canonical TOC comments remain
-structural markers. A higher-priority custom atomic node validates a narrow
-README-style subset (`p`, headings, `a`, `strong`, and `img`), renders only typed
-React elements, resolves local images through the native preview command, and
-exports the original raw HTML bytes. It never uses generic MDX HTML processing.
-Well-formed top-level `<details>` blocks remain a separate restricted exception:
-Denote validates the exact `details`/`summary` tag shape, escapes unrelated angle
-syntax, and enables MDXEditor's native generic HTML nodes for that document.
-Documents mixing both exceptions stay in lossless source mode. Attributes other
-than each exception's allowlist, nested raw HTML, malformed blocks, and other raw
-HTML remain locked to source mode. Serializer escapes are reconciled against the
-previous source only after Rich edits.
+placeholders. It never uses generic MDX HTML processing.
+
+GitHub syntax has three parts:
+
+- `src/lib/safeRichHtml.ts` is the only allowlist. It splits HTML into tokens and
+  a tree, and rejects a fragment with an unknown tag, attribute, value, or URL
+  scheme. `src/components/SafeHtml.tsx` checks stored and pasted HTML with it
+  again and renders typed React elements, never an HTML string. Images use the
+  ordinary preview path and its remote image consent.
+- `src/lib/githubMarkdown.ts` extends the mdast parser and serializer. It groups
+  tags with the content between them, so Markdown inside `<div>` or `<kbd>` stays
+  editable, and keeps the exact source of tags, comments, escapes, autolinks, and
+  blocks that Rich mode shows but does not edit. Unsupported HTML, math blocks,
+  and unknown `:::` blocks become source nodes of their own.
+- `src/components/GitHubMarkdownNodes.tsx` holds the Lexical nodes and visitors,
+  including GFM footnotes. An unknown mdast node would make MDXEditor reject the
+  whole note, so every node that the parser adds needs an import visitor, an
+  export visitor, and a serializer handler.
+
+`src/lib/githubMarkdown.fixture.md` contains every supported construct. Tests
+open it in the real editor, edit another part, and compare the bytes.
+Reconciliation with the previous source also restores character references and
+the width of table delimiter rows.
+`findRichMarkdownBlockers` names unsupported syntax for the toolbar. Only a
+blocker with `sourceOnly` locks the note to Source.
+
+Titles in lists come from `src-tauri/src/vault/plain_title.rs`, and the table of
+contents from `markdownNodeText` in `src/lib/markdown.ts`. Both must pass
+`src/lib/plainTitles.fixture.json`, and both read the HTML tag names from
+`src/lib/htmlTagNames.json`.
+
 Reference links use dedicated Lexical link nodes carrying their CommonMark
 identifier, label, and reference type. Definition nodes are invisible atomic
 blocks that retain the exact source range. A whole-document snapshot resolves
@@ -2634,7 +2652,7 @@ separator treatment. Snapshots refresh after each edit.
 Switching to Source synchronizes the latest marker-preserving Markdown through a
 non-history CodeMirror transaction; subsequent Source edits replace or
 invalidate the snapshot so explicit marker deletion remains authoritative.
-Other HTML comments stay source-only.
+Other HTML comments are invisible nodes that keep their source.
 
 **Sanitize** (`src/lib/sanitizeMarkdown.ts`) edits source offsets outside code,
 frontmatter, and markup Rich mode already supports. It decodes character

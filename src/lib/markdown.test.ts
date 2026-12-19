@@ -2,15 +2,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { hasIncompleteStandardMarkdownAngle, restoreStandardMarkdownAngles } from "./mdxCompatibility";
+import { restoreStandardMarkdownAngles } from "./mdxCompatibility";
+import plainTitles from "./plainTitles.fixture.json";
 import { maskReferenceDefinitions } from "./referenceMarkdown";
-import { maskSafeRichHtml } from "./safeRichHtml";
 import { extractWebLinks } from "./links";
 import { createMarkdownParser } from "./markdownParser";
 import {
-  applyTocMarkerViewChange,
   calloutsToDirectives,
-  captureTocMarkers,
   captureThematicBreaks,
   captureMarkdownBoundaryWhitespace,
   directivesToCallouts,
@@ -18,17 +16,14 @@ import {
   extractTags,
   findMarkdownHeadingLine,
   findMarkdownTagMatch,
-  findRichMarkdownBlocker,
-  hasUnsupportedRichMarkdown,
-  hasSupportedDetailsMarkdown,
+  findGeneratedTocs,
+  findRichMarkdownBlockers,
   markdownEditorSource,
   protectRichTextComparisonOperators,
   recoverMarkdownLinkTarget,
   restoreRichTextLiteralPunctuation,
   restoreRichTextBoundarySpaces,
-  restoreRichTextTagSyntax,
   restoreMarkdownBoundaryWhitespace,
-  restoreTocMarkers,
   restoreThematicBreaks,
   resolveInternalLink,
   nextHeadingSlug,
@@ -45,12 +40,9 @@ describe("markdown utilities", () => {
   it("does not parse a whole note to check markup that is absent", () => {
     const source = "# Synthetic heading\n\n**Ordinary prose** with Unicode 😄.\n\n".repeat(1000);
     vi.mocked(fromMarkdown).mockClear();
-    expect(hasUnsupportedRichMarkdown(source)).toBe(false);
-    expect(hasSupportedDetailsMarkdown(source)).toBe(false);
-    expect(hasIncompleteStandardMarkdownAngle(source)).toBe(false);
+    expect(findRichMarkdownBlockers(source)).toEqual([]);
     expect(maskReferenceDefinitions(source)).toBe(source);
-    expect(maskSafeRichHtml(source)).toBe(source);
-    expect(captureTocMarkers(source).blocks).toEqual([]);
+    expect(findGeneratedTocs(source)).toEqual([]);
     expect(captureThematicBreaks(source).delimiters).toEqual([]);
     expect(restoreStandardMarkdownAngles(source, source)).toBe(source);
     expect(fromMarkdown).not.toHaveBeenCalled();
@@ -61,7 +53,7 @@ describe("markdown utilities", () => {
       "# Synthetic heading\n\n[Guide](https://example.test)\n\n[Another guide][guide]\n\n[guide]: https://example.test/guide";
     vi.mocked(fromMarkdown).mockClear();
 
-    expect(hasUnsupportedRichMarkdown(source)).toBe(false);
+    expect(findRichMarkdownBlockers(source)).toEqual([]);
 
     expect(fromMarkdown).not.toHaveBeenCalled();
   });
@@ -83,8 +75,6 @@ describe("markdown utilities", () => {
     vi.mocked(fromMarkdown).mockClear();
 
     expect(restoreStandardMarkdownAngles(source, source)).toBe(source);
-    expect(hasIncompleteStandardMarkdownAngle(source)).toBe(false);
-    expect(maskSafeRichHtml(source)).toBe(source);
     expect(fromMarkdown).not.toHaveBeenCalled();
   });
 
@@ -94,14 +84,13 @@ describe("markdown utilities", () => {
       "[guide]: https://example.test/guide";
     vi.mocked(fromMarkdown).mockClear();
 
-    expect(hasUnsupportedRichMarkdown(source)).toBe(false);
+    expect(findRichMarkdownBlockers(source)).toEqual([]);
 
     const fullParses = vi.mocked(fromMarkdown).mock.calls.filter(
       ([value]) => value.length > source.length / 2,
     );
     expect(fullParses).toHaveLength(1);
     expect(fullParses[0][0]).toBe(source);
-    expect(hasUnsupportedRichMarkdown("<!-- arbitrary comment -->")).toBe(true);
   });
 
   it("parses each source variant only once when validating disclosure sections", () => {
@@ -109,7 +98,7 @@ describe("markdown utilities", () => {
       "# Synthetic heading\n\n<details>\n<summary>More</summary>\n\n[Guide](https://example.test)\n\n</details>";
     vi.mocked(fromMarkdown).mockClear();
 
-    expect(hasUnsupportedRichMarkdown(source)).toBe(false);
+    expect(findRichMarkdownBlockers(source)).toEqual([]);
 
     const parsedSources = vi.mocked(fromMarkdown).mock.calls.map(([value]) => value);
     expect(parsedSources.length).toBeGreaterThan(0);
@@ -134,9 +123,24 @@ describe("markdown utilities", () => {
     const directive = calloutsToDirectives(source);
 
     expect(directive).toBe(
-      ":::caution\nBack up the vault.\n\nThen continue.\n:::",
+      ":::warning{marker=\"![warning]\"}\nBack up the vault.\n\nThen continue.\n:::",
     );
     expect(directivesToCallouts(directive)).toBe(source);
+  });
+
+  it.each(["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"])("keeps how a GitHub %s alert is written", (type) => {
+    const source = `> [!${type}]\n> Read this.`;
+    const directive = calloutsToDirectives(source);
+    expect(directive).toMatch(new RegExp(`^:::${type.toLowerCase()}\\{`));
+    expect(directivesToCallouts(directive)).toBe(source);
+  });
+
+  it("writes a changed or new callout in the matching style", () => {
+    expect(directivesToCallouts(calloutsToDirectives("> [!NOTE]\n> Text").replace(":::note", ":::important")))
+      .toBe("> [!IMPORTANT]\n> Text");
+    expect(directivesToCallouts(calloutsToDirectives(">![note]\n> Text").replace(":::note", ":::tip")))
+      .toBe(">![tip]\n> Text");
+    expect(directivesToCallouts(":::caution\nText\n:::")).toBe(">![caution]\n> Text");
   });
 
   it("prepares the exact source parsed by the rich editor", () => {
@@ -145,7 +149,7 @@ describe("markdown utilities", () => {
         ">![info]\n> Open [the next page](Optional plugins.md).",
       ),
     ).toBe(
-      ":::info\nOpen [the next page](<Optional plugins.md>).\n:::",
+      ":::info{marker=\"![info]\"}\nOpen [the next page](<Optional plugins.md>).\n:::",
     );
   });
 
@@ -186,13 +190,6 @@ describe("markdown utilities", () => {
         ),
       ),
     ).toEqual(new Set(["guide", "हिन्दी", "café"]));
-  });
-
-  it("restores line-leading rich tags without changing escaped tag notes", () => {
-    expect(restoreRichTextTagSyntax("\\#guide\n\nText")).toBe(
-      "#guide\n\nText",
-    );
-    expect(hasUnsupportedRichMarkdown("\\#literal")).toBe(true);
   });
 
   it("restores only safe literal punctuation emitted by Rich mode", () => {
@@ -249,15 +246,15 @@ describe("markdown utilities", () => {
 
   it("allows Markdown references and generated definition destinations in rich mode", () => {
     expect(
-      hasUnsupportedRichMarkdown(
+      findRichMarkdownBlockers(
         '[Guide][guide]\n\n[guide]: https://docs.example.test/guide "Guide"',
       ),
-    ).toBe(false);
+    ).toEqual([]);
     expect(
-      hasUnsupportedRichMarkdown(
+      findRichMarkdownBlockers(
         '[Repository][repo]\n\n[repo]: <copilot-ref kind="repo" target-id="https://example.test/org/repo" label="org/repo" />',
       ),
-    ).toBe(false);
+    ).toEqual([]);
   });
 
   it("ignores headings inside fenced code blocks", () => {
@@ -462,127 +459,9 @@ describe("markdown utilities", () => {
     );
   });
 
-  it("routes syntax unsupported by the rich editor to source mode", () => {
-    expect(hasUnsupportedRichMarkdown("Text[^1]\n\n[^1]: Footnote")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<!-- keep this comment -->")).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<!-- toc -->\n- [Guide](#guide)\n<!-- /toc -->",
-      ),
-    ).toBe(false);
-    expect(hasUnsupportedRichMarkdown("<!-- toc -->")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("  <!-- keep -->")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("prefix <!-- toc --> suffix")).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<!-- TOC -->\n- [Guide](#guide)\n<!-- /TOC -->",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<!-- toc -->\n- plain text\n<!-- /toc -->",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<!-- toc -->\n- [Guide](#guide)\n- plain text\n<!-- /toc -->",
-      ),
-    ).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<!-- toc extra -->")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("`<!-- toc -->`")).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown("```md\n<!-- toc -->\n```"),
-    ).toBe(false);
-    expect(hasUnsupportedRichMarkdown("Use <kbd>Ctrl</kbd> here.")).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        '<p align="center">\n  <a href="guides/start.md">Read <strong>first</strong></a>\n  <img src="assets/leaf.svg" alt="Leaf" width="48" height="48" />\n</p>\n\n:::caution\nKeep a backup.\n:::',
-      ),
-    ).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown(
-        '<h4 align="right">Project <strong>status</strong></h4>',
-      ),
-    ).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown('<p style="text-align:center">Unsafe</p>'),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        '<p><a href="javascript:alert(1)">Unsafe</a></p>',
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        '<details>\n<summary>More</summary>\n\nHidden.\n\n</details>\n\n<p align="center">Visible</p>',
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<details>\n<summary>More information</summary>\n\nHidden **Markdown**.\n\n</details>",
-      ),
-    ).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown(
-        '<details onclick="alert(1)">\n<summary>Unsafe</summary>\n\nHidden.\n\n</details>',
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<details>\n<summary>Missing close</summary>\n\nHidden.",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<details>\n<summary>First</summary>\n\n<summary>Second</summary>\n\nHidden.\n\n</details>",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<details>\n<summary>Example</summary>\n\n    const hidden = true;\n\n</details>",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<details>\n<summary>Example</summary>\n\n```html\n</details>\n```\n\nHidden.\n\n</details>",
-      ),
-    ).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<details>\n<summary>Example</summary>\n\n<https://example.com>\n\n</details>",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<details>\n  <summary>\n    More information\n  </summary>\n\n  Hidden **Markdown**.\n</details>",
-      ),
-    ).toBe(false);
-    expect(
-      markdownEditorSource(
-        "```html\n<details>\n<summary>Example</summary>\n</details>\n```",
-      ),
-    ).toContain("<summary>Example</summary>");
-    expect(
-      hasUnsupportedRichMarkdown(
-        "Mock threshold <42 units\n\nMarker <7\n\nUse <mock-key>\n\nMode <mode alpha/beta>",
-      ),
-    ).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown("<mock-key>\ncontinued explanation"),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown('<custom-element data-x="1">'),
-    ).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<mock [key]>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<1[key]>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<é[key]>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("\\<42")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("\\\\<42")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("[guide]: ./guide.md")).toBe(false);
-    expect(hasUnsupportedRichMarkdown("It costs $5 and then $10 total.")).toBe(
-      false,
-    );
-    expect(hasUnsupportedRichMarkdown("# Supported\n\n**Markdown**")).toBe(false);
+  it.each(plainTitles)("shows the heading %j as %j", (source, text) => {
+    const note = `# ${source}\n\n[ref]: https://example.test\n\n[^1]: Text`;
+    expect(extractHeadings(note).map((heading) => heading.text)).toEqual([text]);
   });
 
   it("normalizes generated emoji heading fragments", () => {
@@ -590,236 +469,19 @@ describe("markdown utilities", () => {
     expect(slugifyHeading("-mock-overview")).toBe("mock-overview");
   });
 
-  it("restores TOC markers around normalized rich-editor lists", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n  - [Two](#two)\n<!-- /toc -->\n\n# One\n\n## Two";
-    const snapshot = captureTocMarkers(source);
-    const restored = restoreTocMarkers(
-      "* [One](#one)\n  * [Two](#two)\n\n# One\n\n## Two",
-      snapshot,
-    );
-
-    expect(restored).toContain(
-      "<!-- toc -->\n* [One](#one)\n  * [Two](#two)\n<!-- /toc -->",
-    );
-  });
-
-  it("restores duplicate TOC lists by verified position and context", () => {
-    const source =
-      "- [Same](#same)\n\nContext\n\n<!-- toc -->\n- [Same](#same)\n<!-- /toc -->\n\n# After";
-    const restored = restoreTocMarkers(
-      "* [Same](#same)\n\nContext\n\n* [Same](#same)\n\n# After",
-      captureTocMarkers(source),
-    );
-
-    expect(restored).toMatch(
-      /^\* \[Same\]\(#same\)\n\nContext\n\n<!-- toc -->/,
-    );
-  });
-
-  it("does not wrap an unrelated list after the TOC is deleted", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n\n# After\n\n- [Other](#other)";
-    const edited = "# After\n\n* [Other](#other)";
-
-    expect(restoreTocMarkers(edited, captureTocMarkers(source))).toBe(edited);
-  });
-
-  it("does not restore markers removed explicitly in source mode", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n\n# One";
-    const edited = "* [One](#one)\n\n# One";
-
-    const sourceUpdate = applyTocMarkerViewChange(
-      edited,
-      captureTocMarkers(source),
-      "source",
-    );
-    expect(sourceUpdate.markdown).toBe(edited);
-    expect(sourceUpdate.snapshot.blocks).toHaveLength(0);
-    expect(
-      applyTocMarkerViewChange(
-        edited,
-        sourceUpdate.snapshot,
-        "rich-text",
-      ).markdown,
-    ).toBe(edited);
-  });
-
-  it("preserves an unchanged TOC when adjacent content changes", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n\n# Original";
-    const edited = "* [One](#one)\n\n# Renamed";
-
-    expect(restoreTocMarkers(edited, captureTocMarkers(source))).toContain(
-      "<!-- toc -->\n* [One](#one)\n<!-- /toc -->",
-    );
-  });
-
-  it("refreshes rich snapshots after TOC and context edits", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n\n# Original";
-    const linkEdit = applyTocMarkerViewChange(
-      "* [One](#two)\n\n# Original",
-      captureTocMarkers(source),
-      "rich-text",
-    );
-    const contextEdit = applyTocMarkerViewChange(
-      "* [One](#two)\n\n# Renamed",
-      linkEdit.snapshot,
-      "rich-text",
-    );
-
-    expect(linkEdit.markdown).toContain("<!-- toc -->");
-    expect(contextEdit.markdown).toContain("<!-- toc -->");
-    expect(contextEdit.markdown).toContain("<!-- /toc -->");
-  });
-
-  it("preserves edited links in a TOC-only document", () => {
-    const source = "<!-- toc -->\n- [One](#one)\n<!-- /toc -->";
-
-    expect(
-      restoreTocMarkers("* [Two](#two)", captureTocMarkers(source)),
-    ).toBe("<!-- toc -->\n* [Two](#two)\n<!-- /toc -->");
-  });
-
-  it("restores a TOC that merges with an adjacent list", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n\n- ordinary";
-
-    expect(
-      restoreTocMarkers(
-        "* [One](#one)\n\n* ordinary",
-        captureTocMarkers(source),
-      ),
-    ).toBe("<!-- toc -->\n* [One](#one)\n<!-- /toc -->\n\n* ordinary");
-  });
-
-  it("restores multiple TOCs merged into one list", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n\n<!-- toc -->\n- [Two](#two)\n<!-- /toc -->";
-
-    expect(
-      restoreTocMarkers(
-        "* [One](#one)\n\n* [Two](#two)",
-        captureTocMarkers(source),
-      ),
-    ).toBe(
-      "<!-- toc -->\n* [One](#one)\n<!-- /toc -->\n\n<!-- toc -->\n* [Two](#two)\n<!-- /toc -->",
-    );
-  });
-
-  it("restores identical merged TOCs in their original order", () => {
-    const source =
-      "<!-- toc -->\n- [Same](#same)\n<!-- /toc -->\n\n<!-- toc -->\n- [Same](#same)\n<!-- /toc -->";
-
-    expect(
-      restoreTocMarkers(
-        "* [Same](#same)\n\n* [Same](#same)",
-        captureTocMarkers(source),
-      ).match(/<!-- toc -->/g),
-    ).toHaveLength(2);
-  });
-
-  it("does not migrate a deleted TOC onto identical ordinary content", () => {
-    const source =
-      "- [Same](#same)\n\n<!-- toc -->\n- [Same](#same)\n<!-- /toc -->";
-    const edited = "* [Same](#same)";
-
-    expect(restoreTocMarkers(edited, captureTocMarkers(source))).toBe(edited);
-  });
-
-  it("ignores comment-like text while restoring structural markers", () => {
-    const source =
-      "<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n\n# One";
-    const restored = restoreTocMarkers(
-      "* [One](#one)\n\n`<!--`\n\n# One",
-      captureTocMarkers(source),
-    );
-
-    expect(restored).toContain("<!-- toc -->");
-    expect(restored).toContain("`<!--`");
-  });
-
-  it("keeps valid angle-bracket link destinations in rich mode", () => {
-    expect(
-      hasUnsupportedRichMarkdown(
-        "[Getting started](<docs/Getting started.md>)\n\n[outer [inner]](<docs/My file.md>)",
-      ),
-    ).toBe(false);
-    expect(hasUnsupportedRichMarkdown("Use <kbd>Ctrl</kbd> here.")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<https://example.com>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<user@example.com>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<123@example.com>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<!DOCTYPE html>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<![CDATA[value]]>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<slot>fallback</slot>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<font>legacy</font>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<marquee>legacy</marquee>")).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "<custom-element>content</custom-element>",
-      ),
-    ).toBe(true);
-    expect(hasUnsupportedRichMarkdown("<input disabled")).toBe(true);
-    expect(hasUnsupportedRichMarkdown(`${"<a".repeat(1_000)}>`)).toBe(true);
-    expect(hasUnsupportedRichMarkdown("\\[x](<input disabled>)")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("[x\\](<input disabled>)")).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown("[outer [inner](url)](<input disabled>)"),
-    ).toBe(true);
-    expect(hasUnsupportedRichMarkdown("[x\n\n](<input disabled>)")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("[x](<input\n disabled>)")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("[x](<foo<bar>)")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("![<kbd>Ctrl</kbd>](key.png)")).toBe(
-      true,
-    );
-    expect(
-      hasUnsupportedRichMarkdown("![<https://example.com>](key.png)"),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "![Diagram with [source](<docs/My source.md>)](diagram.png)",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "![foo `]( ` <kbd>bar</kbd>](image.png)",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown("![foo ` <kbd>bar</kbd>](image.png)"),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown('![<span data-x="[">x</span>](img.png)'),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown("[![alt](image.png)](<docs/My file.md>)"),
-    ).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "[![alt](<unsafe image path>)](safe.md)",
-      ),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown("[`foo ](<kbd>)`](safe.md)"),
-    ).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown('[x](safe.md "title ](<kbd>)")'),
-    ).toBe(true);
-    expect(
-      hasUnsupportedRichMarkdown(
-        "[![`]](<u>)`][ref\\]]](u)\n\n[ref\\]]: image.png",
-      ),
-    ).toBe(true);
-    expect(hasUnsupportedRichMarkdown('[x](url "title ]( text")')).toBe(false);
-    expect(
-      hasUnsupportedRichMarkdown('---\npattern: "]("\n---\n\nBody'),
-    ).toBe(false);
-    expect(hasUnsupportedRichMarkdown("`literal <input disabled>")).toBe(true);
-    expect(hasUnsupportedRichMarkdown("paragraph\n    <input disabled>")).toBe(
-      true,
-    );
+  it("finds generated tables of contents among the lists of a note", () => {
+    const toc = "<!-- toc -->\n- [One](#one)\n  - [Two](#two)\n- [Three](#three)\n<!-- /toc -->";
+    expect(findGeneratedTocs(`- ordinary\n\n${toc}\n- [One](#one)`)).toEqual([
+      { links: ["#one", "#two", "#three"], itemCount: 2, listIndex: 1 },
+    ]);
+    for (const source of [
+      "<!-- toc -->\n- plain text\n<!-- /toc -->",
+      "<!-- toc -->\n- [One](#one)",
+      "<!-- TOC -->\n- [One](#one)\n<!-- /TOC -->",
+      "```md\n<!-- toc -->\n- [One](#one)\n<!-- /toc -->\n```",
+    ]) {
+      expect(findGeneratedTocs(source), source).toEqual([]);
+    }
   });
 
   it("keeps every embedded guide page compatible with rich mode", () => {
@@ -829,9 +491,7 @@ describe("markdown utilities", () => {
       if (/\.kanban\.(?:md|markdown)$/i.test(path)) {
         continue;
       }
-      expect(hasUnsupportedRichMarkdown(readFileSync(path, "utf8")), path).toBe(
-        false,
-      );
+      expect(findRichMarkdownBlockers(readFileSync(path, "utf8")), path).toEqual([]);
     }
   });
 
@@ -853,23 +513,42 @@ describe("markdown utilities", () => {
   }
 });
 
-describe("findRichMarkdownBlocker", () => {
+describe("findRichMarkdownBlockers", () => {
+  const HTML = "unsupported HTML";
   it.each([
-    ["First\n\nText[^1]", "a footnote", 3],
-    ["First\r\n\r\n<!-- keep -->", "an HTML comment", 3],
-    ["![diagram][image]\n\n[image]: a.png", "a reference-style image", 1],
-    ["First\n\n$$\nx\n$$", "a math block", 3],
-    ["First\n\\(x\\)", "a math expression", 2],
-    ["First\n\n:::custom\nBody\n:::", "an unknown ::: block", 3],
-    ["First\n\nUse <kbd>Ctrl</kbd>", "HTML or an angle-bracket link", 3],
-  ])("names the syntax and its line in %j", (source, reason, line) => {
-    expect(findRichMarkdownBlocker(source)).toEqual({ reason, line });
+    ["First\n\n$$\nx\n$$", "a math block", 3, false],
+    ["First\n\n$$\nx\n\ny\n$$", "a math block", 3, true],
+    ["First\n\n:::custom\nBody\n:::", "an unknown ::: block", 3, false],
+    ["First\r\n\r\n<video src=\"a.mp4\"></video>", HTML, 3, false],
+    ["First\n\nUse <input disabled> here", HTML, 3, false],
+    ["<p style=\"color: red\">Text</p>", HTML, 1, false],
+    ["<p><a href=\"javascript:alert(1)\">Text</a></p>", HTML, 1, false],
+    ["<details onclick=\"run()\">\n<summary>More</summary>\n\nText\n\n</details>", HTML, 1, false],
+    ["<details>\n<summary>Missing close</summary>\n\nText", HTML, 1, false],
+    ["<custom-element data-x=\"1\">", HTML, 1, false],
+    ["<!DOCTYPE html>", HTML, 1, false],
+  ])("names the syntax and its line in %j", (source, reason, line, sourceOnly) => {
+    expect(findRichMarkdownBlockers(source)[0]).toEqual({ reason, line, sourceOnly });
   });
 
-  it("ignores the same characters inside code", () => {
-    expect(findRichMarkdownBlocker(
-      "`[^a-z]` and `\\(x\\)`\n\n```sh\ngrep '[^1]' \\#tag\n:::custom\n```",
-    )).toBeNull();
+  it("puts syntax that needs Source mode first", () => {
+    expect(findRichMarkdownBlockers("<video></video>\n\n$$\nx\n\ny\n$$").map(({ line }) => line)[0]).toBe(3);
+  });
+
+  it.each([
+    "`[^a-z]` and `\\(x\\)`\n\n```sh\ngrep '[^1]' \\#tag <input disabled>\n:::custom\n```",
+    "Text[^1]\n\n[^1]: Footnote",
+    "<!-- keep this comment --> and prefix <!-- toc --> suffix",
+    "Use <kbd>Ctrl</kbd> here, <https://example.test> or <user@example.test>.",
+    "![diagram][image]\n\n[image]: a.png",
+    "A \\(x\\), \\<42 and \\#topic",
+    "<details>\n<summary>Example</summary>\n\n```html\n</details>\n```\n\nHidden.\n\n</details>",
+    "Mock threshold <42 units\n\nMarker <7\n\nUse <mock-key>\n\nMode <mode alpha/beta>",
+    "[Getting started](<docs/Getting started.md>)\n\n[outer [inner]](<docs/My file.md>)",
+    "It costs $5 and then $10 total.",
+    "---\npattern: \"](\"\n---\n\nBody",
+  ])("finds nothing in %j", (source) => {
+    expect(findRichMarkdownBlockers(source)).toEqual([]);
   });
 
   it("opens internal links that carry a text fragment or a stray percent sign", () => {

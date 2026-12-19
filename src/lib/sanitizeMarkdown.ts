@@ -1,7 +1,8 @@
 import type { Nodes, Parents } from "mdast";
-import { maskSupportedRichMarkup } from "./markdown";
+import { unsupportedHtml } from "./githubMarkdown";
 import { createMarkdownParser, type MarkdownParser } from "./markdownParser";
-import { markdownCodeRanges } from "./mdxCompatibility";
+import { markdownCodeRanges, markupRanges } from "./mdxCompatibility";
+import { maskReferenceDefinitions } from "./referenceMarkdown";
 import {
   isSafeRichHtmlImageSrc,
   isSafeRichHtmlLinkHref,
@@ -33,8 +34,6 @@ const SUBSCRIPT = digits("₀₁₂₃₄₅₆₇₈₉₊₋");
 
 const TAG =
   /<(\/?)([a-z][a-z0-9]*)((?:\s+[a-z_:@][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/gi;
-const AUTOLINK =
-  /<((?:https?:\/\/|mailto:|tel:)[^<>\s]+|[^<>\s@:/]+@[^<>\s@]+)>/gi;
 
 interface Tag {
   start: number;
@@ -353,28 +352,9 @@ function columnCount(line: string): number {
 
 function removeMarkup(markdown: string, parse: MarkdownParser): string {
   if (!markdown.includes("<")) return markdown;
-  const masked = maskSupportedRichMarkup(markdown, parse);
+  const masked = maskSupportedMarkup(markdown, parse);
   const isCode = codeLookup(markdown, parse);
   const edits: Edit[] = [];
-  for (const match of masked.matchAll(AUTOLINK)) {
-    const target = match[1];
-    if (
-      isCode(match.index) ||
-      isLinkDestination(markdown, match.index) ||
-      /[()[\]]/.test(target)
-    ) {
-      continue;
-    }
-    const href = /^(?:https?|mailto|tel):/i.test(target)
-      ? target
-      : `mailto:${target}`;
-    edits.push({
-      start: match.index,
-      end: match.index + match[0].length,
-      text: `[${target}](${href})`,
-    });
-  }
-
   const open: Tag[] = [];
   for (const match of masked.matchAll(TAG)) {
     if (isCode(match.index) || isLinkDestination(markdown, match.index)) {
@@ -408,6 +388,16 @@ function removeMarkup(markdown: string, parse: MarkdownParser): string {
     if (isRemovable(tag)) edits.push({ ...tag, text: "" });
   }
   return applyEdits(markdown, edits);
+}
+
+/** Blanks the HTML and link definitions that Rich mode can show, keeping offsets. */
+function maskSupportedMarkup(markdown: string, parse: MarkdownParser): string {
+  const root = parse(markdown);
+  const unsupported = new Set(unsupportedHtml(root).map(({ node }) => startOf(node)));
+  const masked = maskReferenceDefinitions(markdown, parse);
+  return applyEdits(masked, markupRanges(root)
+    .filter(([start]) => !unsupported.has(start))
+    .map(([start, end]) => ({ start, end, text: masked.slice(start, end).replace(/[^\r\n]/g, " ") })));
 }
 
 /** Whether an angle bracket wraps a link target, as in `[text](<a b.md>)`. */

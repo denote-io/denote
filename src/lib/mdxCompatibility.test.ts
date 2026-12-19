@@ -1,10 +1,7 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { toMarkdown } from "mdast-util-to-markdown";
 import { describe, expect, it } from "vitest";
-import {
-  hasIncompleteStandardMarkdownAngle,
-  restoreStandardMarkdownAngles,
-} from "./mdxCompatibility";
+import { restoreStandardMarkdownAngles } from "./mdxCompatibility";
 
 function parse(markdown: string) {
   return fromMarkdown(markdown);
@@ -27,10 +24,12 @@ describe("MDX standard Markdown compatibility", () => {
     ).not.toThrow();
   });
 
-  it("detects only unfinished angle tokens outside code", () => {
-    expect(hasIncompleteStandardMarkdownAngle("Type <a")).toBe(true);
-    expect(hasIncompleteStandardMarkdownAngle("Type <a>")).toBe(false);
-    expect(hasIncompleteStandardMarkdownAngle("`Type <a`")).toBe(false);
+  it("keeps the escape of text that would turn into a tag or a link", () => {
+    for (const source of ["New \\<kbd>", "New \\<https://example.test>", "New \\<a"]) {
+      expect(restoreStandardMarkdownAngles(source, "Before"), source).toBe(source);
+    }
+    expect(restoreStandardMarkdownAngles("Kept \\<tag\\>", "Kept \\<tag\\>")).toBe("Kept \\<tag\\>");
+    expect(restoreStandardMarkdownAngles("`\\<42` and <kbd>\\<42</kbd>", "<42")).toBe("`\\<42` and <kbd><42</kbd>");
   });
 
   it("preserves formatting and soft continuations on angle-leading lines", () => {

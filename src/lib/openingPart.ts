@@ -29,8 +29,8 @@ export function openingPart(source: string, root: Root): OpeningPart | null {
     lines += source.slice(start, next).split("\n").length - 1 + (end - start) / LINE_LENGTH;
     if (lines < OPENING_LINES || !LAST_BLOCKS.has(block.type) || !/\n[ \t]*\r?\n/.test(source.slice(end, next))) continue;
     const first = source.slice(0, end);
-    // A callout or an HTML element can end further on.
-    if (/^[ \t>]*:::|<(?!!-- \/?toc -->)/m.test(first)) return null;
+    // A callout or an HTML element can end further on, and so can the text of a footnote.
+    if (/^[ \t>]*:::|<(?!!-- \/?toc -->)|\[\^/m.test(first)) return null;
     const definitions = blocks.slice(index + 1).flatMap(({ type, position }) =>
       type === "definition" ? [source.slice(position?.start.offset, position?.end.offset)] : []);
     return { source: [first, ...definitions].join("\n\n"), end };

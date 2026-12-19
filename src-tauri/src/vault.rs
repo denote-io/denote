@@ -19,6 +19,7 @@ use walkdir::WalkDir;
 pub(crate) mod credentials;
 pub(crate) mod external;
 mod note_comments;
+mod plain_title;
 pub(crate) mod speech;
 pub use note_comments::{
     NoteCommentsDocument, NoteCommentsSnapshot, read_note_comments, save_note_comments,
@@ -3192,10 +3193,9 @@ fn document_title(path: &str, content: &str) -> String {
         .lines()
         .find_map(|line| {
             line.strip_prefix("# ")
-                .map(str::trim)
+                .map(|heading| plain_title::plain_title(heading, content))
                 .filter(|title| !title.is_empty())
         })
-        .map(str::to_string)
         .unwrap_or_else(|| {
             Path::new(path)
                 .file_stem()

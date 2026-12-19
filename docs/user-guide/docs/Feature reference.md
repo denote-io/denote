@@ -154,12 +154,20 @@ more detail and examples.
   as a real line-leading blockquote.
 - Treat angle-bracket comparisons, hearts, and placeholders in `.md` as standard
   Markdown text; keep `.mdx` and `.jsx` as non-executing JSX-highlighted source.
-- Clean up stray backslashes and HTML tags that keep a note in Source with
+- Show the Markdown and HTML that GitHub renders, including footnotes, aligned
+  blocks, tables, images with sizes, and text tags such as `<kbd>`. Untouched
+  syntax stays the same in the source.
+- Show syntax that Rich view does not support as source, without moving the rest
+  of the note to Source.
+- Clean up stray backslashes and unsupported HTML tags with
   **Sanitize**, which saves only a result Rich view can read.
 - Render canonical `<!-- toc -->` / `<!-- /toc -->` link lists as tables of
   contents and preserve their generator markers across Rich and Source edits.
-- Render safe `<details>` / `<summary>` disclosure blocks with Markdown content.
-- Render `>![info]`, `>![warning]`, and `>![danger]` as callout boxes.
+- Render safe `<details>` / `<summary>` disclosure blocks with Markdown content
+  and formatted summaries.
+- Render GitHub alerts and `>![info]`, `>![warning]`, and `>![danger]` as callout
+  boxes.
+- List notes by their first heading without its formatting.
 - Copy rich-mode fenced code blocks from their inline **Copy** button.
 - Highlight supported programming and markup files from one built-in filename
   and extension registry.
@@ -188,8 +196,8 @@ more detail and examples.
 - Fall back to readable plain text for unknown identifiers, extensions, or
   grammar-load failures.
 - Preserve mixed Unicode scripts and emoji in one file.
-- Open unsupported rich syntax such as MDX, other raw HTML, footnotes, math,
-  reference definitions, and escaped hashtags in locked source mode for safety.
+- Open MDX files and math blocks that Rich view cannot read in locked source
+  mode for safety.
 - Report Markdown parser line/column details, highlight the failing source
   position, and expose **Navigate to error** without changing the saved mode.
 

@@ -120,10 +120,13 @@ or return to the Denote window to pick up outside changes.
 ## A note opens as source only
 
 Denote shows the reason and line above the source, for example **Source only:
-a footnote on line 12**. Rich view would lose or change that syntax, so the note
-stays editable as Markdown. Remove or rewrite the named syntax to use Rich view.
+a math block on line 12**. Rich view cannot read that syntax, so the note stays
+editable as Markdown. Remove or rewrite the named syntax to use Rich view.
 
-Select **Sanitize** next to the message to clean the note up. It:
+A note can also open in Rich view with one part shown as source, such as a tag
+that Denote does not support. Edit that part in Source.
+
+In both cases, select **Sanitize** in the toolbar to clean the note up. It:
 
 - removes stray backslashes before punctuation, so `\[word]\(url)` is a link again
 - turns character codes such as `&#xA;` and `&#x20;` back into line breaks and
@@ -132,11 +135,12 @@ Select **Sanitize** next to the message to clean the note up. It:
   `**# Title**` into a heading
 - repairs table rows whose `|` separators were escaped, and keeps a `\|` that is
   a literal pipe inside a cell
-- turns simple HTML, such as bold, italic, links, images, headings, and line
-  breaks, into Markdown
-- removes other text tags, such as `<u>`, and keeps their text
+- turns unsupported uses of simple HTML, such as bold, italic, links, images,
+  headings, and line breaks, into Markdown
+- removes other unsupported text tags, such as `<font>`, and keeps their text
 
-Code and frontmatter stay as they are. Sanitize never runs by itself. Denote
+Code, frontmatter, and [HTML that Rich view shows](<Writing and formatting.md#what-rich-mode-shows>)
+stay as they are. Sanitize never runs by itself. Denote
 saves the result only if Rich view can read it. Otherwise it names the line that
 is still in the way: **Reset file** brings the note back, **Keep changes** saves
 the partial result, and editing the note also keeps it. Closing the note without

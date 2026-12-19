@@ -609,13 +609,22 @@ repository.
 ### Callouts
 
 Callouts are tonal boxes inside the document. Semantic color appears in the
-border and low-chroma background; body text keeps normal reading contrast.
+border and low-chroma background; body text keeps normal reading contrast. Each
+GitHub alert type has its own color and a text label, so color is never the only
+difference.
+
+### GitHub HTML and footnotes
+
+Supported HTML uses the same typography as Markdown. `kbd` looks like a key and
+`mark` uses the highlight color. Syntax that Rich mode does not support appears
+in the code font on a quiet surface, so it reads as source and not as an error.
+Footnotes follow the text in a smaller size, each with a link back.
 
 ### Generated tables of contents
 
 Canonical comment-delimited TOCs render as tables of contents with ordinary
 nested links. Marker comments stay invisible in Rich mode but remain present in
-Source and saved Markdown. Other comments do not receive this exception.
+Source and saved Markdown. Other comments are invisible in the same way.
 
 ### Disclosure sections
 

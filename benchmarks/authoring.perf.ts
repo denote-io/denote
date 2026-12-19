@@ -54,21 +54,21 @@ async function selectRichText(page: Page, phrase: string) {
   }).toPass({ timeout: 5000 });
 }
 
-test("Sanitize opens a source-only note in Rich and resets one it cannot clean", async ({ page }) => {
+test("Sanitize cleans a note for Rich and resets one it cannot clean", async ({ page }) => {
   const note = () => page.evaluate(() => window.__DENOTE_AUTHORING__.documents["Authoring.md"]);
-  const messy = "\\- A <u>synthetic</u> item\n\n\\*\\*Bold\\*\\* words\n\nText[^1]\n";
+  const messy = "\\- A <font>synthetic</font> item\n\n\\*\\*Bold\\*\\* words\n\nText\n\n$$\n1\n\n2\n$$\n";
   await page.evaluate((source) => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = source; }, messy);
   await page.getByRole("button", { name: "Authoring.md", exact: true }).click();
   await page.getByRole("button", { name: "Sanitize", exact: true }).click();
   const result = page.getByRole("region", { name: "Sanitize result for Authoring.md" });
-  await expect(result).toContainText("Line 5 contains a footnote.");
+  await expect(result).toContainText("Line 7 contains a math block.");
   await expect(page.locator(".cm-content:visible")).toContainText("**Bold** words");
   await result.getByRole("button", { name: "Reset file" }).click();
   await expect(result).toBeHidden();
-  await expect(page.locator(".cm-content:visible")).toContainText("<u>synthetic</u>");
+  await expect(page.locator(".cm-content:visible")).toContainText("<font>synthetic</font>");
   expect(await note()).toBe(messy);
 
-  await page.locator(".cm-content:visible").fill(messy.replace("[^1]", ""));
+  await page.locator(".cm-content:visible").fill(messy.replace(/\n\$\$[^]*/, ""));
   await page.getByRole("button", { name: "Sanitize", exact: true }).click();
   await expect(page.locator(".denote-editor-content:visible strong")).toHaveText("Bold");
   await expect.poll(note).toBe("- A synthetic item\n\n**Bold** words\n\nText\n");
@@ -100,6 +100,15 @@ test("Shift selects a range of notes and deletes them after one confirmation", a
   await dialog.getByRole("button", { name: "Move to trash", exact: true }).click();
   await expect(rows).toHaveCount(total - 2);
   await expect(page.locator(".file-tree")).toBeVisible();
+});
+
+test("Rich tables follow the alignment of their columns", async ({ page }) => {
+  await page.evaluate(() => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = "| A | B | C |\n| - | -: | :-: |\n| x | y | z |\n"; });
+  await page.getByRole("button", { name: "Authoring.md", exact: true }).click();
+  for (const [text, alignment] of [["x", /left|start/], ["y", /right|end/], ["z", /center/]] as const) {
+    await expect(page.locator(".denote-editor-content:visible td").filter({ hasText: new RegExp(`^${text}$`) }))
+      .toHaveCSS("text-align", alignment);
+  }
 });
 
 test("Rich edits and autosave preserve literal equals signs, trailing spaces, tabs, and hard breaks", async ({ page }) => {

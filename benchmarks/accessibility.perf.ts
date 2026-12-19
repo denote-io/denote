@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
 import { assertValidPluginCatalogEntry } from "@denote/plugin-sdk";
@@ -106,6 +107,24 @@ test("startup safe mode keeps approved code stopped while core editing and recov
   await audit(page, info, "Safe-mode recovery", ".editor-settings-dialog");
   expect(await page.evaluate(() => window.__DENOTE_BENCHMARK__.unexpectedCommands)).toEqual([]);
 });
+
+for (const theme of ["dark", "light"]) {
+  test(`GitHub HTML, alerts, and footnotes pass WCAG checks in ${theme}`, async ({ page }, info) => {
+    // The cells of a Markdown table are named by MDXEditor, not by Denote.
+    const source = readFileSync("src/lib/githubMarkdown.fixture.md", "utf8").replace(/^\|.*\n/gm, "") +
+      "\nAn <font>unsupported</font> tag.\n";
+    await page.addInitScript({ content:
+      `localStorage.setItem(${JSON.stringify(THEME_STORAGE_KEY)}, ${JSON.stringify(theme)}); window.__DENOTE_SMALL_TREE__ = true; window.__DENOTE_REMOTE_IMAGE_NOTE__ = ${JSON.stringify(source)};\n${fixture}` });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Small.md", exact: true }).click();
+    const rich = page.getByRole("textbox", { name: "editable markdown", exact: true });
+    await expect(rich.locator("kbd").first()).toHaveText("Ctrl");
+    await audit(page, info, "GitHub syntax");
+    await expect(rich.locator("td", { hasText: "3" })).toHaveCSS("text-align", /right$/);
+    await expect(rich.locator("td", { hasText: "Apples" })).toHaveCSS("text-align", "left");
+    expect(await page.evaluate(() => window.__DENOTE_BENCHMARK__.saves)).toEqual([]);
+  });
+}
 
 test("remote image requests require explicit opt-in and revocation survives restart without editing source", async ({ page }) => {
   const requests: string[] = [];

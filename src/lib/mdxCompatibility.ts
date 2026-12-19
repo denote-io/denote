@@ -1,11 +1,8 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
-import type { MarkdownParser } from "./markdownParser";
+import type { Nodes } from "mdast";
+import htmlTagNames from "./htmlTagNames.json";
+import { parseMarkdown, type MarkdownParser } from "./markdownParser";
 
-const HTML_TAG_NAMES = new Set(
-  "a abbr acronym address applet area article aside audio b base basefont bdi bdo bgsound big blink blockquote body br button canvas caption center cite code col colgroup command content data datalist dd del details dfn dialog dir div dl dt element em embed fencedframe fieldset figcaption figure font footer form frame frameset h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe image img input ins kbd keygen label legend li link listing main map mark marquee math menu menuitem meta meter multicol nav nextid nobr noembed noframes noscript object ol optgroup option output p param picture plaintext portal pre progress q rb rp rt rtc ruby s samp script search section select shadow slot small source spacer span strike strong style sub summary sup svg table tbody td template textarea tfoot th thead time title tr track tt u ul var video wbr xmp".split(
-    " ",
-  ),
-);
+const HTML_TAG_NAMES = new Set(htmlTagNames);
 
 type AngleKind = "autolink" | "component" | "html" | "literal";
 
@@ -35,29 +32,11 @@ export function isRichSafeStandardMarkdownAngle(value: string): boolean {
   return kind === "literal" && safeBody;
 }
 
-export function hasIncompleteStandardMarkdownAngle(
-  markdown: string,
-): boolean {
-  if (!markdown.includes("<")) return false;
-  const matches = markdown.matchAll(/<\/?[A-Za-z][^<>\n]*(?=\r?$)/gm);
-  let current = matches.next();
-  if (current.done) return false;
-  const protectedIndex = createRangeIndex(markdownCodeRanges(markdown));
-  do {
-    const match = current.value;
-    const start = match.index ?? 0;
-    if (!rangeContains(protectedIndex, start, start + match[0].length)) {
-      return true;
-    }
-    current = matches.next();
-  } while (!current.done);
-  return false;
-}
-
+/** Removes the escapes that the serializer adds before text such as `<placeholder>`. */
 export function restoreStandardMarkdownAngles(
   markdown: string,
   originalMarkdown: string,
-  parse: MarkdownParser = fromMarkdown,
+  parse: MarkdownParser = parseMarkdown,
 ): string {
   const originalCounts = new Map<string, number[]>();
   for (const occurrence of markdownAngleOccurrences(originalMarkdown, parse)) {
@@ -67,29 +46,20 @@ export function restoreStandardMarkdownAngles(
   }
   let restored = "";
   let cursor = 0;
-  for (const occurrence of markdownAngleOccurrences(markdown, parse)) {
-    const counts = originalCounts.get(occurrence.token);
-    let slashCount: number;
-    if (counts && counts.length > 0) {
-      const previousSlashCount = counts.shift()!;
-      const expectedSerializedCount = previousSlashCount + 1;
-      slashCount = Math.max(
-        0,
-        previousSlashCount +
-          occurrence.slashCount -
-          expectedSerializedCount,
-      );
-    } else {
-      slashCount =
-        occurrence.slashCount % 2 === 1
-          ? occurrence.slashCount - 1
-          : occurrence.slashCount;
-    }
-    restored += markdown.slice(cursor, occurrence.slashStart);
-    restored += "\\".repeat(slashCount);
-    cursor = occurrence.angleOffset;
+  for (const { angleOffset, slashCount, slashStart, token } of markdownAngleOccurrences(markdown, parse)) {
+    const original = originalCounts.get(token)?.shift();
+    const keepsEscape = original === undefined ? startsMarkup(token) : original % 2 === 1;
+    const removed = slashCount % 2 === 1 && !keepsEscape ? 1 : 0;
+    restored += markdown.slice(cursor, slashStart) + "\\".repeat(slashCount - removed);
+    cursor = angleOffset;
   }
   return restored + markdown.slice(cursor);
+}
+
+/** Whether new text would turn into a tag or a link without its escape. */
+function startsMarkup(token: string): boolean {
+  const kind = angleKind(angleBody(token));
+  return token.endsWith(">") ? kind !== "literal" : kind === "html";
 }
 
 interface MarkdownAngleOccurrence {
@@ -104,8 +74,10 @@ function markdownAngleOccurrences(
   parse: MarkdownParser,
 ): MarkdownAngleOccurrence[] {
   if (!/<(?!\!--)/.test(markdown)) return [];
-  const protectedRanges = markdownCodeRanges(markdown, parse);
-  const protectedRangeIndex = createRangeIndex(protectedRanges);
+  const protectedRangeIndex = createRangeIndex([
+    ...markdownCodeRanges(markdown, parse),
+    ...markupRanges(parse(markdown)),
+  ]);
   const occurrences: MarkdownAngleOccurrence[] = [];
   let lineStart = 0;
   while (lineStart < markdown.length) {
@@ -143,7 +115,7 @@ function markdownAngleOccurrences(
         slashStart,
         angleOffset,
         slashCount: angleOffset - slashStart,
-        token: markdown.slice(angleOffset, tokenEnd) || "<",
+        token: markdown.slice(angleOffset, tokenEnd).replace(/\\>$/, ">"),
       });
       searchOffset = Math.max(angleOffset + 1, tokenEnd);
     }
@@ -152,12 +124,12 @@ function markdownAngleOccurrences(
   return occurrences;
 }
 
-interface RangeIndex {
+export interface RangeIndex {
   starts: number[];
   maxEnds: number[];
 }
 
-function createRangeIndex(ranges: Array<[number, number]>): RangeIndex {
+export function createRangeIndex(ranges: Array<[number, number]>): RangeIndex {
   const sorted = [...ranges].sort(
     (left, right) => left[0] - right[0] || right[1] - left[1],
   );
@@ -172,7 +144,7 @@ function createRangeIndex(ranges: Array<[number, number]>): RangeIndex {
   return { starts, maxEnds };
 }
 
-function rangeContains(
+export function rangeContains(
   index: RangeIndex,
   start: number,
   end: number,
@@ -226,7 +198,7 @@ function isNameStart(code: number): boolean {
 /** Code blocks, inline code, and leading frontmatter. */
 export function markdownCodeRanges(
   markdown: string,
-  parse: MarkdownParser = fromMarkdown,
+  parse: MarkdownParser = parseMarkdown,
 ): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   const frontmatter = markdown.match(
@@ -248,21 +220,34 @@ export function markdownCodeRanges(
   return ranges;
 }
 
-interface PositionedMarkdownNode {
-  type: string;
-  children?: PositionedMarkdownNode[];
-  position?: {
-    start: { offset?: number };
-    end: { offset?: number };
-  };
+/** HTML and links in angle brackets, which are not text. */
+export function markupRanges(root: Nodes): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  visitMarkdown(root, (node) => {
+    if (!node.position) return;
+    const { start, end } = node.position;
+    if (node.type === "html" ? !isRichSafeStandardMarkdownAngle(node.value.trim()) : isAutolink(node)) {
+      ranges.push([start.offset!, end.offset!]);
+    }
+  });
+  return ranges;
 }
 
-function visitMarkdown(
-  node: PositionedMarkdownNode,
-  callback: (node: PositionedMarkdownNode) => void,
-) {
-  callback(node);
-  for (const child of node.children ?? []) {
-    visitMarkdown(child, callback);
-  }
+/** Whether a link was written as `<https://example.test>`. */
+export function isAutolink(node: Nodes): boolean {
+  if (node.type !== "link" || node.children.length !== 1 || !node.position) return false;
+  const [text] = node.children;
+  const { start, end } = node.position;
+  return text.type === "text" && end.offset! - start.offset! === text.value.length + 2 &&
+    autolinkText(node.url, text.value);
+}
+
+/** Whether a link with this text can be written in angle brackets. */
+export function autolinkText(url: string, text: string): boolean {
+  return url === text || url === `mailto:${text}`;
+}
+
+export function visitMarkdown(node: Nodes, visit: (node: Nodes) => void) {
+  visit(node);
+  if ("children" in node) for (const child of node.children) visitMarkdown(child, visit);
 }

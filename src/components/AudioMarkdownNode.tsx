@@ -1,10 +1,10 @@
 import { addExportVisitor$, addImportVisitor$, addLexicalNode$, realmPlugin, type LexicalExportVisitor, type MdastImportVisitor } from "@mdxeditor/editor";
 import { $applyNodeReplacement, $isElementNode, DecoratorNode, type LexicalNode, type NodeKey, type SerializedLexicalNode } from "lexical";
-import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Html, Link, Nodes } from "mdast";
 import { createContext, useContext, type ReactNode } from "react";
 import { localAudioLink, type SpeechAudioBinding } from "../lib/speech";
 import { AudioPlayback } from "./AudioPlayback";
+import { parseMarkdown } from "../lib/markdownParser";
 import "./SensitiveTools.css";
 
 export const AudioRenderContext = createContext<SpeechAudioBinding | undefined>(undefined);
@@ -24,7 +24,7 @@ export class AudioLinkNode extends DecoratorNode<ReactNode> {
   static importJSON(node: SerializedLexicalNode & Record<string, unknown>) {
     if (typeof node.raw !== "string" || typeof node.href !== "string" || !localAudioLink(node.href) ||
         typeof node.label !== "string" || node.raw.length > 65536) throw new Error("Invalid portable audio link.");
-    const root = fromMarkdown(node.raw);
+    const root = parseMarkdown(node.raw);
     const paragraph = root.children[0];
     const link = paragraph?.type === "paragraph" ? paragraph.children[0] : null;
     if (root.children.length !== 1 || paragraph?.type !== "paragraph" || paragraph.children.length !== 1 ||
@@ -85,7 +85,7 @@ export const audioMarkdownPlugin = realmPlugin<{ source: () => string }>({
           const prose = /^---(?:\r\n|\n|\r)/.test(source)
             ? source.replace(/^---(?:\r\n|\n|\r)[\s\S]*?^---(?:\r\n|\n|\r|$)/m, (value) => value.replace(/[^\r\n]/g, " "))
             : source;
-          visit(fromMarkdown(prose));
+          visit(parseMarkdown(prose));
         }
         previousOffset = offset;
         const index = records.findIndex((record, index) => index >= cursor && record.href === mdastNode.url &&

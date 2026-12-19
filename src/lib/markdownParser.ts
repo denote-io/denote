@@ -1,7 +1,16 @@
+import type { Definition, FootnoteDefinition, Nodes, Root, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import type { Definition, Nodes, Root, RootContent } from "mdast";
+import { gfmFootnoteFromMarkdown } from "mdast-util-gfm-footnote";
+import { gfmFootnote } from "micromark-extension-gfm-footnote";
 
 export type MarkdownParser = (source: string) => Root;
+
+const FOOTNOTES = { extensions: [gfmFootnote()], mdastExtensions: [gfmFootnoteFromMarkdown()] };
+
+/** Without footnotes, `[^1]: Text` would be read as the target of a link. */
+export function parseMarkdown(source: string): Root {
+  return fromMarkdown(source, FOOTNOTES);
+}
 
 const MIN_INCREMENTAL_LENGTH = 16 * 1024;
 const MAX_RETAINED_TREES = 4;
@@ -17,7 +26,7 @@ export class MarkdownParseHistory {
 
   parse(source: string): Root {
     // Short fragments, such as a TOC body, share this parser with their note.
-    if (source.length < MIN_INCREMENTAL_LENGTH) return fromMarkdown(source);
+    if (source.length < MIN_INCREMENTAL_LENGTH) return parseMarkdown(source);
     const exact = this.entries.find((entry) => entry.source === source);
     if (exact) {
       this.retain(exact);
@@ -34,8 +43,8 @@ export class MarkdownParseHistory {
     }
     const root =
       (base && change && changeSize(change) < source.length / 4
-        ? reparseChangedBlocks(base.source, base.root, source, change, fromMarkdown)?.root
-        : base && reparseDistantChanges(base.source, base.root, source)) ?? fromMarkdown(source);
+        ? reparseChangedBlocks(base.source, base.root, source, change, parseMarkdown)?.root
+        : base && reparseDistantChanges(base.source, base.root, source)) ?? parseMarkdown(source);
     this.retain({ source, root });
     return root;
   }
@@ -58,7 +67,7 @@ export function createMarkdownParser(history?: MarkdownParseHistory): MarkdownPa
   return (source) => {
     const existing = roots.get(source);
     if (existing) return existing;
-    const root = history ? history.parse(source) : fromMarkdown(source);
+    const root = history ? history.parse(source) : parseMarkdown(source);
     roots.set(source, root);
     return root;
   };
@@ -105,7 +114,7 @@ function reparseDistantChanges(previous: string, previousRoot: Root, source: str
   let root: Root | undefined = previousRoot;
   let text = previous;
   for (const next of steps) {
-    root = reparseChangedBlocks(text, root, next, textChange(text, next), fromMarkdown)?.root;
+    root = reparseChangedBlocks(text, root, next, textChange(text, next), parseMarkdown)?.root;
     if (!root) return null;
     text = next;
   }
@@ -166,9 +175,9 @@ export function reparseBlocks(
 /**
  * A top-level block after a blank line starts with no open container, so the
  * parser state there does not depend on earlier text. That makes it safe to
- * reparse between two such blocks. Link definitions are the one document-wide
- * input: they are prepended to the slice, and any change to them returns null
- * so the caller parses the whole document.
+ * reparse between two such blocks. Link and footnote definitions are the one
+ * document-wide input: they are prepended to the slice, and any change to them
+ * returns null so the caller parses the whole document.
  */
 function reparseChangedBlocks(
   previousSource: string,
@@ -202,9 +211,13 @@ function reparseChangedBlocks(
   const definitions = collectDefinitions(previousRoot);
   if (!definitions) return null;
   const prefix = definitions.length
-    ? `${definitions.map((node) => previousSource.slice(startOffset(node), endOffset(node))).join("\n")}\n\n`
+    ? `${definitions.map((node) => definitionSource(previousSource, node)).join("\n\n")}\n\n`
     : "";
   const sliceStart = first === 0 ? 0 : lineStart(blocks[first]);
+  // Indented text would continue the footnote before it.
+  if (definitions[definitions.length - 1]?.type === "footnoteDefinition" && /^[ \t]/.test(source.slice(sliceStart))) {
+    return null;
+  }
   const shift = source.length - previousSource.length;
   const resumed = blocks[resume];
   const sliceEnd = resumed ? endOffset(resumed) + shift : source.length;
@@ -212,7 +225,8 @@ function reparseChangedBlocks(
   if (
     parsed.children.length < definitions.length ||
     parsed.children.slice(0, definitions.length).some((node, index) =>
-      node.type !== "definition" || node.identifier !== definitions[index].identifier)
+      node.type !== definitions[index].type || !("identifier" in node) ||
+        node.identifier !== definitions[index].identifier)
   ) {
     return null;
   }
@@ -252,19 +266,30 @@ function reparseChangedBlocks(
   };
 }
 
-function collectDefinitions(root: Root): Definition[] | null {
-  const definitions: Definition[] = [];
+type AnyDefinition = Definition | FootnoteDefinition;
+
+function collectDefinitions(root: Root): AnyDefinition[] | null {
+  const definitions: AnyDefinition[] = [];
   for (const node of root.children) {
-    if (node.type === "definition") definitions.push(node);
-    else if (nestedDefinitions([node]).length > 0) return null;
+    const isDefinition = node.type === "definition" || node.type === "footnoteDefinition";
+    if (isDefinition) definitions.push(node);
+    if (nestedDefinitions([node]).length > (isDefinition ? 1 : 0)) return null;
   }
   return definitions;
+}
+
+/** A reference only needs to find its footnote, not what that says. */
+function definitionSource(source: string, node: AnyDefinition): string {
+  const text = source.slice(startOffset(node), endOffset(node));
+  return node.type === "definition" ? text : `${/^\[(?:[^\]\\]|\\.)*\]:/.exec(text)![0]} x`;
 }
 
 function nestedDefinitions(nodes: readonly Nodes[]): string[] {
   return nodes.flatMap((node): string[] =>
     node.type === "definition"
       ? [node.identifier]
+      : node.type === "footnoteDefinition"
+        ? [`^${node.identifier}`, ...nestedDefinitions(node.children)]
       : node.type === "blockquote" || node.type === "list" || node.type === "listItem"
         ? nestedDefinitions(node.children)
         : []);

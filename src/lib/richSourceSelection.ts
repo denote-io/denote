@@ -4,7 +4,9 @@ import { emojiSourceProjection, type EmojiSourceSnapshot } from "./emoji";
 export function richSourceTextMap(source: string, snapshot?: EmojiSourceSnapshot) {
   const projection = emojiSourceProjection(source, snapshot);
   const positions = new Map<string, { start: number; length: number }>();
-  const nodes = $getRoot().getAllTextNodes().filter((node) => node.getTextContent() !== "");
+  // A summary is HTML in the source, where its text is not Markdown text.
+  const nodes = $getRoot().getAllTextNodes().filter((node) => node.getTextContent() !== "" &&
+    !node.getParents().some((parent) => parent.getType() === "html-summary"));
   let cursor = 0;
   for (const node of nodes) {
     const text = node.getTextContent();

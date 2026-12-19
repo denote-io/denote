@@ -1,19 +1,14 @@
 import {
-  $createGenericHTMLNode,
-  $isDirectiveNode,
-  AdmonitionDirectiveDescriptor,
   addExportVisitor$,
   addImportVisitor$,
   addToMarkdownExtension$,
   BlockTypeSelect,
   BoldItalicUnderlineToggles,
-  ChangeAdmonitionType,
   CodeToggle,
   type CodeBlockEditorDescriptor,
   ConditionalContents,
   DiffSourceToggleWrapper,
   HighlightToggle,
-  InsertAdmonition,
   InsertCodeBlock,
   InsertFrontmatter,
   InsertImage,
@@ -53,11 +48,10 @@ import { EditorView } from "@codemirror/view";
 import {
   $createParagraphNode,
   $createTextNode,
-  $isElementNode,
   $isRootNode,
 } from "lexical";
 import { Link2 } from "lucide-react";
-import type { Html, Paragraph, Parent } from "mdast";
+import type { Html } from "mdast";
 import { defaultHandlers, type Unsafe } from "mdast-util-to-markdown";
 import {
   forwardRef,
@@ -71,10 +65,9 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  SafeRichHtmlRenderProvider,
-  safeRichHtmlPlugin,
-} from "./SafeRichHtmlNode";
+import { $isCallout, calloutDescriptor, ChangeCalloutType, InsertCallout } from "./Callouts";
+import { githubMarkdownPlugin } from "./GitHubMarkdownNodes";
+import { SafeRichHtmlRenderProvider } from "./SafeHtml";
 import {
   DenoteCodeBlockEditor,
   DenoteCodeBlockEditorSettingsProvider,
@@ -107,27 +100,23 @@ import {
   locateMarkdownError,
   type MarkdownErrorLocation,
 } from "../lib/markdownErrors";
+import { restoreStandardMarkdownAngles } from "../lib/mdxCompatibility";
 import {
-  hasIncompleteStandardMarkdownAngle,
-  restoreStandardMarkdownAngles,
-} from "../lib/mdxCompatibility";
-import {
-  applyTocMarkerViewChange,
-  captureTocMarkers,
   captureThematicBreaks,
   captureMarkdownBoundaryWhitespace,
   directivesToCallouts,
-  findRichMarkdownBlocker,
-  hasSupportedDetailsMarkdown,
+  findGeneratedTocs,
+  findRichMarkdownBlockers,
   markdownEditorSource,
   nextHeadingSlug,
   normalizeBareSpaceLinkDestinations,
   recoverMarkdownLinkTarget,
-  restoreRichTextTagSyntax,
   restoreRichTextLiteralPunctuation,
   restoreRichTextBoundarySpaces,
   restoreMarkdownBoundaryWhitespace,
   restoreThematicBreaks,
+  UNSUPPORTED_HTML,
+  type GeneratedToc,
 } from "../lib/markdown";
 import type { MarkdownViewMode } from "../lib/markdownView";
 import {
@@ -240,24 +229,10 @@ const viewModePreferencePlugin = realmPlugin<{
   },
 });
 
-const standardMarkdownHtmlVisitor: MdastImportVisitor<Html> = {
+/** Shows text in angle brackets that is no HTML, such as `<placeholder>`. */
+const literalAngleVisitor: MdastImportVisitor<Html> = {
   testNode: "html",
   visitNode({ mdastNode, actions, lexicalParent }) {
-    const value = mdastNode.value.trim();
-    if (/^<!-- \/?toc -->$/.test(value)) {
-      return;
-    }
-    const summary = /^<summary>([^<>\r\n]*)<\/summary>$/.exec(value);
-    if (summary) {
-      const summaryNode = $createGenericHTMLNode(
-        "summary",
-        "mdxJsxFlowElement",
-        [],
-      );
-      summaryNode.append($createTextNode(summary[1]));
-      actions.addAndStepInto(summaryNode);
-      return;
-    }
     const text = $createTextNode(mdastNode.value);
     text.setFormat(actions.getParentFormatting());
     const style = actions.getParentStyle();
@@ -271,43 +246,6 @@ const standardMarkdownHtmlVisitor: MdastImportVisitor<Html> = {
     }
   },
   priority: 100,
-};
-
-interface MdxSummaryElement {
-  type: "mdxJsxTextElement";
-  name: "summary";
-  attributes: [];
-  children: Parent["children"];
-}
-
-const detailsSummaryParagraphVisitor: MdastImportVisitor<Paragraph> = {
-  testNode(node) {
-    if (node.type !== "paragraph" || node.children.length !== 1) {
-      return false;
-    }
-    const child = node.children[0] as unknown as Partial<MdxSummaryElement>;
-    return (
-      child.type === "mdxJsxTextElement" &&
-      child.name === "summary" &&
-      Array.isArray(child.attributes) &&
-      child.attributes.length === 0 &&
-      Array.isArray(child.children)
-    );
-  },
-  visitNode({ mdastNode, actions, lexicalParent }) {
-    if (!$isElementNode(lexicalParent)) {
-      throw new Error("Summary must be imported into an element node.");
-    }
-    const summary = mdastNode.children[0] as unknown as MdxSummaryElement;
-    const summaryNode = $createGenericHTMLNode(
-      "summary",
-      "mdxJsxFlowElement",
-      [],
-    );
-    lexicalParent.append(summaryNode);
-    actions.visitChildren(summary as unknown as Parent, summaryNode);
-  },
-  priority: 200,
 };
 
 function withoutInlineDirectives<T extends {
@@ -337,10 +275,7 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
   init(realm) {
     const blockCache = new MarkdownBlockCache();
     realm.pub(addExportVisitor$, blockCache.visitor(() => realm.getValue(rootEditor$)));
-    realm.pub(addImportVisitor$, [
-      detailsSummaryParagraphVisitor,
-      standardMarkdownHtmlVisitor,
-    ]);
+    realm.pub(addImportVisitor$, literalAngleVisitor);
     realm.pub(
       addToMarkdownExtension$,
       {
@@ -361,6 +296,10 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
                   after: "(?:#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});",
                   inConstruct: rule.inConstruct,
                 };
+              }
+              // Only a real heading needs the escape. A tag at the start of a line does not.
+              if (rule.character === "#" && rule.atBreak) {
+                return { ...rule, after: "#{0,5}(?:[ \\t\\r\\n]|$)" };
               }
               if (rule.character === "=" && rule.atBreak) {
                 return {
@@ -477,7 +416,7 @@ export const MarkdownEditor = forwardRef<
   const boundaryWhitespaceRef = useRef<
     ReturnType<typeof captureMarkdownBoundaryWhitespace> | null
   >(null);
-  const tocMarkersRef = useRef<ReturnType<typeof captureTocMarkers> | null>(null);
+  const generatedTocs = useRef<GeneratedToc[]>([]);
   const thematicBreaksRef = useRef<ReturnType<typeof captureThematicBreaks> | null>(null);
   const referenceSnapshotCache = useRef<ReferenceMarkdownSnapshot | null>(null);
   const [parseHistory] = useState(() => new MarkdownParseHistory());
@@ -485,7 +424,7 @@ export const MarkdownEditor = forwardRef<
     source: string;
     analysis: ReturnType<typeof analyzeEditorMarkdown>;
   } | null>(null);
-  const { editorMarkdown, editorSource, richBlocker, renderDetails } =
+  const { editorMarkdown, editorSource, richBlockers } =
     useMemo(() => {
       const prepared = preparedAnalysis.current;
       preparedAnalysis.current = null;
@@ -495,18 +434,18 @@ export const MarkdownEditor = forwardRef<
         : analyzeEditorMarkdown(markdown, parse);
       if (boundaryWhitespaceRef.current === null) {
         boundaryWhitespaceRef.current = captureMarkdownBoundaryWhitespace(markdown);
-        tocMarkersRef.current = captureTocMarkers(markdown, parse);
+        generatedTocs.current = findGeneratedTocs(markdown, parse);
         thematicBreaksRef.current = captureThematicBreaks(markdown, parse);
         referenceSnapshotCache.current = captureReferenceMarkdown(analysis.editorSource, parse);
       }
       return analysis;
     }, [markdown]);
-  const detectedSourceOnly = richBlocker !== null;
-  const blockerReason = richBlocker?.reason;
-  const blockerLine = richBlocker?.line;
+  const sourceOnly = isSourceOnly(richBlockers);
+  const blockerReason = richBlockers[0]?.reason;
+  const blockerLine = richBlockers[0]?.line;
   const displayGuidesForceSource =
     hasEditorDisplayGuides(displaySettings);
-  const initialSourceOnly = useRef(detectedSourceOnly).current;
+  const initialSourceOnly = useRef(sourceOnly).current;
   const initialPreferredViewMode = useRef(preferredViewMode).current;
   const initialViewMode: MarkdownViewMode =
     projectSourceMode || initialSourceOnly || displayGuidesForceSource
@@ -517,7 +456,7 @@ export const MarkdownEditor = forwardRef<
     const references = referenceSnapshotCache.current;
     return {
       references,
-      part: initialViewMode === "rich-text" && !renderDetails && !authoring && !searchNavigation && references?.root
+      part: initialViewMode === "rich-text" && !authoring && !searchNavigation && references?.root
         ? openingPart(editorSource, references.root)
         : null,
     };
@@ -619,17 +558,12 @@ export const MarkdownEditor = forwardRef<
     if (lineBreakOf(next) !== sourceLineBreak) return false;
     const parse = createMarkdownParser(parseHistory);
     const analysis = analyzeEditorMarkdown(next, parse);
-    if (
-      (analysis.richBlocker === null) !== (richBlocker === null) ||
-      analysis.renderDetails !== renderDetails
-    ) {
-      return false;
-    }
+    if (isSourceOnly(analysis.richBlockers) !== sourceOnly) return false;
     const adopt = () => {
       emojiSourceRef.current = next;
       editorSourceRef.current = analysis.editorSource;
       boundaryWhitespaceRef.current = captureMarkdownBoundaryWhitespace(next);
-      tocMarkersRef.current = captureTocMarkers(next, parse);
+      generatedTocs.current = findGeneratedTocs(next, parse);
       thematicBreaksRef.current = captureThematicBreaks(next, parse);
       referenceSnapshotCache.current = captureReferenceMarkdown(analysis.editorSource, parse);
       preparedAnalysis.current = { source: next, analysis };
@@ -707,6 +641,30 @@ export const MarkdownEditor = forwardRef<
     }),
     emojiCompartment.of(emojiRef.current ? createEmojiSourceExtension(() => emojiRef.current) : []),
   ], [emojiCompartment, emojiSerialization]);
+  const writtenAsSource = useRef<{ serialized: string; markdown: string } | null>(null);
+  /** Writes what the Rich page holds the way the source does, so only an edit differs from it. */
+  const withoutSerializerStyle = (serialized: string, parse: MarkdownParser): string => {
+    const write = (value: string) => restoreRichTextLiteralPunctuation(
+      restoreStandardMarkdownAngles(
+        restoreThematicBreaks(directivesToCallouts(value), thematicBreaksRef.current!, parse),
+        emojiSourceRef.current,
+        parse,
+      ),
+      parse,
+      authoring?.styles() ? styledLiteralRanges : undefined,
+    );
+    const output = write(serialized);
+    const before = emojiSerialization.current;
+    if (!before || before.serialized.trim() === before.source.trim()) {
+      writtenAsSource.current = { serialized, markdown: output };
+      return output;
+    }
+    const previous = writtenAsSource.current?.serialized === before.serialized
+      ? writtenAsSource.current.markdown
+      : write(before.serialized);
+    writtenAsSource.current = { serialized, markdown: output };
+    return preserveRichSourceFormatting(output, { serialized: previous, source: before.source });
+  };
   const onLinkOpenRef = useRef(onLinkOpen);
   onLinkOpenRef.current = onLinkOpen;
   const callbacksRef = useRef({ onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported });
@@ -718,22 +676,13 @@ export const MarkdownEditor = forwardRef<
   const activeViewModeRef = useRef<MarkdownViewMode>(initialViewMode);
   const [activeViewMode, setActiveViewMode] =
     useState<MarkdownViewMode>(initialViewMode);
-  const desiredHtmlProcessing = renderDetails && !detectedSourceOnly;
-  const [htmlProcessing, setHtmlProcessing] = useState(
-    desiredHtmlProcessing,
-  );
   const realmInitialViewModeRef = useRef(initialViewMode);
   const realmInitialViewMode = realmInitialViewModeRef.current;
-  const sourceOnly =
-    detectedSourceOnly &&
-    !(
-      activeViewMode === "rich-text" &&
-      hasIncompleteStandardMarkdownAngle(markdown)
-    );
   const forceSource =
     projectSourceMode || sourceOnly || displayGuidesForceSource;
   const canSanitize =
-    sourceOnly && !projectSourceMode && !readOnly && onSanitize !== undefined;
+    (sourceOnly || richBlockers.some(({ reason }) => reason === UNSUPPORTED_HTML)) &&
+    !projectSourceMode && !readOnly && onSanitize !== undefined;
   const previousCommittedForceSource = useRef(forceSource);
   const [restorePreferredViewMode, setRestorePreferredViewMode] = useState(false);
   const clearPreferredViewModeRestoration = useCallback(
@@ -753,22 +702,6 @@ export const MarkdownEditor = forwardRef<
       setRestorePreferredViewMode(true);
     }
   }, [forceSource]);
-  useEffect(() => {
-    if (
-      activeViewMode === "rich-text" &&
-      htmlProcessing !== desiredHtmlProcessing
-    ) {
-      realmInitialViewModeRef.current = forceSource
-        ? "source"
-        : activeViewMode;
-      setHtmlProcessing(desiredHtmlProcessing);
-    }
-  }, [
-    activeViewMode,
-    desiredHtmlProcessing,
-    forceSource,
-    htmlProcessing,
-  ]);
   const sourceLock = useMemo(
     () =>
       projectSourceMode
@@ -897,7 +830,7 @@ export const MarkdownEditor = forwardRef<
       }),
       frontmatterPlugin(),
       directivesPlugin({
-        directiveDescriptors: [AdmonitionDirectiveDescriptor],
+        directiveDescriptors: [calloutDescriptor],
       }),
       containerDirectivesOnlyPlugin(),
       diffSourcePlugin({
@@ -912,7 +845,7 @@ export const MarkdownEditor = forwardRef<
           emojiSourceExtensions,
         ],
       }),
-      safeRichHtmlPlugin(),
+      githubMarkdownPlugin({ snapshot: referenceSnapshotRef }),
       referenceMarkdownPlugin({ snapshot: referenceSnapshotRef }),
       standardMarkdownCompatibilityPlugin(),
       markdownSourceMarkersPlugin({ source: () => editorSourceRef.current }),
@@ -962,16 +895,7 @@ export const MarkdownEditor = forwardRef<
               <span className="editor-source-mode-label">
                 {sourceLock.status}
               </span>
-              {canSanitize ? (
-                <button
-                  type="button"
-                  className="secondary-button editor-sanitize-button"
-                  title="Remove stray backslashes and unsupported HTML tags"
-                  onClick={() => callbacksRef.current.onSanitize?.()}
-                >
-                  Sanitize
-                </button>
-              ) : null}
+              {canSanitize ? <SanitizeButton onClick={() => callbacksRef.current.onSanitize?.()} /> : null}
               {emoji && emojiPickers.length > 0 ? (
                 <>
                   <Separator />
@@ -998,6 +922,7 @@ export const MarkdownEditor = forwardRef<
                 SourceToolbar={
                   <>
                     <UndoRedo />
+                    {canSanitize ? <SanitizeButton onClick={() => callbacksRef.current.onSanitize?.()} /> : null}
                     {emoji && emojiPickers.length > 0 ? (
                       <>
                         <Separator />
@@ -1017,23 +942,15 @@ export const MarkdownEditor = forwardRef<
                 <ConditionalContents
                   options={[
                     {
-                      when: (editor) => {
-                        const node = editor?.rootNode;
-                        return (
-                          $isDirectiveNode(node) &&
-                          ["note", "tip", "danger", "info", "caution"].includes(
-                            node.getMdastNode().name,
-                          )
-                        );
-                      },
-                      contents: () => <ChangeAdmonitionType />,
+                      when: (editor) => $isCallout(editor?.rootNode),
+                      contents: () => <ChangeCalloutType />,
                     },
                     { fallback: () => <BlockTypeSelect /> },
                   ]}
                 />
                 <BoldItalicUnderlineToggles />
                 <CodeToggle />
-                <StrikeThroughSupSubToggles options={["Strikethrough"]} />
+                <StrikeThroughSupSubToggles options={["Strikethrough", "Sub", "Sup"]} />
                 <HighlightToggle />
                 <Separator />
                 <ListsToggle options={["bullet", "number", "check"]} />
@@ -1043,8 +960,9 @@ export const MarkdownEditor = forwardRef<
                 <InsertCodeBlock />
                 <InsertTable />
                 <InsertThematicBreak />
-                <InsertAdmonition />
+                <InsertCallout />
                 <InsertFrontmatter />
+                {canSanitize ? <SanitizeButton onClick={() => callbacksRef.current.onSanitize?.()} /> : null}
                 {emoji && emojiPickers.length > 0 ? (
                   <>
                     <Separator />
@@ -1139,7 +1057,7 @@ export const MarkdownEditor = forwardRef<
     }
     applyTagPills(shell, tagColors, styledTagElements.current);
     applyHeadingAnchors(shell);
-    applyGeneratedTocPresentation(shell, tocMarkersRef.current!);
+    applyGeneratedTocPresentation(shell, generatedTocs.current);
     normalizeRenderedImageDimensions(shell);
     const observer = new MutationObserver((records) => {
       let headingsChanged = false;
@@ -1166,7 +1084,7 @@ export const MarkdownEditor = forwardRef<
       }
       applyTagPills(shell, tagColors, styledTagElements.current);
       if (headingsChanged) applyHeadingAnchors(shell);
-      if (listsChanged) applyGeneratedTocPresentation(shell, tocMarkersRef.current!);
+      if (listsChanged) applyGeneratedTocPresentation(shell, generatedTocs.current);
     });
 
     observer.observe(shell, {
@@ -1272,6 +1190,11 @@ export const MarkdownEditor = forwardRef<
         if (event.key !== "Enter") {
           return;
         }
+        if (followFootnote(event.target)) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         const link = renderedLink(event.target, editorMarkdown);
         if (!link) {
           return;
@@ -1287,21 +1210,12 @@ export const MarkdownEditor = forwardRef<
           target?.closest<HTMLButtonElement>(
             'button[aria-label="Rich text"]',
           ) ?? null;
-        if (
-          requestedRichMode &&
-          activeViewMode === "source" &&
-          htmlProcessing !== desiredHtmlProcessing
-        ) {
+        if (requestedRichMode && activeViewMode === "source" && switchToRich()) {
           event.preventDefault();
           event.stopPropagation();
-          realmInitialViewModeRef.current = "rich-text";
-          activeViewModeRef.current = "rich-text";
-          setActiveViewMode("rich-text");
-          onViewModeChange("rich-text");
-          setHtmlProcessing(desiredHtmlProcessing);
           return;
         }
-        if (requestedRichMode && activeViewMode === "source" && switchToRich()) {
+        if (followFootnote(event.target)) {
           event.preventDefault();
           event.stopPropagation();
           return;
@@ -1350,7 +1264,7 @@ export const MarkdownEditor = forwardRef<
           onError={onCodeBlockError}
         >
           <MDXEditor
-          key={`${htmlProcessing ? "details-html" : "standard-markdown"}:${diagrams?.renderers.map((renderer) => renderer.id).join(",") ?? "no-diagrams"}:${Boolean(audio)}`}
+          key={`${diagrams?.renderers.map((renderer) => renderer.id).join(",") ?? "no-diagrams"}:${Boolean(audio)}`}
             ref={ref}
             markdown={opening.part?.source ?? editorSource}
             plugins={plugins}
@@ -1358,7 +1272,7 @@ export const MarkdownEditor = forwardRef<
             contentEditableClassName="denote-editor-content"
             placeholder="Start writing…"
             readOnly={readOnly}
-            suppressHtmlProcessing={!htmlProcessing}
+            suppressHtmlProcessing
             trim={false}
             spellCheck
             onChange={(value, initialNormalize) => {
@@ -1377,7 +1291,7 @@ export const MarkdownEditor = forwardRef<
                   const output = sourceLineBreak !== "\n" && activeViewModeRef.current === "source"
                     ? exactSource.replace(/\r\n?/g, "\n").replace(/\n/g, sourceLineBreak)
                     : exactSource;
-                  tocMarkersRef.current = captureTocMarkers(output, parse);
+                  generatedTocs.current = findGeneratedTocs(output, parse);
                   thematicBreaksRef.current = captureThematicBreaks(output, parse);
                   if (activeViewModeRef.current === "source") {
                     boundaryWhitespaceRef.current = captureMarkdownBoundaryWhitespace(output);
@@ -1386,42 +1300,14 @@ export const MarkdownEditor = forwardRef<
                   publishMarkdownChange(output, parse);
                   return;
                 }
-                let restoredMarkdown = restoreRichTextTagSyntax(
-                  directivesToCallouts(value),
-                );
-                if (activeViewModeRef.current === "rich-text") {
-                  restoredMarkdown = restoreThematicBreaks(
-                    restoredMarkdown,
-                    thematicBreaksRef.current!,
-                    parse,
-                  );
-                }
-                const normalizedMarkdown =
-                  activeViewModeRef.current === "rich-text"
-                    ? restoreRichTextLiteralPunctuation(
-                        restoreStandardMarkdownAngles(
-                          restoredMarkdown,
-                          markdown,
-                          parse,
-                        ),
-                        authoring?.styles() ? styledLiteralRanges : undefined,
-                      )
-                    : restoredMarkdown;
-                const markerUpdate = applyTocMarkerViewChange(
-                  activeViewModeRef.current === "rich-text"
-                    ? preserveRichSourceFormatting(normalizedMarkdown, serialization.current)
-                    : normalizedMarkdown,
-                  tocMarkersRef.current!,
-                  activeViewModeRef.current,
-                  parse,
-                );
-                tocMarkersRef.current = markerUpdate.snapshot;
-                thematicBreaksRef.current =
-                  captureThematicBreaks(markerUpdate.markdown, parse);
-                let output = activeViewModeRef.current === "source" ? markerUpdate.markdown : restoreMarkdownBoundaryWhitespace(
-                    markerUpdate.markdown,
-                    boundaryWhitespaceRef.current!,
-                  );
+                const edited = activeViewModeRef.current === "source"
+                  ? directivesToCallouts(value)
+                  : withoutSerializerStyle(value, parse);
+                generatedTocs.current = findGeneratedTocs(edited, parse);
+                thematicBreaksRef.current = captureThematicBreaks(edited, parse);
+                let output = activeViewModeRef.current === "source"
+                  ? edited
+                  : restoreMarkdownBoundaryWhitespace(edited, boundaryWhitespaceRef.current!);
                 if (activeViewModeRef.current === "rich-text") {
                   output = restoreRichTextBoundarySpaces(output, parse);
                 }
@@ -1509,16 +1395,53 @@ function analyzeEditorMarkdown(markdown: string, parse: MarkdownParser) {
   return {
     editorMarkdown: normalizeBareSpaceLinkDestinations(markdown, parse),
     editorSource: markdownEditorSource(markdown, parse),
-    richBlocker: findRichMarkdownBlocker(markdown, parse),
-    renderDetails: hasSupportedDetailsMarkdown(markdown, parse),
+    richBlockers: findRichMarkdownBlockers(markdown, parse),
   };
+}
+
+function isSourceOnly([first]: ReturnType<typeof findRichMarkdownBlockers>): boolean {
+  return first?.sourceOnly === true;
+}
+
+function SanitizeButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="secondary-button editor-sanitize-button"
+      title="Remove stray backslashes and unsupported HTML tags"
+      onClick={onClick}
+    >
+      Sanitize
+    </button>
+  );
+}
+
+/** Goes from a footnote number to its text, or back. */
+function followFootnote(target: EventTarget | null): boolean {
+  const link = target instanceof Element
+    ? target.closest<HTMLElement>("[data-denote-footnote], [data-denote-footnote-back]")
+    : null;
+  const page = link?.closest(".denote-editor-content");
+  if (!link || !page) return false;
+  const { denoteFootnote, denoteFootnoteBack } = link.dataset;
+  const destination = denoteFootnote === undefined
+    ? [...page.querySelectorAll<HTMLElement>("[data-denote-footnote]")]
+        .find(({ dataset }) => dataset.denoteFootnote === denoteFootnoteBack)
+    : [...page.querySelectorAll<HTMLElement>("[data-denote-footnote-back]")]
+        .find(({ dataset }) => dataset.denoteFootnoteBack === denoteFootnote);
+  destination?.scrollIntoView({ block: "center" });
+  destination?.focus({ preventScroll: true });
+  return true;
 }
 
 function applyHeadingAnchors(root: HTMLElement) {
   const usedSlugs = new Set<string>();
-  for (const heading of root.querySelectorAll<HTMLElement>(
+  const headings = [...root.querySelectorAll<HTMLElement>(
     ".denote-editor-content h1, .denote-editor-content h2, .denote-editor-content h3, .denote-editor-content h4, .denote-editor-content h5, .denote-editor-content h6",
-  )) {
+  )];
+  // Links in notes count Markdown headings only, so those get their names first.
+  const isHtml = (heading: HTMLElement) => heading.closest(".safe-rich-html") !== null;
+  for (const heading of [...headings.filter((item) => !isHtml(item)), ...headings.filter(isHtml)]) {
     heading.id = nextHeadingSlug(renderedHeadingText(heading), usedSlugs);
   }
 }
@@ -1549,7 +1472,7 @@ function normalizeRenderedImageDimensions(root: HTMLElement) {
 
 function applyGeneratedTocPresentation(
   root: HTMLElement,
-  snapshot: ReturnType<typeof captureTocMarkers>,
+  tocs: readonly GeneratedToc[],
 ) {
   const editor = root.querySelector<HTMLElement>(".denote-editor-content");
   if (!editor) {
@@ -1569,22 +1492,10 @@ function applyGeneratedTocPresentation(
       child instanceof HTMLUListElement || child instanceof HTMLOListElement,
   );
   const claimed = new Set<HTMLElement>();
-  for (const block of snapshot.blocks) {
-    const ordinal = lists[block.listOrdinal];
-    const list =
-      ordinal &&
-      !claimed.has(ordinal) &&
-      sameRenderedToc(ordinal, block.items.length, block.links)
-        ? ordinal
-        : lists.find(
-            (candidate) =>
-              !claimed.has(candidate) &&
-              sameRenderedToc(
-                candidate,
-                block.items.length,
-                block.links,
-              ),
-          );
+  for (const { listIndex, itemCount, links } of tocs) {
+    const matches = (list: HTMLElement | undefined) =>
+      list !== undefined && !claimed.has(list) && sameRenderedToc(list, itemCount, links);
+    const list = matches(lists[listIndex]) ? lists[listIndex] : lists.find(matches);
     if (!list) {
       continue;
     }
@@ -1624,6 +1535,7 @@ function renderedNodeText(node: Node): string {
   if (node instanceof HTMLImageElement) {
     return node.alt;
   }
+  if (node instanceof HTMLElement && node.dataset.denoteFootnote !== undefined) return "";
   return [...node.childNodes].map(renderedNodeText).join("");
 }
 

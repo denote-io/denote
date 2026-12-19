@@ -27,6 +27,14 @@ title: Synthetic
 | ---- | ----- |
 | one  | two   |
 
+<div align="center">
+
+Framed <kbd>Key</kbd>[^1]
+
+</div>
+
+[^1]: Small print.
+
 ***
 
 ${SECTIONS}
@@ -120,6 +128,9 @@ describe("showing a changed source in the open editor", () => {
     ["a code block", (source) => source.replace("const invented = 1;", "let made = 1;\nlet more = 2;")],
     ["a quote", (source) => source.replace("Quoted words", "Other words")],
     ["a table cell", (source) => source.replace("| two ", "| 2 ")],
+    ["text inside an HTML element", (source) => source.replace("Framed <kbd>Key", "Boxed <kbd>Other")],
+    ["a footnote", (source) => source.replace("Small print", "Fine print")],
+    ["the attributes of an element", (source) => source.replace('align="center"', 'align="right"')],
     ["a first and a last block", (source) =>
       source.replace("# Synthetic note", "# Other note").replace("invented = 5", "made = 5")],
     ["text that becomes two blocks", (source) =>
@@ -195,7 +206,8 @@ describe("showing a changed source in the open editor", () => {
     ["the frontmatter", (source) => source.replace("title: Synthetic", "title: Other")],
     ["the first line into a rule", (source) => source.replace(/^---\n[^]*?---\n/, "---\n\n")],
     ["a link definition", (source) => source.replace("example.invalid/guide", "example.invalid/moved")],
-    ["syntax Rich text cannot show", (source) => source.replace("Quoted words.", "<video src=\"x\"></video>")],
+    ["syntax Rich text cannot show", (source) => source.replace("Quoted words.", () => "words\n\n$$\nx\n\ny\n$$")],
+    ["only one half of an element", (source) => source.replace("</div>", "")],
     ["other line endings", (source) => source.replace(/\n/g, "\r\n")],
   ])("asks for a new editor after changing %s", async (_name, change) => {
     const { onChange, replace } = await open(SOURCE);
