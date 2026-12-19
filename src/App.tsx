@@ -360,6 +360,8 @@ import {
 } from "./lib/replace";
 import { probeRegex } from "./lib/regexProbe";
 import { documentRange } from "./lib/editorFind";
+import { whenIdle } from "./lib/idle";
+import { preloadable } from "./lib/preloadable";
 import {
   applyTheme,
   getThemePreference,
@@ -456,10 +458,8 @@ import type {
   AvailableUpdate,
 } from "./types";
 
-const MarkdownEditor = lazy(() =>
-  import("./components/MarkdownEditor").then((module) => ({
-    default: module.MarkdownEditor,
-  })),
+const MarkdownEditor = preloadable(() =>
+  import("./components/MarkdownEditor").then((module) => module.MarkdownEditor),
 );
 const CodeToolPanel = lazy(() =>
   import("./components/CodeToolPanel").then((module) => ({ default: module.CodeToolPanel })),
@@ -2515,6 +2515,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       ),
     [pluginController.plugins],
   );
+  const vaultOpen = workspace !== null;
+  useEffect(() => vaultOpen ? whenIdle(() => void MarkdownEditor.preload()) : undefined, [vaultOpen]);
   const [emojiPreferences, setEmojiPreferences] = useState(new Map<EmojiContribution, PluginEmojiPreferences>());
   const emojiPickers = useMemo(() => contributedEmojiPickers.filter((picker) => emojiPreferences.has(picker)),
     [contributedEmojiPickers, emojiPreferences]);
@@ -2538,21 +2540,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         emojiIndex(picker);
       }
     };
-    const idleWindow = window as typeof window & {
-      requestIdleCallback?: (
-        callback: () => void,
-        options?: { timeout: number },
-      ) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
-    if (typeof idleWindow.requestIdleCallback === "function") {
-      const handle = idleWindow.requestIdleCallback(warmIndexes, {
-        timeout: 1_500,
-      });
-      return () => idleWindow.cancelIdleCallback?.(handle);
-    }
-    const timer = window.setTimeout(warmIndexes, 500);
-    return () => window.clearTimeout(timer);
+    return whenIdle(warmIndexes);
   }, [contributedEmojiPickers, pluginController.plugins, showError, workspace?.vaultPath]);
   const emojiScope = (paneId: string, path: string) =>
     `${workspace?.vaultPath ?? ""}\u0000${vaultGeneration.current}\u0000${paneId}\u0000${path}`;
@@ -8374,7 +8362,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         return;
       }
       const removed = await api.emptyTrash();
-      await refreshAndReindex();
+      // The trash is never indexed, so no note has to be read again.
+      await refreshWorkspace();
       setStatus(`Permanently deleted ${removed} trash item${removed === 1 ? "" : "s"}`);
     } catch (caught) {
       showError(caught);
@@ -8383,7 +8372,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     }
   }, [
     beginWorkspaceOperation,
-    refreshAndReindex,
+    refreshWorkspace,
     requestConfirmation,
     setWorkspaceLock,
     showError,
@@ -12487,7 +12476,10 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                         visible={visible}
                         render={(shown) => (
                           <ErrorBoundary
-                            onError={() => path && recentEditors.forget(pane.id, path)}
+                            onError={() => {
+                              MarkdownEditor.retry();
+                              if (path) recentEditors.forget(pane.id, path);
+                            }}
                             fallback={(error) => (
                               <div className="editor-empty" role="alert">
                                 <p>Unable to load this editor. Your open tabs are still available.</p>

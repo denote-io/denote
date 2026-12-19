@@ -17,7 +17,7 @@ interface BenchmarkState {
 declare global {
   interface Window {
     __DENOTE_BENCHMARK__: BenchmarkState;
-    __DENOTE_LARGE_INDEX__?: boolean;
+    __DENOTE_LARGE_INDEX__?: boolean | "varied";
     __DENOTE_APP_LOCK__?: AppLockStatus;
     __DENOTE_SAFE_MODE__?: boolean;
     __DENOTE_PLUGIN_CATALOG__?: PluginView[];
@@ -66,7 +66,21 @@ const documents: Record<string, string> = {
   "Huge.md": markdown(1100),
   "Source.txt": "Synthetic source line, no personal data.\n".repeat(2500),
 };
-if (window.__DENOTE_LARGE_INDEX__) {
+/** Made-up words with a different mix in every note, "commonword" in all and "rareword" in three. */
+function variedNote(index: number): string {
+  let seed = index + 1;
+  const random = () => (seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x297a2d39 >>> 0) / 2 ** 32;
+  const syllables = ["ba", "ce", "di", "fo", "gu", "ka", "le", "mi", "no", "pu", "ra", "se", "ti", "vo", "zu"];
+  const word = () => Array.from({ length: 2 + Math.floor(random() * 3) },
+    () => syllables[Math.floor(random() ** 2 * syllables.length)]).join("");
+  const text = Array.from({ length: 340 }, word).join(" ");
+  return `# ${word()} ${word()}\n\ncommonword ${text}${index % 7000 === 11 ? " rareword" : ""}\n\n#${word()}\n`;
+}
+if (window.__DENOTE_LARGE_INDEX__ === "varied") {
+  for (let index = 0; index < 20_000; index += 1) {
+    documents[`Archive/Synthetic-${String(index).padStart(5, "0")}.md`] = variedNote(index);
+  }
+} else if (window.__DENOTE_LARGE_INDEX__) {
   const body = "---\ndate: 2026-09-01\n---\n\n# Synthetic index\n\n" +
     "Invented local text for incremental indexing and responsiveness. ".repeat(36) +
     "\n- [ ] Synthetic task\n\n#synthetic";
