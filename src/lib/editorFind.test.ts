@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { documentRange, forgetShownText, locateInRichText, renderedText, selectedText, shownMatches, sourceRange } from "./editorFind";
+import { documentRange, focusEditor, forgetShownText, locateInRichText, renderedText, selectedText, shownMatches, sourceRange } from "./editorFind";
 import { findMatches, type FindQuery } from "./replace";
 
 const query = (find: string): FindQuery => ({ find, matchCase: false, wholeWord: false, regex: false });
@@ -53,6 +53,15 @@ describe("find in an editor", () => {
     const range = locateInRichText(root, markdown, matches[2], query("plan"));
     expect(range?.toString()).toBe("plan");
     expect(range?.startContainer.parentElement?.textContent).toBe("second plan");
+  });
+
+  it("looks only at the editor that is showing", () => {
+    const root = page(
+      '<div class="pane-surface" hidden><p class="denote-editor-content" tabindex="0">kept</p></div>' +
+      '<div class="pane-surface"><p class="denote-editor-content" tabindex="0">shown</p></div>',
+    );
+    focusEditor(root);
+    expect(document.activeElement).toHaveTextContent("shown");
   });
 
   it("reads a one-line selection inside the pane only", () => {

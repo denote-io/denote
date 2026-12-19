@@ -89,6 +89,17 @@ describe("emoji history typing cost", () => {
     expect(history.restore(before)).toBe(before);
   });
 
+  it("forgets a prepared change whose export came out the same", () => {
+    const history = new EmojiSourceHistory();
+    history.record("*a*", "*a*");
+    history.prepare("_a_");
+    history.settle();
+    expect(history.current).toEqual({ serialized: "*a*", source: "_a_" });
+    expect(history.restore("*a* typed")).toBeUndefined();
+    history.settle();
+    expect(history.current?.source).toBe("_a_");
+  });
+
   it("still invalidates exact Source rewrites and evicts bounded history entries", () => {
     const history = new EmojiSourceHistory();
     history.record("**a**", "__a__");

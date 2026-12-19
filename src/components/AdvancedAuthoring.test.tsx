@@ -26,11 +26,11 @@ const request = vi.fn(async (_plugin: string, _id: string, request: PluginAuthor
 });
 
 type RegisterAuthoringAction = (feature: "text-styling" | "presentation", open: () => void) => () => void;
-function Harness({ changed, readOnly = false, register }: {
-  changed: (source: string) => void; readOnly?: boolean; register?: RegisterAuthoringAction;
+function Harness({ changed, readOnly = false, hidden = false, register }: {
+  changed: (source: string) => void; readOnly?: boolean; hidden?: boolean; register?: RegisterAuthoringAction;
 }) {
   const [source, setSource] = useState(original);
-  return <AdvancedAuthoring path="Example.md" source={source} readOnly={readOnly} active providers={[provider]}
+  return <AdvancedAuthoring path="Example.md" source={source} readOnly={readOnly} active hidden={hidden} providers={[provider]}
     registerAuthoringAction={register}
     lineEnding="lf" displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS} request={request}
     loadComments={async () => { throw new Error("Unexpected comments"); }}
@@ -55,6 +55,18 @@ describe("optional authoring actions", () => {
     await screen.findByRole("dialog", { name: "Comments" });
     view.unmount();
     expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the host actions to the editor that is showing", async () => {
+    const dispose = vi.fn();
+    const register = vi.fn((_feature: "text-styling" | "presentation", _open: () => void) => dispose);
+    const view = render(<Harness changed={vi.fn()} register={register} />);
+    await waitFor(() => expect(register).toHaveBeenCalledOnce());
+    view.rerender(<Harness changed={vi.fn()} register={register} hidden />);
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(register).toHaveBeenCalledOnce();
+    view.rerender(<Harness changed={vi.fn()} register={register} />);
+    expect(register).toHaveBeenCalledTimes(2);
   });
 
   it("formats only the captured range through a keyboard-opened palette", async () => {

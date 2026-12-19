@@ -38,6 +38,8 @@ export interface AdvancedAuthoringProps {
   source: string;
   readOnly: boolean;
   active: boolean;
+  /** Another tab of the pane is showing. This one is kept to return to. */
+  hidden?: boolean;
   providers: PluginAuthoringContribution[];
   lineEnding: FileLineEnding;
   displaySettings: EditorDisplaySettings;
@@ -54,7 +56,7 @@ export interface AdvancedAuthoringProps {
 }
 
 export function AdvancedAuthoring(props: AdvancedAuthoringProps) {
-  const { path, source, readOnly, active, providers, lineEnding, displaySettings, renderEditor, renderPreview, onChange } = props;
+  const { path, source, readOnly, active, hidden = false, providers, lineEnding, displaySettings, renderEditor, renderPreview, onChange } = props;
   const callbacks = useRef(props);
   callbacks.current = props;
   const root = useRef<HTMLDivElement>(null);
@@ -126,6 +128,11 @@ export function AdvancedAuthoring(props: AdvancedAuthoringProps) {
   }, [source, stylingKey]);
   useEffect(() => { if (!comments && dialog === "comments") setDialog(null); }, [comments, dialog]);
   useEffect(() => { if (!slides) setPresentation(false); }, [slides]);
+  useEffect(() => {
+    if (!hidden) return;
+    setDialog(null);
+    setPresentation(false);
+  }, [hidden]);
   const capture = (allowCollapsed = false): AuthoringSelection | null => {
     const view = sourceView.current;
     let visible = true;
@@ -174,25 +181,25 @@ export function AdvancedAuthoring(props: AdvancedAuthoringProps) {
   const openRef = useRef(open);
   openRef.current = open;
   useEffect(() => {
-    if (!comments) return;
+    if (!comments || hidden) return;
     return callbacks.current.registerCommentsAction?.(() => openRef.current("comments"));
-  }, [comments?.pluginId, comments?.id, path]);
+  }, [comments?.pluginId, comments?.id, hidden, path]);
   useEffect(() => {
-    if (!props.speech) return;
+    if (!props.speech || hidden) return;
     return callbacks.current.registerSpeechAction?.((dictation) => openRef.current("speech", dictation));
-  }, [props.speech?.pluginId, props.speech?.workspaceScope, path]);
+  }, [hidden, props.speech?.pluginId, props.speech?.workspaceScope, path]);
   useEffect(() => {
-    if (!styling) return;
+    if (!styling || hidden) return;
     return callbacks.current.registerAuthoringAction?.("text-styling", () => {
       if (callbacks.current.readOnly) throw new Error("This note is read-only. Text style is unavailable.");
       if (initializingStylesRef.current) throw new Error("Text styles are still loading. Try again in a moment.");
       openRef.current("styles");
     });
-  }, [stylingKey, path]);
+  }, [hidden, stylingKey, path]);
   useEffect(() => {
-    if (!slides) return;
+    if (!slides || hidden) return;
     return callbacks.current.registerAuthoringAction?.("presentation", () => setPresentation(true));
-  }, [slides?.pluginId, slides?.id, path]);
+  }, [hidden, slides?.pluginId, slides?.id, path]);
   useEffect(() => {
     if (!active || !props.speech?.open) setDictationRequest(0);
   }, [active, props.speech?.open]);

@@ -110,6 +110,7 @@ import { useHighlightIndex } from "./plugins/useHighlightIndex";
 import { useNoteCommentCount } from "./plugins/useNoteCommentCount";
 import { NativeFullscreenHost } from "./lib/nativeFullscreen";
 import { PlainTextEditor } from "./components/PlainTextEditor";
+import { PaneSurface } from "./components/PaneSurface";
 import { PdfReader } from "./components/PdfReader";
 import { StructuredDataViewer } from "./components/StructuredDataViewer";
 import { KanbanBoardEditor } from "./components/KanbanBoardEditor";
@@ -303,6 +304,8 @@ import {
   type PaneDockPosition,
   type PaneWorkspaceState,
 } from "./lib/panes";
+import { RecentEditors, VISIBLE_SURFACE } from "./lib/recentEditors";
+import type { RegisterSourceUpdate, SourceUpdate } from "./lib/sourceChange";
 import {
   paneDockTargetFromPoint,
   sameDockTarget,
@@ -1166,6 +1169,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   const [sidebarWidth, setSidebarWidth] = useState(() => getSidebarWidth());
   const [outlineWidth, setOutlineWidth] = useState(() => getOutlineWidth());
   const [workspaceLocked, setWorkspaceLocked] = useState(false);
+  const [recentEditors] = useState(() => new RecentEditors());
+  const sourceUpdates = useRef(new Map<string, SourceUpdate>());
+  const registerSourceUpdate = useCallback<RegisterSourceUpdate>((path, update) => {
+    sourceUpdates.current.set(path, update);
+    return () => {
+      if (sourceUpdates.current.get(path) === update) sourceUpdates.current.delete(path);
+    };
+  }, []);
   const [actionDialog, setActionDialog] = useState<ActionDialogState | null>(
     null,
   );
@@ -8527,6 +8538,20 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           }
         }
 
+        // An editor that can show the new text as it is keeps its place and undo.
+        const updated = new Set(
+          paneStateRef.current.panes.flatMap(({ activePath, tabs }) => {
+            const tab = tabs.find(({ path }) => path === activePath);
+            const replacement = tab && !isParked(tab) && applied.get(tab.path);
+            if (!replacement) return [];
+            try {
+              return sourceUpdates.current.get(tab.path)?.(replacement.content) ? [tab.path] : [];
+            } catch (caught) {
+              console.error("Unable to update the open editor", caught);
+              return [];
+            }
+          }),
+        );
         commitTabs((current) =>
           current.map((tab) => {
             const replacement = isParked(tab) ? undefined : applied.get(tab.path);
@@ -8537,7 +8562,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                   savedContent: replacement.content,
                   savedHash: replacement.contentHash,
                   stats: replacement.stats,
-                  editorRevision: tab.editorRevision + 1,
+                  editorRevision: tab.editorRevision + (updated.has(tab.path) ? 0 : 1),
                   editRecorded: false,
                   saveState: "saved",
                 }
@@ -9158,7 +9183,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     (anchor: string): boolean => {
       const slug = slugifyHeading(anchor);
       const sourceEditorElement = document.querySelector<HTMLElement>(
-        '.workspace-pane[data-focused="true"] .mdxeditor-source-editor .cm-editor',
+        `.workspace-pane[data-focused="true"] ${VISIBLE_SURFACE} .mdxeditor-source-editor .cm-editor`,
       );
       const sourceView = sourceEditorElement
         ? EditorView.findFromDOM(sourceEditorElement)
@@ -9179,7 +9204,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         sourceView.focus();
         return true;
       }
-      const focusedPaneSelector = '.workspace-pane[data-focused="true"]';
+      const focusedPaneSelector = `.workspace-pane[data-focused="true"] ${VISIBLE_SURFACE}`;
       const candidates = document.querySelectorAll<HTMLElement>(
         [1, 2, 3, 4, 5, 6]
           .map(
@@ -10900,6 +10925,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   ) : null;
 
   if (!workspace) {
+    recentEditors.clear();
     return (
       <>
         <span
@@ -10926,6 +10952,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   }
 
   if (workspace.encryption.enabled && !workspace.encryption.unlocked) {
+    recentEditors.clear();
     return (
       <>
         <span
@@ -10961,9 +10988,12 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
 
   const renderPaneSurface = (
     pane: WorkspacePane,
+    path: string | null,
     paneProject: ProjectRoot | null,
+    visible: boolean,
   ) => {
-    const paneTab = pane.tabs.find((tab) => tab.path === pane.activePath) ?? null;
+    const paneTab = pane.tabs.find((tab) => tab.path === path) ?? null;
+    const paneFocused = visible && pane.id === focusedPaneId;
     if (paneTab?.placeholder) {
       return (
         <div className="editor-empty">
@@ -11111,13 +11141,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             data={paneTab.pdfData ?? new Uint8Array()}
             viewState={paneTab.pdfViewState ?? defaultPdfViewState()}
             searchFocusRequest={
-              pane.id === focusedPaneId &&
+              paneFocused &&
               pdfSearchFocus?.path === paneTab.path
                 ? pdfSearchFocus.request
                 : 0
             }
             command={
-              pane.id === focusedPaneId && pdfCommand?.path === paneTab.path
+              paneFocused && pdfCommand?.path === paneTab.path
                 ? pdfCommand
                 : undefined
             }
@@ -11221,7 +11251,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             errorLocation={paneMarkdownError?.location}
             errorNavigationRequest={paneMarkdownError?.navigationRequest ?? 0}
             searchNavigation={authoringNavigation ?? (
-              pane.id === focusedPaneId &&
+              paneFocused &&
               searchNavigation?.path === paneTab.path
                 ? searchNavigation
                 : undefined
@@ -11238,6 +11268,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             }
             onViewModeChange={updateMarkdownViewMode}
             onImageUpload={uploadAttachment}
+            registerSourceUpdate={registerSourceUpdate}
             onSanitize={
               paneTab.sanitizeAttempt
                 ? undefined
@@ -11291,13 +11322,13 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               }
               pluginDecorations={pluginController.decorations}
               searchNavigation={authoringNavigation ?? (
-                pane.id === focusedPaneId &&
+                paneFocused &&
                 searchNavigation?.path === paneTab.path
                   ? searchNavigation
                   : undefined
               )}
               sourceNavigation={
-                pane.id === focusedPaneId &&
+                paneFocused &&
                 sourceNavigation?.path === paneTab.path
                   ? sourceNavigation
                   : undefined
@@ -11311,7 +11342,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               onCursorChange={(position) => codeCursorPositions.current.set(paneTab.path, position)}
               onChange={(content) => changeTabContent(paneTab.path, content)}
               onViewportChange={
-                pane.id === focusedPaneId &&
+                paneFocused &&
                 paneSourceOutlineAvailable &&
                 effectiveOutlineVisible
                   ? (viewport) => {
@@ -11336,10 +11367,11 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                   : undefined
               }
               onError={showError}
+              registerSourceUpdate={registerSourceUpdate}
             />
           </>
         )}
-        {pane.id === focusedPaneId && tags.length > 0 ? (
+        {paneFocused && tags.length > 0 ? (
           <div className="document-tags" aria-label="Document tags">
             {tags.map((tag) => (
               <TagChip
@@ -11368,7 +11400,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     if ((authoringProviders.length || speechTool) && paneTab.encoding === "utf8" && /\.(md|markdown)$/i.test(paneTab.path) &&
         !paneTab.transient && !paneKanbanBoard && !paneStructuredViewer) {
       return <AdvancedAuthoring key={`${workspace.vaultPath}:${pane.id}:${paneTab.path}:${paneTab.editorRevision}`}
-        path={paneTab.path} source={paneTab.content} readOnly={paneReadOnly} active={pane.id === focusedPaneId && !workspaceLocked}
+        path={paneTab.path} source={paneTab.content} readOnly={paneReadOnly} active={paneFocused && !workspaceLocked} hidden={!visible}
         providers={authoringProviders} lineEnding={paneTab.lineEnding} displaySettings={paneDisplaySettings}
         nativeFullscreen={nativeFullscreenHost.enter}
         speech={speechTool ? {
@@ -11471,6 +11503,17 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     }
     return renderFileEditor();
   };
+
+  const paneSurfaces = recentEditors.update(
+    panes,
+    `${workspace.vaultPath}\u0000${vaultGeneration.current}`,
+    (tab) =>
+      tab.encoding === "utf8" && !tab.placeholder && !tab.transient &&
+      (tab.rawEditing ||
+        (tab.kind !== "image" && tab.kind !== "pdf" &&
+          !kanbanBoardForPath(kanbanBoards, tab.path, tab.content) &&
+          !structuredViewerForPath(structuredViewers, tab.path))),
+  );
 
   const noteTrackingPanel = activeTimeTrackingContribution ? (
     <TimeTrackingPanel
@@ -12438,28 +12481,40 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                         onReset={() => sanitizer.reset(paneActiveTab.path)}
                       />
                     ) : null}
-                    <ErrorBoundary
-                      key={pane.activePath ?? pane.id}
-                      fallback={(error) => (
-                        <div className="editor-empty" role="alert">
-                          <p>Unable to load this editor. Your open tabs are still available.</p>
-                          <p>{error.message}</p>
-                        </div>
-                      )}
-                    >
-                      <Suspense
-                        fallback={
-                          <div className="editor-empty" role="status">
-                            Loading editor...
-                          </div>
-                        }
-                      >
-                        {renderPaneSurface(
-                          pane,
-                          focused ? activeProject : paneProject,
+                    {(paneSurfaces.get(pane.id) ?? []).map(({ key, path, visible }) => (
+                      <PaneSurface
+                        key={key}
+                        visible={visible}
+                        render={(shown) => (
+                          <ErrorBoundary
+                            onError={() => path && recentEditors.forget(pane.id, path)}
+                            fallback={(error) => (
+                              <div className="editor-empty" role="alert">
+                                <p>Unable to load this editor. Your open tabs are still available.</p>
+                                <p>{error.message}</p>
+                              </div>
+                            )}
+                          >
+                            <Suspense
+                              fallback={
+                                <div className="editor-empty" role="status">
+                                  Loading editor...
+                                </div>
+                              }
+                            >
+                              {renderPaneSurface(
+                                pane,
+                                path,
+                                shown
+                                  ? focused ? activeProject : paneProject
+                                  : closestAvailableProjectRoot(workspace.projectRoots, path),
+                                shown,
+                              )}
+                            </Suspense>
+                          </ErrorBoundary>
                         )}
-                      </Suspense>
-                    </ErrorBoundary>
+                      />
+                    ))}
                     {dockTarget?.paneId === pane.id ? (
                       <PaneDockOverlay position={dockTarget.position} />
                     ) : null}

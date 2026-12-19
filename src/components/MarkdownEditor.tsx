@@ -168,6 +168,9 @@ import type { AuthoringEditorBinding } from "../lib/authoring";
 import { preserveRichSourceFormatting } from "../lib/richSourceFormatting";
 import { withPlainText } from "../lib/markdownPlainText";
 import { markdownSourceMarkersPlugin, withOriginalListMarkers } from "../lib/markdownSourceMarkers";
+import { nodeTransformBatchPlugin } from "../lib/nodeTransformBatch";
+import { richSourcePatchPlugin, type RichSourcePatch } from "../lib/richSourcePatch";
+import { lineBreakOf, sourceChange, type RegisterSourceUpdate } from "../lib/sourceChange";
 
 const viewModePreferencePlugin = realmPlugin<{
   mode: MarkdownViewMode;
@@ -413,6 +416,11 @@ interface MarkdownEditorProps {
   onImageUpload: (notePath: string, file: File) => Promise<string>;
   /** Cleans up source-only Markdown. Omit it to hide the button. */
   onSanitize?: () => void;
+  /**
+   * Hands out a way to show a changed source in this editor. It returns false
+   * when only a new editor can show it.
+   */
+  registerSourceUpdate?: RegisterSourceUpdate;
   /** Reports whether Rich mode could read the Markdown this editor opened with. */
   onImported?: (error: string | null) => void;
 }
@@ -456,6 +464,7 @@ export const MarkdownEditor = forwardRef<
     onViewModeChange,
     onImageUpload,
     onSanitize,
+    registerSourceUpdate,
     onImported,
   },
   ref,
@@ -513,7 +522,7 @@ export const MarkdownEditor = forwardRef<
   const styledTagElements = useRef(new Set<HTMLElement>());
   const emojiRef = useRef(emoji);
   const emojiSourceRef = useRef(markdown);
-  const [sourceLineBreak] = useState(() => markdown.includes("\r\n") ? "\r\n" : markdown.includes("\r") ? "\r" : "\n");
+  const [sourceLineBreak] = useState(() => lineBreakOf(markdown));
   emojiSourceRef.current = markdown;
   const publishMarkdownChange = (output: string, parse: MarkdownParser) => {
     if (output === emojiSourceRef.current) return;
@@ -535,6 +544,46 @@ export const MarkdownEditor = forwardRef<
       if (authoring.sourcePreparation.current === prepare) authoring.sourcePreparation.current = null;
     };
   }, [authoring, emojiSerialization]);
+  const richSourcePatch = useRef<RichSourcePatch | null>(null);
+  const updateSource = (next: string): boolean => {
+    const previous = editorSourceRef.current;
+    if (next === emojiSourceRef.current) return true;
+    if (lineBreakOf(next) !== sourceLineBreak) return false;
+    const parse = createMarkdownParser(parseHistory);
+    const analysis = analyzeEditorMarkdown(next, parse);
+    if (
+      (analysis.richBlocker === null) !== (richBlocker === null) ||
+      analysis.renderDetails !== renderDetails
+    ) {
+      return false;
+    }
+    const adopt = () => {
+      emojiSourceRef.current = next;
+      editorSourceRef.current = analysis.editorSource;
+      boundaryWhitespaceRef.current = captureMarkdownBoundaryWhitespace(next);
+      tocMarkersRef.current = captureTocMarkers(next, parse);
+      thematicBreaksRef.current = captureThematicBreaks(next, parse);
+      referenceSnapshotCache.current = captureReferenceMarkdown(analysis.editorSource, parse);
+      preparedAnalysis.current = { source: next, analysis };
+    };
+    // The effect that keeps the source view up to date shows it there.
+    if (activeViewModeRef.current === "source") {
+      adopt();
+      return true;
+    }
+    emojiSerialization.prepare(next);
+    try {
+      return richSourcePatch.current?.(previous, analysis.editorSource, adopt) ?? false;
+    } finally {
+      emojiSerialization.settle();
+    }
+  };
+  const updateSourceRef = useRef(updateSource);
+  updateSourceRef.current = updateSource;
+  useEffect(
+    () => registerSourceUpdate?.(notePath, (next) => updateSourceRef.current(next)),
+    [notePath, registerSourceUpdate],
+  );
   const sourceChangePendingRef = useRef(false);
   const synchronizingSourceRef = useRef(false);
   const emojiCompartment = useRef(new Compartment()).current;
@@ -704,6 +753,7 @@ export const MarkdownEditor = forwardRef<
   );
   const plugins = useMemo(
     () => [
+      nodeTransformBatchPlugin(),
       headingsPlugin({ allowedHeadingLevels: [1, 2, 3, 4, 5, 6] }),
       listsPlugin(),
       quotePlugin(),
@@ -781,6 +831,7 @@ export const MarkdownEditor = forwardRef<
       referenceMarkdownPlugin({ snapshot: referenceSnapshotRef }),
       standardMarkdownCompatibilityPlugin(),
       markdownSourceMarkersPlugin({ source: () => editorSourceRef.current }),
+      richSourcePatchPlugin({ patch: richSourcePatch }),
       viewModePreferencePlugin({
         mode: realmInitialViewMode,
         isSourceForced: () => sourceForcedRef.current,
@@ -971,13 +1022,12 @@ export const MarkdownEditor = forwardRef<
           effects: emojiCompartment.reconfigure(emojiRef.current ? createEmojiSourceExtension(() => emojiRef.current) : []),
         });
       }
-      if (view.state.doc.toString() !== source.replace(/\r\n?/g, "\n")) {
-        const anchor = Math.min(view.state.selection.main.head, source.length);
+      const changes = sourceChange(view, source);
+      if (changes) {
         synchronizingSourceRef.current = true;
         try {
           view.dispatch({
-            changes: { from: 0, to: view.state.doc.length, insert: source },
-            selection: { anchor },
+            changes,
             annotations: Transaction.addToHistory.of(false),
           });
         } finally {
@@ -1895,7 +1945,7 @@ function codeBlockText(target: HTMLElement): string {
   if (view) {
     return view.state.doc.toString();
   }
-  return target.querySelector("code")?.textContent ?? "";
+  return target.querySelector("code, .denote-code-block-editor__text")?.textContent ?? "";
 }
 
 function renderedLink(

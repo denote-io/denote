@@ -27,6 +27,7 @@ import type {
 } from "../lib/sourceOutline";
 import { findCaseInsensitiveMatches } from "../lib/textMatch";
 import { sourceRange } from "../lib/editorFind";
+import { lineBreakOf, sourceChange, type RegisterSourceUpdate } from "../lib/sourceChange";
 import type { EditorSearchNavigation, FileLineEnding } from "../types";
 import type { EmojiEditorBinding } from "../lib/emojiHost";
 import { createEmojiSourceExtension } from "../lib/emojiSource";
@@ -56,6 +57,7 @@ interface PlainTextEditorProps {
   onChange: (value: string) => void;
   onViewportChange?: (viewport: SourceViewport) => void;
   onError?: (error: unknown) => void;
+  registerSourceUpdate?: RegisterSourceUpdate;
 }
 
 export function PlainTextEditor({
@@ -81,6 +83,7 @@ export function PlainTextEditor({
   onChange,
   onViewportChange,
   onError,
+  registerSourceUpdate,
 }: PlainTextEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<EditorView | null>(null);
@@ -98,6 +101,7 @@ export function PlainTextEditor({
   const languageRequest = useRef(0);
   const handledErrorNavigationRequest = useRef(0);
   const handledSourceNavigationRequest = useRef(0);
+  const handledSearchNavigation = useRef<EditorSearchNavigation>(undefined);
   const emojiRef = useRef(emoji);
   const codeRef = useRef(code);
   codeRef.current = !binary ? code : undefined;
@@ -293,17 +297,26 @@ export function PlainTextEditor({
     });
   }, [readOnly, readOnlyCompartment]);
 
+  // The editor keeps the line endings it opened with. It shows any other change.
+  useEffect(
+    () => filePath === null
+      ? undefined
+      : registerSourceUpdate?.(filePath, (next) =>
+          lineBreakOf(next) === lineBreakOf(currentValueRef.current)),
+    [filePath, registerSourceUpdate],
+  );
+
   useEffect(() => {
     const editor = editorRef.current;
     if (!editor || currentValueRef.current === value) {
       return;
     }
     currentValueRef.current = value;
+    const changes = sourceChange(editor, value);
+    if (!changes) return;
     syncingValue.current = true;
     try {
-      editor.dispatch({
-        changes: { from: 0, to: editor.state.doc.length, insert: value },
-      });
+      editor.dispatch({ changes });
     } finally {
       syncingValue.current = false;
     }
@@ -345,7 +358,12 @@ export function PlainTextEditor({
 
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor || !searchNavigation || searchNavigation.request <= 0) {
+    if (
+      !editor ||
+      !searchNavigation ||
+      searchNavigation.request <= 0 ||
+      handledSearchNavigation.current === searchNavigation
+    ) {
       return;
     }
     const range = searchNavigation.find
@@ -354,6 +372,7 @@ export function PlainTextEditor({
     if (!range) {
       return;
     }
+    handledSearchNavigation.current = searchNavigation;
     editor.dispatch({
       selection: { anchor: range.from, head: range.to },
       effects: EditorView.scrollIntoView(range.from, { y: "center" }),

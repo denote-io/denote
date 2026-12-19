@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { calendarDates, emptyClockModel, type PluginCalendarRequest, type PluginSourceControlViewModel, type PluginTimeTrackingModel } from "@denote/plugin-sdk";
 import { CodeIntelligenceHost } from "./plugins/codeHost";
@@ -34,6 +35,7 @@ import type {
 } from "./types";
 import { $getRoot, $getSelection, $isRangeSelection, KEY_DOWN_COMMAND, type LexicalEditor } from "lexical";
 import { syntheticEmojiPicker, syntheticEmojiPluginView } from "./lib/emoji.testFixtures";
+import type { RegisterSourceUpdate } from "./lib/sourceChange";
 
 const mockApi = vi.hoisted(() => ({
   onSyncApplied: vi.fn(async (_handler: (event: unknown) => void) => () => {}),
@@ -219,8 +221,11 @@ vi.mock("./plugins/usePlugins", () => ({
     return mockPluginController;
   },
 }));
+const sourceUpdate = vi.hoisted(() => vi.fn((_next: string) => false));
 vi.mock("./components/PlainTextEditor", () => ({
   PlainTextEditor: ({
+    filePath,
+    registerSourceUpdate,
     ariaLabel,
     value,
     readOnly,
@@ -230,6 +235,8 @@ vi.mock("./components/PlainTextEditor", () => ({
     onViewportChange,
     onChange,
   }: {
+    filePath: string;
+    registerSourceUpdate?: RegisterSourceUpdate;
     ariaLabel: string;
     value: string;
     readOnly: boolean;
@@ -238,7 +245,9 @@ vi.mock("./components/PlainTextEditor", () => ({
     projectMode?: boolean;
     onViewportChange?: (viewport: unknown) => void;
     onChange: (value: string) => void;
-  }) => (
+  }) => {
+    useEffect(() => registerSourceUpdate?.(filePath, sourceUpdate), [filePath, registerSourceUpdate]);
+    return (
     <>
       <output data-testid="plain-editor-language">
         {languageOverride ?? "auto"}:{String(spellCheck)}:
@@ -255,7 +264,8 @@ vi.mock("./components/PlainTextEditor", () => ({
         Change content
       </button>
     </>
-  ),
+    );
+  },
 }));
 vi.mock("./components/PdfReader", () => ({
   PdfReader: ({
@@ -744,6 +754,53 @@ describe("finding and replacing in the open file", () => {
     expect(await screen.findByLabelText("Content of Edit draft.txt")).toHaveTextContent("one two one");
     await screen.findByText(/^Restored/);
     expect(mockApi.refreshVault, "replacing in one file must not read the whole vault").not.toHaveBeenCalled();
+  });
+
+  it("keeps the editor of a tab, unless its text changed while another was showing", async () => {
+    await openDraft();
+    const editor = () => screen.getByLabelText("Content of Edit draft.txt");
+    const first = editor();
+    await openInNewTab("other.txt");
+    expect(first).not.toBeVisible();
+    await userEvent.click(screen.getByRole("tab", { name: /draft.txt/ }));
+    expect(editor()).toBe(first);
+    expect(first).toBeVisible();
+
+    await userEvent.click(screen.getByRole("tab", { name: /other.txt/ }));
+    fireEvent.keyDown(window, { key: "h", code: "KeyH", ctrlKey: true });
+    await userEvent.type(await screen.findByRole("textbox", { name: "Find" }), "one");
+    await userEvent.type(screen.getByRole("textbox", { name: "Replace with" }), "1");
+    await userEvent.click(screen.getByRole("button", { name: "Advanced options" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Files matching" }));
+    await userEvent.type(screen.getByRole("textbox", { name: /File path pattern/ }), "^draft");
+    await userEvent.click(screen.getByRole("button", { name: "Replace all" }));
+    await waitFor(() => expect(first).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("tab", { name: /draft.txt/ }));
+    expect(editor()).toHaveTextContent("1 two 1");
+  });
+
+  it.each([
+    ["keeps an editor that can show the replacement", () => true, true],
+    ["opens a new editor when the replacement needs one", () => false, false],
+    ["opens a new editor when showing the replacement fails", () => { throw new Error("Synthetic failure."); }, false],
+  ])("%s", async (_name, update, kept) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    sourceUpdate.mockImplementation(update);
+    try {
+      const disk = await openDraft();
+      const first = screen.getByLabelText("Content of Edit draft.txt");
+      fireEvent.keyDown(window, { key: "h", code: "KeyH", ctrlKey: true });
+      await userEvent.type(await screen.findByRole("textbox", { name: "Find" }), "one");
+      await userEvent.type(screen.getByRole("textbox", { name: "Replace with" }), "1");
+      await userEvent.click(screen.getByRole("button", { name: "Replace all" }));
+      await waitFor(() => expect(screen.getByLabelText("Content of Edit draft.txt")).toHaveTextContent("1 two 1"));
+      expect(disk.get("draft.txt")).toBe("1 two 1");
+      expect(sourceUpdate).toHaveBeenCalledWith("1 two 1");
+      expect(screen.getByLabelText("Content of Edit draft.txt") === first).toBe(kept);
+    } finally {
+      sourceUpdate.mockReset().mockReturnValue(false);
+      logged.mockRestore();
+    }
   });
 
   it("changes only the files whose path matches, and never undoes over a later edit", async () => {

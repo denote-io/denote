@@ -4,6 +4,7 @@ import { syntaxTree } from "@codemirror/language";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_EDITOR_DISPLAY_SETTINGS } from "../lib/editorDisplay";
+import type { SourceUpdate } from "../lib/sourceChange";
 import { applyTheme } from "../lib/theme";
 import { PlainTextEditor } from "./PlainTextEditor";
 
@@ -36,6 +37,40 @@ describe("PlainTextEditor", () => {
     expect(container.querySelector(".cm-line-ending")).toHaveTextContent(
       "CRLF",
     );
+  });
+
+  it("shows a changed text with the smallest change, and keeps the caret", () => {
+    const onChange = vi.fn();
+    let update: SourceUpdate = () => false;
+    const editor = (value: string) => (
+      <PlainTextEditor
+        value={value}
+        ariaLabel="Edit note"
+        readOnly={false}
+        spellCheck
+        binary={false}
+        filePath="note.txt"
+        lineEnding="crlf"
+        displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
+        registerSourceUpdate={(path, next) => {
+          expect(path).toBe("note.txt");
+          update = next;
+          return () => {};
+        }}
+        onChange={onChange}
+      />
+    );
+    const view = render(editor("one\r\ntwo\r\nthree"));
+    const code = EditorView.findFromDOM(screen.getByRole("textbox", { name: "Edit note" }))!;
+    code.dispatch({ selection: { anchor: 9 } });
+
+    expect(update("one\ntwo\nthree"), "other line endings need a new editor").toBe(false);
+    expect(update("one\r\n2\r\n2\r\nthree")).toBe(true);
+    view.rerender(editor("one\r\n2\r\n2\r\nthree"));
+
+    expect(code.state.doc.toString()).toBe("one\n2\n2\nthree");
+    expect(code.state.doc.sliceString(0, code.state.selection.main.head)).toBe("one\n2\n2\nt");
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("reports edited source text", async () => {

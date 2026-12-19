@@ -26,6 +26,7 @@ import {
   loadSyntaxLanguage,
   type LanguageChoice,
 } from "../lib/syntaxLanguages";
+import { whenNearViewport } from "../lib/nearViewport";
 import { LanguageCombobox } from "./LanguageCombobox";
 import type { Extension } from "@codemirror/state";
 
@@ -72,6 +73,9 @@ export function DenoteCodeBlockEditor({
   const editorHostRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<EditorView | null>(null);
   const attachRef = useRef(() => {});
+  const pendingTextRef = useRef<HTMLElement | null>(null);
+  const settingsRef = useRef(settings);
+  const languageRef = useRef(language);
   const currentCodeRef = useRef(code);
   const syncingCodeRef = useRef(false);
   const setCodeRef = useRef(setCode);
@@ -84,19 +88,17 @@ export function DenoteCodeBlockEditor({
 
   setCodeRef.current = setCode;
   onErrorRef.current = settings.onError;
+  settingsRef.current = settings;
+  languageRef.current = language;
 
-  useEffect(() => {
-    const parent = editorHostRef.current;
-    if (!parent) {
-      return;
-    }
-    const editor = new EditorView({
+  const createEditor = () =>
+    new EditorView({
       state: EditorState.create({
-        doc: code,
+        doc: currentCodeRef.current,
         extensions: [
           ...createCodeMirrorBehaviorExtensions(),
           denoteCodeMirrorTheme,
-          attributesCompartment.of(codeBlockAttributes(settings.readOnly)),
+          attributesCompartment.of(codeBlockAttributes(settingsRef.current.readOnly)),
           EditorView.domEventHandlers({
             focus: () => {
               parentEditor.update(() => {
@@ -109,9 +111,9 @@ export function DenoteCodeBlockEditor({
               return false;
             },
           }),
-          readOnlyCompartment.of(readOnlyExtensions(settings.readOnly)),
-          tabCompartment.of(settings.tabExtensions),
-          languageCompartment.of(initialLanguage(language)),
+          readOnlyCompartment.of(readOnlyExtensions(settingsRef.current.readOnly)),
+          tabCompartment.of(settingsRef.current.tabExtensions),
+          languageCompartment.of(initialLanguage(languageRef.current)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !syncingCodeRef.current) {
               const nextCode = update.state.doc.toString();
@@ -122,25 +124,84 @@ export function DenoteCodeBlockEditor({
         ],
       }),
     });
-    // Starting an editor lays out the page when anything changed since the last
-    // layout. All code blocks of a note start together, so they attach together
-    // afterwards, still before the next paint, instead of one layout for each.
+
+  const configureLanguage = () => {
+    const editor = editorRef.current;
+    const request = ++languageRequestRef.current;
+    if (!editor) {
+      return;
+    }
+    const fence = languageRef.current;
+    const initial = initialLanguage(fence);
+    if (languageCompartment.get(editor.state) !== initial) {
+      editor.dispatch({ effects: languageCompartment.reconfigure(initial) });
+    }
+    const syntaxLanguage = languageForFence(fence);
+    if (initial !== NO_LANGUAGE || !syntaxLanguage || fence === PLAIN_TEXT_LANGUAGE) {
+      return;
+    }
+    void loadSyntaxLanguage(syntaxLanguage.id)
+      .then((support) => {
+        if (request === languageRequestRef.current && editorRef.current) {
+          editorRef.current.dispatch({
+            effects: languageCompartment.reconfigure(support),
+          });
+        }
+      })
+      .catch((error) => {
+        if (request === languageRequestRef.current) {
+          onErrorRef.current(error);
+        }
+      });
+  };
+
+  useEffect(() => {
+    const parent = editorHostRef.current;
+    if (!parent) {
+      return;
+    }
     let attached = false;
     const attach = () => {
-      if (attached) return;
+      const editor = editorRef.current;
+      if (attached || !editor) return;
       attached = true;
-      parent.append(editor.dom);
+      pendingTextRef.current = null;
+      parent.replaceChildren(editor.dom);
     };
-    queueMicrotask(attach);
-    attachRef.current = attach;
-    editorRef.current = editor;
+    const start = () => {
+      if (editorRef.current) return;
+      editorRef.current = createEditor();
+      configureLanguage();
+      // Starting an editor lays out the page when anything changed since the last
+      // layout. Code blocks that start together also attach together, afterwards
+      // but still before the next paint, instead of one layout for each.
+      queueMicrotask(attach);
+    };
+    const text = document.createElement("div");
+    text.className = "denote-code-block-editor__text";
+    text.textContent = currentCodeRef.current;
+    parent.replaceChildren(text);
+    pendingTextRef.current = text;
+    const stopWaiting = whenNearViewport(
+      parent,
+      parent.closest(".mdxeditor-root-contenteditable"),
+      start,
+    );
+    attachRef.current = () => {
+      stopWaiting();
+      start();
+      attach();
+    };
     focusEmitter.subscribe(() => {
       attachRef.current();
       editorRef.current?.focus();
     });
     return () => {
+      stopWaiting();
       attached = true;
-      editor.destroy();
+      attachRef.current = () => {};
+      pendingTextRef.current = null;
+      editorRef.current?.destroy();
       editorRef.current = null;
     };
   }, [
@@ -173,41 +234,18 @@ export function DenoteCodeBlockEditor({
     });
   }, [settings.tabExtensions, tabCompartment]);
 
-  useEffect(() => {
-    const editor = editorRef.current;
-    const request = ++languageRequestRef.current;
-    if (!editor) {
-      return;
-    }
-    const initial = initialLanguage(language);
-    if (languageCompartment.get(editor.state) !== initial) {
-      editor.dispatch({ effects: languageCompartment.reconfigure(initial) });
-    }
-    const syntaxLanguage = languageForFence(language);
-    if (initial !== NO_LANGUAGE || !syntaxLanguage || language === PLAIN_TEXT_LANGUAGE) {
-      return;
-    }
-    void loadSyntaxLanguage(syntaxLanguage.id)
-      .then((support) => {
-        if (request === languageRequestRef.current && editorRef.current) {
-          editorRef.current.dispatch({
-            effects: languageCompartment.reconfigure(support),
-          });
-        }
-      })
-      .catch((error) => {
-        if (request === languageRequestRef.current) {
-          onErrorRef.current(error);
-        }
-      });
-  }, [language, languageCompartment]);
+  useEffect(configureLanguage, [language, languageCompartment]);
 
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || currentCodeRef.current === code) {
+    if (currentCodeRef.current === code) {
       return;
     }
     currentCodeRef.current = code;
+    if (pendingTextRef.current) pendingTextRef.current.textContent = code;
+    const editor = editorRef.current;
+    if (!editor) {
+      return;
+    }
     syncingCodeRef.current = true;
     try {
       editor.dispatch({
@@ -220,11 +258,14 @@ export function DenoteCodeBlockEditor({
   }, [code]);
 
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !focusLine || focusLine < 1) {
+    if (!focusLine || focusLine < 1) {
       return;
     }
     attachRef.current();
+    const editor = editorRef.current;
+    if (!editor) {
+      return;
+    }
     const line = editor.state.doc.line(
       Math.min(focusLine, editor.state.doc.lines),
     );
@@ -260,7 +301,10 @@ export function DenoteCodeBlockEditor({
           disabled={settings.readOnly}
           onSelect={(nextChoice) => {
             setLanguage(fenceIdentifierForChoice(nextChoice));
-            window.setTimeout(() => editorRef.current?.focus(), 0);
+            window.setTimeout(() => {
+              attachRef.current();
+              editorRef.current?.focus();
+            }, 0);
           }}
         />
         <button

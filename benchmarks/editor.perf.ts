@@ -48,7 +48,9 @@ async function openPage(page: Page, name: string, expectedText: string): Promise
     element.addEventListener("click", (event) => {
       const started = event.timeStamp;
       const observer = new MutationObserver(() => {
-        const editor = document.querySelector<HTMLElement>(".denote-editor-content");
+        const editor = document.querySelector<HTMLElement>(
+          ".pane-surface:not([hidden]) .denote-editor-content",
+        );
         if (!editor?.textContent?.includes(readyText)) return;
         observer.disconnect();
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -177,6 +179,67 @@ test("find keeps up with typing in a 30,000-word note", async ({ page }, info) =
   });
   console.log(JSON.stringify({ benchmark: "huge-find", maximum, samples: latencies }));
   expect(maximum, "worst find key-to-paint latency").toBeLessThan(250);
+});
+
+test("replacing and switching tabs keep the editor of a 30,000-word note", async ({ page }, info) => {
+  await openPage(page, "Huge.md", "Synthetic section 1099");
+  const editor = page.getByRole("textbox", { name: "editable markdown", exact: true });
+  const original = await editor.elementHandle();
+  const isKept = () => editor.evaluate((element, first) => element === first, original);
+  const saved = (word: string) => page.evaluate((text) =>
+    window.__DENOTE_BENCHMARK__.documents["Huge.md"].split(text).length - 1, word);
+  // Longest time between two frames from the click until the result is painted.
+  const longestFrame = (button: Locator, done: () => Promise<void>) => test.step("longest frame", async () => {
+    await page.evaluate(() => {
+      let last = performance.now();
+      let longest = 0;
+      const tick = () => {
+        const now = performance.now();
+        longest = Math.max(longest, now - last);
+        last = now;
+        Reflect.set(window, "__longestFrame", longest);
+        Reflect.set(window, "__frames", requestAnimationFrame(tick));
+      };
+      tick();
+    });
+    await button.click();
+    await done();
+    await painted(page);
+    return page.evaluate(() => {
+      cancelAnimationFrame(Reflect.get(window, "__frames"));
+      return Reflect.get(window, "__longestFrame") as number;
+    });
+  });
+
+  await page.keyboard.press("ControlOrMeta+h");
+  await page.getByRole("textbox", { name: "Find", exact: true }).fill("invented");
+  await page.getByRole("textbox", { name: "Replace with", exact: true }).fill("made");
+  await expect(page.locator(".find-bar__count")).toHaveText("1 of 1,100");
+  const one = await longestFrame(page.getByRole("button", { name: "Replace", exact: true }), () =>
+    expect(page.locator(".find-bar__count")).toHaveText("1 of 1,099"));
+  const all = await longestFrame(page.getByRole("button", { name: "Replace all", exact: true }), () =>
+    expect(page.locator(".find-bar__count")).toHaveText("No results"));
+  expect(await saved("document is made")).toBe(1100);
+  await expect(editor).not.toContainText("invented");
+  const undo = await longestFrame(page.getByRole("button", { name: "Undo replace", exact: true }), () =>
+    expect(page.locator(".find-bar__count")).toHaveText("1 of 1,099"));
+  expect(await saved("document is invented")).toBe(1099);
+  expect(await isKept(), "replacing must not open a new editor").toBe(true);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "New tab", exact: true }).click();
+  await openPage(page, "Small.md", "Ready.");
+  const tab = page.getByRole("tab", { name: /Huge/ });
+  const switching = await longestFrame(tab, () => expect(editor).toContainText("Synthetic section 1099"));
+  expect(await isKept(), "a recent tab must return to its editor").toBe(true);
+
+  const result = { one, all, undo, switching };
+  await info.attach("huge-replace-and-switch", { body: JSON.stringify(result), contentType: "application/json" });
+  console.log(JSON.stringify({ benchmark: "huge-replace-and-switch", ...result }));
+  expect(one, "longest frame of one replacement").toBeLessThan(750);
+  expect(all, "longest frame of replacing 1,099 matches").toBeLessThan(2500);
+  expect(undo, "longest frame of undoing them").toBeLessThan(2500);
+  expect(switching, "longest frame of returning to a tab").toBeLessThan(750);
 });
 
 test("the placeholder of an empty page lines up with the caret at any pane width", async ({ page }) => {

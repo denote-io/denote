@@ -597,14 +597,18 @@ function useMatchHighlights(
     const refresh = () => {
       window.clearTimeout(timer);
       window.cancelAnimationFrame(frame);
-      // Marks move along with edits, so in a large page only new matches wait.
+      // In a large page the marks wait until typing pauses.
       if (slow) timer = window.setTimeout(highlight, TYPING_PAUSE_MS);
       else frame = window.requestAnimationFrame(highlight);
     };
     const observer = new MutationObserver((records) => {
       if (records.some(({ target }) => !host.contains(target))) refresh();
     });
-    observer.observe(container, { childList: true, characterData: true, subtree: true });
+    observer.observe(container, {
+      // Another tab can show an editor that was only hidden.
+      attributes: true, attributeFilter: ["hidden"],
+      childList: true, characterData: true, subtree: true,
+    });
     refresh();
     return () => {
       observer.disconnect();
