@@ -1,11 +1,16 @@
 import { $createLinkNode, $isLinkNode, LinkNode } from "@lexical/link";
+import { $isListItemNode } from "@lexical/list";
 import {
+  addComposerChild$,
   addExportVisitor$,
   addImportVisitor$,
   addLexicalNode$,
   addMdastExtension$,
+  addNestedEditorChild$,
   addSyntaxExtension$,
+  addTableCellEditorChild$,
   addToMarkdownExtension$,
+  NESTED_EDITOR_UPDATED_COMMAND,
   type LexicalExportVisitor,
   type MdastImportVisitor,
   realmPlugin,
@@ -14,11 +19,16 @@ import {
   $applyNodeReplacement,
   $createParagraphNode,
   $createTextNode,
+  $getNodeByKey,
+  $getSelection,
   $getState,
   $isElementNode,
   $isLineBreakNode,
+  $isParagraphNode,
+  $isRangeSelection,
   $isTextNode,
   $setState,
+  COMMAND_PRIORITY_CRITICAL,
   createState,
   DecoratorNode,
   ElementNode,
@@ -30,18 +40,23 @@ import {
   IS_SUBSCRIPT,
   IS_SUPERSCRIPT,
   IS_UNDERLINE,
+  KEY_ENTER_COMMAND,
   LineBreakNode,
   type ElementDOMSlot,
+  type LexicalEditor,
   type LexicalNode,
   type NodeKey,
   type SerializedElementNode,
   type SerializedLexicalNode,
-  type TextNode,
+  TextNode,
 } from "lexical";
 import type { Nodes, Parents, PhrasingContent, RootContent } from "mdast";
 import { gfmFootnoteFromMarkdown } from "mdast-util-gfm-footnote";
 import { gfmFootnote } from "micromark-extension-gfm-footnote";
-import type { ReactNode, RefObject } from "react";
+import { useEffect, type ReactNode, type RefObject } from "react";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import { $findMatchingParent, mergeRegister } from "@lexical/utils";
+import { isDisplayMath, mathFromMarkdown, mathSyntax, typedMath } from "../lib/mathMarkdown";
 import { githubFromMarkdown, githubToMarkdown, htmlSource, type Tight } from "../lib/githubMarkdown";
 import { $markersOf } from "../lib/markdownSourceMarkers";
 import { referenceDefinitionFor, type ReferenceMarkdownSnapshot } from "../lib/referenceMarkdown";
@@ -54,6 +69,7 @@ import {
   type HtmlNode,
   type HtmlToken,
 } from "../lib/safeRichHtml";
+import { MathFormula, registerMathKeys } from "./MathFormula";
 import { htmlDomAttributes, SafeHtml } from "./SafeHtml";
 
 type Mdast<Type extends Nodes["type"]> = Extract<Nodes, { type: Type }>;
@@ -120,7 +136,7 @@ interface SerializedAtomNode extends SerializedLexicalNode {
   mdast: AtomMdast;
 }
 
-type AtomMdast = Mdast<"denoteHtml" | "denoteSource" | "footnoteReference" | "imageReference">;
+type AtomMdast = Mdast<"denoteHtml" | "denoteMath" | "denoteSource" | "footnoteReference" | "imageReference">;
 
 /** The image behind `![alt][label]`, whose address is elsewhere in the note. */
 declare module "mdast" {
@@ -160,9 +176,34 @@ export class MarkdownAtomNode extends DecoratorNode<ReactNode> {
     return this.getLatest().__mdast;
   }
 
+  getTextContent(): string {
+    return this.getMath()?.value ?? "";
+  }
+
+  getMath(): Mdast<"denoteMath"> | null {
+    const node = this.getMdast();
+    return node.type === "denoteMath" ? node : null;
+  }
+
+  setMath(change: Partial<Pick<Mdast<"denoteMath">, "value" | "display">>): void {
+    const math = this.getMath();
+    if (math) this.getWritable().__mdast = { ...math, ...change };
+  }
+
   isInline(): boolean {
     return this.__mdast.type === "denoteHtml" || this.__mdast.type === "denoteSource" ? this.__mdast.inline : true;
   }
+
+  private changeMath = (editor: LexicalEditor, value: string | null) => {
+    editor.update(() => {
+      const node = $getNodeByKey(this.__key);
+      if (!(node instanceof MarkdownAtomNode)) return;
+      if (value === null) node.remove();
+      else node.setMath({ value });
+    }, { discrete: true });
+    // A table cell or callout passes the change on to the note.
+    editor.dispatchCommand(NESTED_EDITOR_UPDATED_COMMAND, undefined);
+  };
 
   /** HTML comments are in the note, but not on the page. */
   isHidden(): boolean {
@@ -180,7 +221,10 @@ export class MarkdownAtomNode extends DecoratorNode<ReactNode> {
 
   createDOM(): HTMLElement {
     const element = document.createElement(this.isInline() ? "span" : "div");
-    element.className = `safe-rich-html${this.isInline() ? " safe-rich-html--inline" : ""}`;
+    const { __mdast: node } = this;
+    element.className = node.type === "denoteMath"
+      ? `markdown-math-node${node.display ? " markdown-math-node--display" : ""}`
+      : `safe-rich-html${this.isInline() ? " safe-rich-html--inline" : ""}`;
     element.dataset.denoteMarkdownAtom = this.__mdast.type;
     if (this.isHidden()) {
       element.hidden = true;
@@ -190,12 +234,16 @@ export class MarkdownAtomNode extends DecoratorNode<ReactNode> {
     return element;
   }
 
-  updateDOM(): false {
-    return false;
+  updateDOM(previous: this): boolean {
+    const { __mdast: node } = this;
+    return node.type === "denoteMath" && previous.__mdast.type === "denoteMath" && node.display !== previous.__mdast.display;
   }
 
   decorate(): ReactNode {
     const node = this.__mdast;
+    if (node.type === "denoteMath") {
+      return <MathFormula nodeKey={this.__key} value={node.value} display={node.display} onChange={this.changeMath} />;
+    }
     if (node.type === "denoteHtml") return this.isHidden() ? null : <SafeHtml nodes={node.html} />;
     if (node.type === "denoteSource") return <SourceMarkup value={node.value} reason={node.reason} inline={node.inline} />;
     if (node.type === "footnoteReference") {
@@ -466,7 +514,7 @@ function $childrenHtml(parent: ElementNode): string {
     if ($isLineBreakNode(node)) return "<br>";
     if (node instanceof MarkdownAtomNode) {
       const mdast = node.getMdast();
-      return mdast.type === "denoteHtml" ? mdast.value : "";
+      return mdast.type === "denoteHtml" ? mdast.value : encodeHtmlText(node.getTextContent());
     }
     if (!$isElementNode(node)) return encodeHtmlText(node.getTextContent());
     if (node instanceof HtmlElementNode) return node.__open + $childrenHtml(node) + node.__close;
@@ -604,6 +652,7 @@ function importVisitors(snapshot: () => ReferenceMarkdownSnapshot): Array<MdastI
     });
   return [
     atom("denoteHtml"),
+    atom("denoteMath"),
     atom("denoteSource"),
     atom("footnoteReference"),
     atom("imageReference", (node) => {
@@ -694,10 +743,10 @@ function exportVisitors(): Array<LexicalExportVisitor<never, never>> {
       actions.addAndStepInto("footnoteDefinition", { ...node.getMdast(), ...blockData(node) });
     }),
     visitor((node): node is TextNode =>
-      $isTextNode(node) && $getState(node, escaped) && node.getTextContent().startsWith("#") && !node.hasFormat("code"),
+      $isTextNode(node) && $getState(node, escaped) && /^[#$]/.test(node.getTextContent()) && !node.hasFormat("code"),
     (node, parent, actions) => {
       const formatted = $formattedParent(node, parent, actions);
-      append(actions, formatted, { type: "denoteEscape", value: "#" });
+      append(actions, formatted, { type: "denoteEscape", value: node.getTextContent()[0] });
       const rest = node.getTextContent().slice(1);
       if (rest) append(actions, formatted, { type: "text", value: rest });
     }),
@@ -711,12 +760,64 @@ function exportVisitors(): Array<LexicalExportVisitor<never, never>> {
   ];
 }
 
+function TypedMath() {
+  const [editor] = useLexicalComposerContext();
+  useEffect(() => mergeRegister(
+    editor.registerNodeTransform(TextNode, (node) => $replaceTypedMath(node, false)),
+    editor.registerNodeTransform(MarkdownAtomNode, (node) => {
+      const math = node.getMath();
+      if (!math) return;
+      const parent = node.getParent();
+      const display = isDisplayMath(math.value) && ($isParagraphNode(parent) || $isListItemNode(parent)) && parent.getChildrenSize() === 1;
+      if (display !== math.display) node.setMath({ display });
+    }),
+    editor.registerCommand(KEY_ENTER_COMMAND, () => {
+      const selection = $getSelection();
+      const node = $isRangeSelection(selection) && selection.isCollapsed() ? selection.anchor.getNode() : null;
+      if ($isTextNode(node) && node.getNextSibling() === null) $replaceTypedMath(node, true);
+      return false;
+    }, COMMAND_PRIORITY_CRITICAL),
+    registerMathKeys(editor),
+  ), [editor]);
+  return null;
+}
+
+/** Turns a formula that was just typed or pasted as text into a drawn one. */
+function $replaceTypedMath(node: TextNode, ended: boolean): void {
+  if (!node.isSimpleText() || node.hasFormat("code") || $getState(node, escaped)) return;
+  if ($findMatchingParent(node, (parent) => parent instanceof HtmlSummaryNode || $isLinkNode(parent))) return;
+  const text = node.getTextContent();
+  const found = text.includes("$") ? typedMath(text, ended || node.getNextSibling() !== null) : null;
+  if (!found) return;
+  const selection = $getSelection();
+  const { index, value } = found;
+  const end = index + value.length;
+  const caret = $isRangeSelection(selection) && selection.isCollapsed() && selection.anchor.key === node.getKey()
+    ? selection.anchor.offset : null;
+  const formula = $createAtom({ type: "denoteMath", value, display: false });
+  $setState(formula, outerFormat, node.getFormat());
+  const parts = node.splitText(index, end);
+  const source = parts[index > 0 ? 1 : 0];
+  source.replace(formula);
+  if (caret === null || caret < end) return;
+  const rest = formula.getNextSibling();
+  if ($isTextNode(rest)) rest.select(caret - end, caret - end);
+  else formula.selectNext(0, 0);
+}
+
 /** Shows the HTML and extended Markdown that GitHub renders, and writes it back unchanged. */
-export const githubMarkdownPlugin = realmPlugin<{ snapshot: RefObject<ReferenceMarkdownSnapshot> }>({
+export const githubMarkdownPlugin = realmPlugin<{ snapshot: RefObject<ReferenceMarkdownSnapshot>; math: boolean }>({
   init(realm, params) {
     realm.pub(addSyntaxExtension$, gfmFootnote());
     realm.pub(addMdastExtension$, gfmFootnoteFromMarkdown());
-    realm.pub(addMdastExtension$, githubFromMarkdown());
+    realm.pub(addMdastExtension$, githubFromMarkdown({ math: params!.math }));
+    if (params!.math) {
+      realm.pub(addSyntaxExtension$, mathSyntax());
+      realm.pub(addMdastExtension$, mathFromMarkdown());
+      realm.pub(addComposerChild$, TypedMath);
+      realm.pub(addNestedEditorChild$, TypedMath);
+      realm.pub(addTableCellEditorChild$, TypedMath);
+    }
     realm.pub(addToMarkdownExtension$, githubToMarkdown());
     realm.pub(addLexicalNode$, [
       FootnoteDefinitionNode, HtmlBlockNode, HtmlBreakNode, HtmlElementNode, HtmlSummaryNode, MarkdownAtomNode,

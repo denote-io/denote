@@ -1464,6 +1464,69 @@ button:disabled {
   padding: 1px 4px;
 }
 
+.denote-editor-content .markdown-math {
+  display: inline;
+  max-width: 100%;
+  padding: 0 1px;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.denote-editor-content span.markdown-math {
+  cursor: inherit;
+}
+
+.denote-editor-content button.markdown-math:hover {
+  background: var(--surface-hover);
+}
+
+.denote-editor-content .markdown-math--display {
+  display: inline-block;
+  width: 100%;
+  padding: 6px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.denote-editor-content .markdown-math__source {
+  padding: 1px 4px;
+  color: var(--text-secondary);
+  font-size: 0.86em;
+  white-space: pre-wrap;
+  background: var(--code-bg);
+  border-radius: 4px;
+}
+
+.denote-editor-content .markdown-math--error .markdown-math__source {
+  border: 1px dashed var(--danger);
+}
+
+.denote-editor-content .markdown-math__input {
+  max-width: 100%;
+  padding: 1px 4px;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  vertical-align: middle;
+  background: var(--code-bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  resize: none;
+  field-sizing: content;
+}
+
+.denote-editor-content .markdown-math__input--display {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+}
+
 .denote-editor-content .denote-footnote {
   display: flex;
   gap: 8px;
@@ -1750,6 +1813,13 @@ button:disabled {
   min-height: 240px;
   background: transparent;
   border: 0;
+}
+
+.diagram-code-block__formula {
+  padding: 14px 12px;
+  overflow-x: auto;
+  color: var(--text-primary);
+  text-align: center;
 }
 
 .diagram-code-block__figure figcaption {

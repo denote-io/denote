@@ -2,6 +2,7 @@ import type { Definition, FootnoteDefinition, Nodes, Root, RootContent } from "m
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFootnoteFromMarkdown } from "mdast-util-gfm-footnote";
 import { gfmFootnote } from "micromark-extension-gfm-footnote";
+import { mathFromMarkdown, mathSyntax } from "./mathMarkdown";
 
 export type MarkdownParser = (source: string) => Root;
 
@@ -10,6 +11,16 @@ const FOOTNOTES = { extensions: [gfmFootnote()], mdastExtensions: [gfmFootnoteFr
 /** Without footnotes, `[^1]: Text` would be read as the target of a link. */
 export function parseMarkdown(source: string): Root {
   return fromMarkdown(source, FOOTNOTES);
+}
+
+const MATH = {
+  extensions: [...FOOTNOTES.extensions, mathSyntax()],
+  mdastExtensions: [...FOOTNOTES.mdastExtensions, mathFromMarkdown()],
+};
+
+/** For an editor that shows formulas. Without one, dollar signs are ordinary text. */
+export function parseMathMarkdown(source: string): Root {
+  return fromMarkdown(source, MATH);
 }
 
 const MIN_INCREMENTAL_LENGTH = 16 * 1024;
@@ -24,9 +35,11 @@ const MAX_STEP_LINES = 12;
 export class MarkdownParseHistory {
   private entries: Array<{ source: string; root: Root }> = [];
 
+  constructor(private readonly parseWhole: MarkdownParser = parseMarkdown) {}
+
   parse(source: string): Root {
     // Short fragments, such as a TOC body, share this parser with their note.
-    if (source.length < MIN_INCREMENTAL_LENGTH) return parseMarkdown(source);
+    if (source.length < MIN_INCREMENTAL_LENGTH) return this.parseWhole(source);
     const exact = this.entries.find((entry) => entry.source === source);
     if (exact) {
       this.retain(exact);
@@ -43,8 +56,8 @@ export class MarkdownParseHistory {
     }
     const root =
       (base && change && changeSize(change) < source.length / 4
-        ? reparseChangedBlocks(base.source, base.root, source, change, parseMarkdown)?.root
-        : base && reparseDistantChanges(base.source, base.root, source)) ?? parseMarkdown(source);
+        ? reparseChangedBlocks(base.source, base.root, source, change, this.parseWhole)?.root
+        : base && reparseDistantChanges(base.source, base.root, source, this.parseWhole)) ?? this.parseWhole(source);
     this.retain({ source, root });
     return root;
   }
@@ -103,7 +116,7 @@ export function textChange(previous: string, next: string): TextChange {
  * Reparses a note with a few small changes far apart, one after another. Typing
  * at the end of a note whose TOC markers were just taken out is such a case.
  */
-function reparseDistantChanges(previous: string, previousRoot: Root, source: string): Root | null {
+function reparseDistantChanges(previous: string, previousRoot: Root, source: string, parse: MarkdownParser): Root | null {
   const steps: string[] = [];
   for (let text = previous; text !== source;) {
     const next = steps.length < MAX_STEPS ? applyFirstChange(text, source) : null;
@@ -114,7 +127,7 @@ function reparseDistantChanges(previous: string, previousRoot: Root, source: str
   let root: Root | undefined = previousRoot;
   let text = previous;
   for (const next of steps) {
-    root = reparseChangedBlocks(text, root, next, textChange(text, next), parseMarkdown)?.root;
+    root = reparseChangedBlocks(text, root, next, textChange(text, next), parse)?.root;
     if (!root) return null;
     text = next;
   }

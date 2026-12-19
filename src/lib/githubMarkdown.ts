@@ -7,6 +7,7 @@ import {
   type Join,
   type Options as ToMarkdownExtension,
 } from "mdast-util-to-markdown";
+import { writeMath } from "./mathMarkdown";
 import { autolinkText, isAutolink, isRichSafeStandardMarkdownAngle, visitMarkdown } from "./mdxCompatibility";
 import {
   htmlTree,
@@ -77,7 +78,7 @@ interface RichHtmlSummary {
   source: string;
 }
 
-/** A `#` that a backslash keeps from starting a tag. */
+/** A `#` or `$` that a backslash keeps from starting a tag or a formula. */
 interface RichEscape {
   type: "denoteEscape";
   value: string;
@@ -97,7 +98,7 @@ declare module "mdast" {
     /** The exact source of a node that cannot be written back from its content. */
     denoteRaw?: string;
     denoteAutolink?: boolean;
-    /** Where a text has an escaped `#`, and where that is in the source. */
+    /** Where a text has an escaped `#` or `$`, and where that is in the source. */
     denoteEscapes?: Array<{ index: number; point: Point }>;
   }
   interface RootContentMap {
@@ -521,7 +522,7 @@ function groupPhrasing(
   return read(0, children.length, parentType === "link" || parentType === "linkReference", false);
 }
 
-/** Separates each escaped `#`, which would start a tag without its backslash. */
+/** Separates each escaped character that has a meaning without its backslash. */
 function textParts({ data, value, position }: Text, skipLineBreak: boolean): PhrasingContent[] {
   const lineBreak = skipLineBreak ? /^\r?\n/.exec(value)![0].length : 0;
   const parts: PhrasingContent[] = [];
@@ -537,7 +538,7 @@ function textParts({ data, value, position }: Text, skipLineBreak: boolean): Phr
   for (const { index, point } of data?.denoteEscapes ?? []) {
     add(index, point);
     start = { ...point, column: point.column + 2, offset: point.offset! + 2 };
-    parts.push({ type: "denoteEscape", value: "#", position: { start: point, end: start } });
+    parts.push({ type: "denoteEscape", value: value[index], position: { start: point, end: start } });
     cursor = index + 1;
   }
   add(value.length, position?.end);
@@ -551,7 +552,7 @@ export const isAlertType = (name: string) => (ALERT_TYPES as readonly string[]).
  * Keeps the exact source of constructs that Markdown does not rebuild from
  * their content, then groups the HTML. Create one per editor.
  */
-export function githubFromMarkdown(): FromMarkdownExtension {
+export function githubFromMarkdown({ math = false } = {}): FromMarkdownExtension {
   let slice: CompileContext["sliceSerialize"] | null = null;
   const starts = new Map<number, Token["start"]>();
   const ends = new Map<number, Token["end"]>();
@@ -563,7 +564,8 @@ export function githubFromMarkdown(): FromMarkdownExtension {
       escapeMarker(token) {
         const text = this.stack[this.stack.length - 1];
         // The marker is one character long, and the escaped one follows it.
-        if (text.type === "text" && this.sliceSerialize({ start: token.end, end: afterPoint(token.end) }) === "#") {
+        const character = this.sliceSerialize({ start: token.end, end: afterPoint(token.end) });
+        if (text.type === "text" && (character === "#" || math && character === "$")) {
           const { line, column, offset } = token.start;
           text.data = {
             ...text.data,
@@ -695,6 +697,7 @@ export function githubToMarkdown(): ToMarkdownExtension {
         state.stack.includes("headingAtx") || state.stack.includes("tableCell") ? node.value.trimEnd() : node.value,
       denoteHtmlElement: writeElement,
       denoteHtmlSummary: ({ open, source, close }: RichHtmlSummary) => open + source + close,
+      denoteMath: writeMath,
       denoteSource: raw(({ value }: RichSource) => value),
       imageReference: Object.assign((...args: Parameters<Handle>) =>
         args[0].data?.denoteRaw ?? defaultHandlers.imageReference(...(args as Parameters<typeof defaultHandlers.imageReference>)),
