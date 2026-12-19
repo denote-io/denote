@@ -2,6 +2,7 @@ import {
   $createGenericHTMLNode,
   $isDirectiveNode,
   AdmonitionDirectiveDescriptor,
+  addExportVisitor$,
   addImportVisitor$,
   addToMarkdownExtension$,
   BlockTypeSelect,
@@ -39,6 +40,7 @@ import {
   openLinkEditDialog$,
   quotePlugin,
   realmPlugin,
+  rootEditor$,
   syntaxExtensions$,
   tablePlugin,
   thematicBreakPlugin,
@@ -333,6 +335,7 @@ const containerDirectivesOnlyPlugin = realmPlugin({
 const standardMarkdownCompatibilityPlugin = realmPlugin({
   init(realm) {
     const blockCache = new MarkdownBlockCache();
+    realm.pub(addExportVisitor$, blockCache.visitor(() => realm.getValue(rootEditor$)));
     realm.pub(addImportVisitor$, [
       detailsSummaryParagraphVisitor,
       standardMarkdownHtmlVisitor,
@@ -373,9 +376,9 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
               }
               return rule;
             });
-            return withPlainText(node, state, () =>
-              withOriginalListMarkers(state, () =>
-                blockCache.render(node, state, () => defaultHandlers.root(node, parent, state, info))));
+            return blockCache.render(node, state, () =>
+              withPlainText(node, state, () =>
+                withOriginalListMarkers(state, () => defaultHandlers.root(node, parent, state, info))));
           },
         },
       },
