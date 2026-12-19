@@ -6,10 +6,16 @@ import {
   importVisitors$,
   jsxComponentDescriptors$,
   jsxKindMismatchPolicy$,
+  markdown$,
+  markdownProcessingError$,
+  markdownSourceEditorValue$,
   mdastExtensions$,
+  muteChange$,
   realmPlugin,
   rootEditor$,
+  setMarkdown$,
   syntaxExtensions$,
+  viewMode$,
   type NodeRef,
   type Realm,
 } from "@mdxeditor/editor";
@@ -28,6 +34,14 @@ import { isFrontmatter, reparseBlocks } from "./markdownParser";
 declare module "@mdxeditor/editor" {
   // Exported by the package, but missing from its types.
   export const mdastExtensions$: NodeRef<NonNullable<Options["mdastExtensions"]>>;
+}
+
+export interface RichSourceView {
+  patch: RichSourcePatch;
+  /** Shows Rich mode with the page it last had, and returns its Markdown. Null when that page is unusable. */
+  open: () => string | null;
+  /** Imports the whole source into the Rich page. */
+  replace: (source: string) => void;
 }
 
 export type RichSourcePatch = (previous: string, next: string, adopt: () => void) => boolean;
@@ -55,11 +69,11 @@ interface BlockPatch {
  * the page are not clearly those of the previous source. The caller then opens
  * the new source from scratch.
  */
-export const richSourcePatchPlugin = realmPlugin<{ patch: { current: RichSourcePatch | null } }>({
+export const richSourcePatchPlugin = realmPlugin<{ view: { current: RichSourceView | null } }>({
   postInit(realm, params) {
     if (!params) return;
     let parsed: { source: string; root: Root } | null = null;
-    params.patch.current = (previousSource, nextSource, adopt) => {
+    const patch: RichSourcePatch = (previousSource, nextSource, adopt) => {
       const editor = realm.getValue(rootEditor$);
       if (!editor || editor.isComposing()) return false;
       // The editor trims the Markdown it opens.
@@ -121,6 +135,23 @@ export const richSourcePatchPlugin = realmPlugin<{ patch: { current: RichSourceP
         applied = true;
       }, { discrete: true, tag: [HISTORY_PUSH_TAG, SKIP_DOM_SELECTION_TAG] });
       return applied;
+    };
+    params.view.current = {
+      patch,
+      open: () => {
+        if (realm.getValue(markdownProcessingError$) !== null) return null;
+        const shown = realm.getValue(markdown$);
+        const muted = realm.getValue(muteChange$);
+        realm.pub(muteChange$, true);
+        try {
+          // MDXEditor imports the note again when the source view has other text than the page.
+          realm.pubIn({ [markdownSourceEditorValue$]: shown, [viewMode$]: "rich-text" });
+        } finally {
+          realm.pub(muteChange$, muted);
+        }
+        return shown;
+      },
+      replace: (source) => realm.pub(setMarkdown$, source),
     };
   },
 });

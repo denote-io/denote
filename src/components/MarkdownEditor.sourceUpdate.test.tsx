@@ -217,6 +217,106 @@ describe("showing a changed source in the open editor", () => {
   });
 });
 
+describe("switching from Source to Rich", () => {
+  async function toSource(container: HTMLElement) {
+    fireEvent.click(screen.getByRole("radio", { name: "Source mode" }));
+    return waitFor(() => {
+      const element = container.querySelector<HTMLElement>(".mdxeditor-source-editor .cm-editor");
+      expect(element).not.toBeNull();
+      return EditorView.findFromDOM(element!)!;
+    });
+  }
+  /** Lets the view take the note's own text in place of the exported one. */
+  const settled = (view: EditorView, source: string) =>
+    waitFor(() => expect(view.state.doc.toString().trim()).toBe(source.trim()));
+  async function edit(view: EditorView, from: string, to: string) {
+    const at = view.state.doc.toString().indexOf(from);
+    expect(at).toBeGreaterThanOrEqual(0);
+    await act(async () => { view.dispatch({ changes: { from: at, to: at + from.length, insert: to } }); });
+  }
+  const toRich = () => act(async () => { fireEvent.click(screen.getByRole("radio", { name: "Rich text" })); });
+  const type = (editor: HTMLElement) => act(async () => {
+    const block = editor.querySelector<HTMLElement>(".cm-editor")!;
+    EditorView.findFromDOM(block)!.dispatch({ changes: { from: 0, insert: "// typed\n" } });
+  });
+
+  it("keeps every block of an unchanged note and stays exact", async () => {
+    const { editor, onChange } = await open(SOURCE);
+    const blocks = [...editor.children];
+    for (let round = 0; round < 2; round += 1) {
+      await settled(await toSource(document.body), SOURCE);
+      await toRich();
+    }
+    expect(screen.getByRole("radio", { name: "Rich text", checked: true })).toBeVisible();
+    expect([...editor.children]).toEqual(blocks);
+    expect(onChange).not.toHaveBeenCalled();
+    await type(editor);
+    expect(onChange).toHaveBeenLastCalledWith(SOURCE.replace("const invented = 0", "// typed\nconst invented = 0"));
+  });
+
+  it("imports only the block that was edited in Source", async () => {
+    const { editor, onChange } = await open(SOURCE);
+    const blocks = [...editor.children];
+    const view = await toSource(document.body);
+    await settled(view, SOURCE);
+    await edit(view, "Invented *text* 3", "Made *text* 3");
+    const next = SOURCE.replace("Invented *text* 3", "Made *text* 3");
+    expect(onChange).toHaveBeenLastCalledWith(next);
+    onChange.mockClear();
+
+    await toRich();
+
+    expect([...editor.children].filter((block) => !blocks.includes(block))).toHaveLength(1);
+    expect(onChange).not.toHaveBeenCalled();
+    await type(editor);
+    expect(onChange).toHaveBeenLastCalledWith(next.replace("const invented = 0", "// typed\nconst invented = 0"));
+    const updated = page(editor);
+    expect(updated).toBe(await freshPage(onChange.mock.calls[onChange.mock.calls.length - 1][0]));
+  });
+
+  it.each<[string, string, string]>([
+    ["a link definition", "example.invalid/guide", "example.invalid/moved"],
+    ["the frontmatter", "title: Synthetic", "title: Other"],
+    ["a heading and its list", "## Synthetic section 4\n\nInvented", "Gone\n\n- new\n- items\n\nInvented"],
+    ["markers only", "Invented *text* 3", "Invented _text_ 3"],
+    ["the last block", "const invented = 5;\n```\n", "const made = 5;\n```\n\nLast words\n"],
+  ])("shows the same page as a new editor after changing %s in Source", async (_name, from, to) => {
+    const { editor, onChange } = await open(SOURCE);
+    const view = await toSource(document.body);
+    await settled(view, SOURCE);
+    await edit(view, from, to);
+    const next = SOURCE.replace(from, to);
+    expect(onChange).toHaveBeenLastCalledWith(next);
+    onChange.mockClear();
+    await toRich();
+    expect(onChange).not.toHaveBeenCalled();
+    const updated = page(editor);
+    expect(updated).toBe(await freshPage(next));
+  });
+
+  it("opens Rich mode for a note that started in Source", async () => {
+    const { editor, onChange } = await open(SOURCE, "source");
+    await edit(EditorView.findFromDOM(editor)!, "Quoted words", "Other words");
+    await toRich();
+    const rich = await screen.findByRole("textbox", { name: "editable markdown" });
+    const updated = page(rich);
+    expect(onChange).toHaveBeenCalledOnce();
+    expect(updated).toBe(await freshPage(SOURCE.replace("Quoted words", "Other words")));
+  });
+
+  it("undoes in Rich mode what was edited in Source", async () => {
+    const { editor, onChange } = await open(SOURCE);
+    const view = await toSource(document.body);
+    await settled(view, SOURCE);
+    await edit(view, "Invented *text* 3", "Made *text* 3");
+    await toRich();
+    expect(editor).toHaveTextContent("Made text 3");
+    fireEvent.click(screen.getByRole("radio", { name: /^Undo/ }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith(SOURCE));
+    expect(editor).not.toHaveTextContent("Made text 3");
+  });
+});
+
 describe("code blocks of a long note", () => {
   afterEach(() => vi.unstubAllGlobals());
 

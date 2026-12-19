@@ -171,7 +171,7 @@ import { preserveRichSourceFormatting } from "../lib/richSourceFormatting";
 import { withPlainText } from "../lib/markdownPlainText";
 import { markdownSourceMarkersPlugin, withOriginalListMarkers } from "../lib/markdownSourceMarkers";
 import { nodeTransformBatchPlugin } from "../lib/nodeTransformBatch";
-import { richSourcePatchPlugin, type RichSourcePatch } from "../lib/richSourcePatch";
+import { richSourcePatchPlugin, type RichSourceView } from "../lib/richSourcePatch";
 import { lineBreakOf, sourceChange, type RegisterSourceUpdate } from "../lib/sourceChange";
 
 const viewModePreferencePlugin = realmPlugin<{
@@ -547,7 +547,16 @@ export const MarkdownEditor = forwardRef<
       if (authoring.sourcePreparation.current === prepare) authoring.sourcePreparation.current = null;
     };
   }, [authoring, emojiSerialization]);
-  const richSourcePatch = useRef<RichSourcePatch | null>(null);
+  const richSourceView = useRef<RichSourceView | null>(null);
+  /** The source that the Rich page shows, also while the source view is open. */
+  const richPageSource = useRef({ markdown, editorSource, references: referenceSnapshotCache.current });
+  const keepRichPageSource = () => {
+    richPageSource.current = {
+      markdown: emojiSourceRef.current,
+      editorSource: editorSourceRef.current,
+      references: referenceSnapshotCache.current,
+    };
+  };
   const updateSource = (next: string): boolean => {
     const previous = editorSourceRef.current;
     if (next === emojiSourceRef.current) return true;
@@ -576,10 +585,35 @@ export const MarkdownEditor = forwardRef<
     }
     emojiSerialization.prepare(next);
     try {
-      return richSourcePatch.current?.(previous, analysis.editorSource, adopt) ?? false;
+      return richSourceView.current?.patch(previous, analysis.editorSource, adopt) ?? false;
     } finally {
       emojiSerialization.settle();
     }
+  };
+  /** Opens Rich mode by importing only what changed since it was left. */
+  const switchToRich = (): boolean => {
+    const source = {
+      markdown: emojiSourceRef.current,
+      editorSource: editorSourceRef.current,
+      references: referenceSnapshotCache.current,
+    };
+    const baseline = emojiSerialization.current;
+    const page = richPageSource.current;
+    const serialized = richSourceView.current?.open() ?? null;
+    if (serialized === null) return false;
+    emojiSerialization.record(serialized, page.markdown);
+    const use = ({ markdown, editorSource, references }: typeof source) => {
+      emojiSourceRef.current = markdown;
+      editorSourceRef.current = editorSource;
+      referenceSnapshotCache.current = references;
+    };
+    use(page);
+    if (!updateSource(source.markdown)) {
+      use(source);
+      if (baseline) emojiSerialization.record(baseline.serialized, baseline.source);
+      richSourceView.current?.replace(source.editorSource);
+    }
+    return true;
   };
   const updateSourceRef = useRef(updateSource);
   updateSourceRef.current = updateSource;
@@ -834,7 +868,7 @@ export const MarkdownEditor = forwardRef<
       referenceMarkdownPlugin({ snapshot: referenceSnapshotRef }),
       standardMarkdownCompatibilityPlugin(),
       markdownSourceMarkersPlugin({ source: () => editorSourceRef.current }),
-      richSourcePatchPlugin({ patch: richSourcePatch }),
+      richSourcePatchPlugin({ view: richSourceView }),
       viewModePreferencePlugin({
         mode: realmInitialViewMode,
         isSourceForced: () => sourceForcedRef.current,
@@ -842,10 +876,14 @@ export const MarkdownEditor = forwardRef<
           searchForcedSourceRef.current ||
           transientViewModeChangeRef.current,
         onChange: (mode) => callbacksRef.current.onViewModeChange(mode),
-        onImported: (error) => callbacksRef.current.onImported?.(error),
+        onImported: (error) => {
+          keepRichPageSource();
+          callbacksRef.current.onImported?.(error);
+        },
         onErrorCleared: () => callbacksRef.current.onMarkdownErrorCleared?.(),
         onModeChange: (mode) => {
           sourceChangePendingRef.current = false;
+          if (mode === "source" && activeViewModeRef.current === "rich-text") keepRichPageSource();
           activeViewModeRef.current = mode;
           setActiveViewMode(mode);
           if (mode === "source" && searchForcedSourceRef.current) {
@@ -1208,6 +1246,11 @@ export const MarkdownEditor = forwardRef<
           setActiveViewMode("rich-text");
           onViewModeChange("rich-text");
           setHtmlProcessing(desiredHtmlProcessing);
+          return;
+        }
+        if (requestedRichMode && activeViewMode === "source" && switchToRich()) {
+          event.preventDefault();
+          event.stopPropagation();
           return;
         }
         const link = renderedLink(event.target, editorMarkdown);
