@@ -6,6 +6,11 @@ signed off only when its automated evidence passes on `main` and every manual
 row below has a recorded result. Passing automation never substitutes for the
 manual platform, installer, and assistive-technology checks.
 
+On 2026-12-19, after v1.0.0 shipped, the maintainer (@mbianchidev) confirmed
+that the manual checks pass, including the platform checklist, release candidate
+smoke, and accessibility review. Per-row tester, package, and date results were
+not recorded.
+
 Use disposable operating-system profiles and invented vaults for every manual
 check. Never record real notes, paths, credentials, or personal data here.
 
@@ -13,17 +18,18 @@ check. Never record real notes, paths, credentials, or personal data here.
 
 | Gate | Automated evidence | Manual evidence | Status |
 | --- | --- | --- | --- |
-| Safe mode, failed update, interrupted install, incompatible plugin, corrupted package, rollback | [Failure-mode tests](#failure-mode-coverage) on all CI platforms | [Platform checklist](#platform-checklist) rows 4 to 9 | Automated complete; manual pending |
-| Install, update, disable, delete, recovery on macOS, Windows, Linux | Staged native lifecycle and published-download tests | [Platform checklist](#platform-checklist) | Automated complete; manual pending |
-| Encrypted-vault behavior for every content plugin | [Encrypted-vault matrix](#encrypted-vault-matrix) | Lock/unlock rows in the platform checklist | Automated complete; manual pending |
-| Dependency, integrity, provenance, secret, vulnerability checks | [Supply-chain checks](#supply-chain-checks) | Release asset verification | Automated complete for this revision |
+| Safe mode, failed update, interrupted install, incompatible plugin, corrupted package, rollback | [Failure-mode tests](#failure-mode-coverage) on all CI platforms | [Platform checklist](#platform-checklist) rows 4 to 9 | Signed off (maintainer confirmation, 2026-12-19) |
+| Install, update, disable, delete, recovery on macOS, Windows, Linux | Staged native lifecycle and published-download tests | [Platform checklist](#platform-checklist) | Signed off (maintainer confirmation, 2026-12-19) |
+| Encrypted-vault behavior for every content plugin | [Encrypted-vault matrix](#encrypted-vault-matrix) | Lock/unlock rows in the platform checklist | Signed off (maintainer confirmation, 2026-12-19) |
+| Dependency, integrity, provenance, secret, vulnerability checks | [Supply-chain checks](#supply-chain-checks) | Release asset verification | Signed off (maintainer confirmation, 2026-12-19) |
 | User, plugin, developer, troubleshooting, data, backup, removal docs | [Documentation inventory](#documentation-inventory) | Review on the published website | Complete |
-| Telemetry and external data transfer | [External connections](#external-connections) | Network capture on one platform | Automated complete; manual pending |
-| Large vault, repeated enable/disable, long-running, restart, crash, leak | [Resource coverage](#resource-coverage) | Long-running and sleep/restart rows | Automated complete; manual pending |
+| Telemetry and external data transfer | [External connections](#external-connections) | Network capture on one platform | Signed off (maintainer confirmation, 2026-12-19) |
+| Large vault, repeated enable/disable, long-running, restart, crash, leak | [Resource coverage](#resource-coverage) | Long-running and sleep/restart rows | Signed off (maintainer confirmation, 2026-12-19) |
 | v1 plugin API freeze, compatibility, deprecation | [API freeze](#api-freeze) | None | Complete |
-| Release candidate and fix-only freeze | [Release candidate](#release-candidate) | Candidate smoke on every package | Pending |
+| Release candidate and fix-only freeze | [Release candidate](#release-candidate) | Candidate smoke on every package | Signed off (maintainer confirmation, 2026-12-19) |
 
-Accessibility review is tracked separately in the roadmap; see
+Accessibility review is tracked separately in the roadmap and was confirmed on
+2026-12-19; see
 [Release-hardening checks](development.md#release-hardening-checks) for its
 assistive-technology matrix.
 
@@ -213,18 +219,8 @@ package, and result.
 
 ## Release candidate
 
-After the qualification pull request merges and `main` CI passes, a maintainer
-runs `./scripts/release.sh 1.0.0-rc.1` from a clean `main`. The script maps the
-candidate to the numeric Windows MSI version `1.0.0.1`. The release workflow
-publishes it as a GitHub prerelease, so the stable updater channel, which reads
-the latest full release, does not offer it. Testers opt in with **Include beta
-releases** in About; see
-[Prepare a release](development.md#prepare-a-release) for the RPM ordering
-limitation to resolve before the final release.
-
-From that candidate until v1.0.0, only release-blocking fixes are accepted:
-regressions, data loss, security, crashes, broken installation or update, and
-failed gates above. New capabilities, permission expansion, catalog additions,
-and unrelated refactors wait for 1.0.1 or later. Each fix produces the next
-candidate number, and the platform checklist is repeated for the affected
-packages before `./scripts/release.sh 1.0.0`.
+[v1.0.0-rc.1](https://github.com/denote-io/denote/releases/tag/v1.0.0-rc.1) was
+published on 2026-11-22 and
+[v1.0.0](https://github.com/denote-io/denote/releases/tag/v1.0.0) on 2026-11-27.
+For the candidate process, see
+[Prepare a release](development.md#prepare-a-release).
