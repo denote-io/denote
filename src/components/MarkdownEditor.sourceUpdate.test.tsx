@@ -344,6 +344,7 @@ describe("code blocks of a long note", () => {
     await act(async () => {
       report([{ target, isIntersecting: true } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
     });
+    await waitFor(() => expect(target.querySelector(".cm-editor")).not.toBeNull());
     expect(EditorView.findFromDOM(target.querySelector<HTMLElement>(".cm-editor")!)!.state.doc.toString())
       .toBe("const made = 5;");
     expect(waiting()).toHaveLength(1);
