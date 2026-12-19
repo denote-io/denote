@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject,
@@ -19,6 +20,7 @@ import {
   type DiagramEditorBinding,
 } from "../plugins/diagramRenderers";
 import { DenoteCodeBlockEditor } from "./DenoteCodeBlockEditor";
+import { FormulaDrawing, formulaSvg } from "./FormulaDrawing";
 
 const DiagramBindingContext =
   createContext<DiagramEditorBinding | undefined>(undefined);
@@ -45,23 +47,19 @@ export function DiagramCodeBlockSettingsProvider({
   );
 }
 
-export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
+/** Draws source with the plugin for its language. Without source it waits. */
+export function useDiagram(language: string, source: string | null, theme: PluginDiagramTheme) {
   const binding = useContext(DiagramBindingContext);
   const renderDiagram = binding?.renderDiagram;
   const scopeId = binding?.scopeId;
   const renderer = binding?.renderers.find((candidate) =>
-    candidate.languages.includes(props.language.trim().toLocaleLowerCase()),
+    candidate.languages.includes(language.trim().toLocaleLowerCase()),
   );
-  const root = useRef<HTMLElement>(null);
-  const theme = useDiagramTheme(root);
   const [result, setResult] = useState<PluginDiagramRenderResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showSource, setShowSource] = useState(false);
-  const [focusLine, setFocusLine] = useState<number | undefined>();
-  const [focusRequest, setFocusRequest] = useState(0);
-  const [status, setStatus] = useState("");
 
   useEffect(() => {
+    if (source === null) return;
     if (!renderDiagram || !renderer || scopeId === undefined) {
       setResult(null);
       setLoading(false);
@@ -70,22 +68,9 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
     const controller = new AbortController();
     let active = true;
     setLoading(true);
-    setStatus("");
-    void renderDiagram(
-      renderer,
-      { source: props.code, theme },
-      scopeId,
-      controller.signal,
-    )
+    void renderDiagram(renderer, { source, theme }, scopeId, controller.signal)
       .then((next) => {
-        if (!active) {
-          return;
-        }
-        setResult(next);
-        if (next.status === "error") {
-          setShowSource(true);
-          setFocusLine(next.error.line);
-        }
+        if (active) setResult(next);
       })
       .catch((caught) => {
         if (!active || (caught instanceof Error && caught.name === "AbortError")) {
@@ -98,7 +83,6 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
             message: errorMessage(caught),
           },
         });
-        setShowSource(true);
       })
       .finally(() => {
         if (active) {
@@ -109,20 +93,38 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
       active = false;
       controller.abort();
     };
-  }, [
-    props.code,
-    props.language,
-    renderDiagram,
-    renderer,
-    scopeId,
-    theme,
-  ]);
+  }, [source, renderDiagram, renderer, scopeId, theme]);
+  return { binding, result, loading };
+}
+
+const MERMAID_LABELS = { name: "Mermaid diagram", noun: "diagram", file: "mermaid-diagram.svg" };
+const MATH_LABELS = { name: "Formula", noun: "formula", file: "formula.svg" };
+
+export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
+  const root = useRef<HTMLElement>(null);
+  const theme = useDiagramTheme(root);
+  const { binding, result, loading } = useDiagram(props.language, props.code, theme);
+  const [showSource, setShowSource] = useState(false);
+  const [focusLine, setFocusLine] = useState<number | undefined>();
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [status, setStatus] = useState("");
+  const labels = props.language.trim().toLocaleLowerCase() === "math" ? MATH_LABELS : MERMAID_LABELS;
+  const { name, noun, file } = labels;
+  const title = `${noun[0].toLocaleUpperCase()}${noun.slice(1)}`;
+
+  useEffect(() => setStatus(""), [props.code, theme]);
+  useEffect(() => {
+    if (result?.status !== "error") return;
+    setShowSource(true);
+    setFocusLine(result.error.line);
+  }, [result]);
 
   const success = result?.status === "success" ? result : null;
+  const formula = useMemo(() => success && labels === MATH_LABELS ? formulaSvg(success.svg) : null, [success, labels]);
   const failure = result?.status === "error" ? result.error : null;
   const sourceLabel = showSource
-    ? "Hide diagram source"
-    : "Show diagram source";
+    ? `Hide ${noun} source`
+    : `Show ${noun} source`;
 
   const focusSource = (line?: number) => {
     setShowSource(true);
@@ -136,9 +138,9 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
     }
     try {
       await api.copyFileContent(success.svg);
-      setStatus("Diagram SVG copied.");
+      setStatus(`${title} SVG copied.`);
     } catch (caught) {
-      setStatus(`Unable to copy diagram SVG: ${errorMessage(caught)}`);
+      setStatus(`Unable to copy ${noun} SVG: ${errorMessage(caught)}`);
     }
   };
 
@@ -147,16 +149,16 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
       return;
     }
     try {
-      const exported = await binding.exportSvg("mermaid-diagram.svg", success.svg);
-      setStatus(exported ? "Diagram SVG exported." : "Diagram export cancelled.");
+      const exported = await binding.exportSvg(file, success.svg);
+      setStatus(exported ? `${title} SVG exported.` : `${title} export cancelled.`);
     } catch (caught) {
-      setStatus(`Unable to export diagram SVG: ${errorMessage(caught)}`);
+      setStatus(`Unable to export ${noun} SVG: ${errorMessage(caught)}`);
     }
   };
 
   return (
-    <section ref={root} className="diagram-code-block" aria-label="Mermaid diagram block">
-      <div className="diagram-code-block__toolbar" role="toolbar" aria-label="Diagram actions">
+    <section ref={root} className="diagram-code-block" aria-label={`${name} block`}>
+      <div className="diagram-code-block__toolbar" role="toolbar" aria-label={`${title} actions`}>
         <button
           type="button"
           aria-label={sourceLabel}
@@ -173,8 +175,8 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
         </button>
         <button
           type="button"
-          aria-label="Copy diagram SVG"
-          title="Copy diagram SVG"
+          aria-label={`Copy ${noun} SVG`}
+          title={`Copy ${noun} SVG`}
           disabled={!success}
           onClick={() => void copySvg()}
         >
@@ -182,8 +184,8 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
         </button>
         <button
           type="button"
-          aria-label="Export diagram SVG"
-          title="Export diagram SVG"
+          aria-label={`Export ${noun} SVG`}
+          title={`Export ${noun} SVG`}
           disabled={!success}
           onClick={() => void exportSvg()}
         >
@@ -192,17 +194,21 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
       </div>
       {loading ? (
         <p className="diagram-code-block__status" role="status" aria-live="polite">
-          Rendering Mermaid diagram…
+          {`Rendering ${labels === MATH_LABELS ? noun : name}…`}
         </p>
       ) : null}
-      {success ? (
+      {formula ? (
+        <div className="diagram-code-block__formula" role="img" aria-label={`Formula ${props.code}`}>
+          <FormulaDrawing svg={formula} />
+        </div>
+      ) : success ? (
         <figure
           className="diagram-code-block__figure"
           aria-label={success.accessibleName}
         >
           <iframe
             className="diagram-code-block__frame"
-            title="Rendered Mermaid diagram"
+            title={`Rendered ${labels === MATH_LABELS ? noun : name}`}
             aria-hidden="true"
             sandbox=""
             srcDoc={diagramDisplayDocument(success.svg)}
@@ -212,7 +218,7 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
       ) : null}
       {failure ? (
         <div className="diagram-code-block__error" role="status" aria-live="polite">
-          <strong>Mermaid diagram error</strong>
+          <strong>{`${name} error`}</strong>
           <span>{failure.message}</span>
           {failure.line ? (
             <button
@@ -222,7 +228,7 @@ export function DiagramCodeBlockEditor(props: CodeBlockEditorProps) {
               {locationLabel(failure.line, failure.column)}
             </button>
           ) : (
-            <span>Check the diagram source below.</span>
+            <span>{`Check the ${noun} source below.`}</span>
           )}
         </div>
       ) : null}

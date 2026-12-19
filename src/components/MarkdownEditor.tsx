@@ -127,6 +127,7 @@ import { MarkdownBlockCache } from "../lib/markdownBlockCache";
 import {
   createMarkdownParser,
   MarkdownParseHistory,
+  parseMathMarkdown,
   type MarkdownParser,
 } from "../lib/markdownParser";
 import { findCaseInsensitiveMatches } from "../lib/textMatch";
@@ -419,7 +420,8 @@ export const MarkdownEditor = forwardRef<
   const generatedTocs = useRef<GeneratedToc[]>([]);
   const thematicBreaksRef = useRef<ReturnType<typeof captureThematicBreaks> | null>(null);
   const referenceSnapshotCache = useRef<ReferenceMarkdownSnapshot | null>(null);
-  const [parseHistory] = useState(() => new MarkdownParseHistory());
+  const math = diagrams?.renderers.some(({ languages }) => languages.includes("math")) ?? false;
+  const parseHistory = useMemo(() => new MarkdownParseHistory(math ? parseMathMarkdown : undefined), [math]);
   const preparedAnalysis = useRef<{
     source: string;
     analysis: ReturnType<typeof analyzeEditorMarkdown>;
@@ -845,7 +847,7 @@ export const MarkdownEditor = forwardRef<
           emojiSourceExtensions,
         ],
       }),
-      githubMarkdownPlugin({ snapshot: referenceSnapshotRef }),
+      githubMarkdownPlugin({ snapshot: referenceSnapshotRef, math }),
       referenceMarkdownPlugin({ snapshot: referenceSnapshotRef }),
       standardMarkdownCompatibilityPlugin(),
       markdownSourceMarkersPlugin({ source: () => editorSourceRef.current }),
@@ -989,6 +991,7 @@ export const MarkdownEditor = forwardRef<
       initialViewMode,
       realmInitialViewMode,
       notePath,
+      math,
       pluginDecorationExtensions,
       emoji?.host,
       emoji?.scope,

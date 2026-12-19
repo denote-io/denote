@@ -104,7 +104,7 @@ stays in the source exactly as you wrote it.
 | Escaped characters such as `\*` | The character without the backslash |
 | HTML comments | Hidden |
 | Mermaid diagrams | Code, or a diagram with the plugin |
-| Math | Source |
+| Math | Source, or a formula with a math plugin |
 | Maps and 3D models in code blocks | Code |
 | Other HTML tags and attributes | Source, for that part only |
 
@@ -151,6 +151,22 @@ Denote keeps files local.[^files]
 
 [^files]: They stay ordinary Markdown files.
 ```
+
+With an enabled math plugin, Rich mode shows TeX as formulas. Write `$x^2$` in a
+line of text, or put `$$` before and after a formula that stands on its own:
+
+```markdown
+The energy is $E = mc^2$.
+
+$$
+\int_0^1 x \, dx = \frac{1}{2}
+$$
+```
+
+A formula starts after a space or an opening parenthesis, and no letter or digit
+follows it, so `$5 and $10` stays text. Use `` $`x^2`$ `` where a letter or digit
+follows. Write `\$` for a dollar sign that must not start a formula. Select a
+formula to edit it.
 
 The whole note opens in Source only when Rich mode cannot read it, such as a
 math block with an empty line inside `$$`. `.mdx` and `.jsx` files always use

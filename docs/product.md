@@ -200,8 +200,11 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   `style`, `iframe`, and forms never run or render. Remote images in HTML follow
   the same opt-in setting as Markdown images.
 - Syntax that Rich mode does not support appears as source for that part only.
-  Math stays readable source because Denote has no math renderer. A note opens
-  in Source as a whole only when Rich mode cannot read it.
+  A note opens in Source as a whole only when Rich mode cannot read it.
+- With an enabled plugin that draws the language `math`, Rich mode shows
+  `$x$`, `` $`x`$ ``, `$$x$$`, and `math` code blocks as formulas, by GitHub's
+  rules for dollar signs. Without one, they stay readable source. Prices such as
+  `$5 and $10` are never math. Opening a note never rewrites a formula.
 - Titles in lists are the first heading without Markdown or HTML markers, by the
   same rule as the table of contents.
 - A note with unsupported syntax offers **Sanitize**. It runs only on

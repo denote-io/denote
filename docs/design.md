@@ -1022,6 +1022,19 @@ Reveal/hide uses the shared icon-button treatment with eye/eye-off glyphs,
 exact accessible action names, tooltips, and pressed state instead of wrapping
 Show/Hide text.
 
+### Optional formulas
+
+A formula in a note takes the size and the color of its text and has no frame. One
+that stands alone in its paragraph is centered and scrolls sideways when it is too
+wide. It is a button named **Formula** with its TeX. Selecting it, or Return on a
+selected one, opens its source in place. Return or leaving the field saves, and
+Escape cancels. A formula that stands alone needs Command-Return or Ctrl-Enter,
+because Return adds a line.
+
+A formula that cannot be read shows its source in a dashed danger border. The
+tooltip and the accessible name give the reason, so meaning never depends on color.
+A `math` code block uses the toolbar of diagrams, with **formula** in its labels.
+
 ### Optional Mermaid diagrams
 
 The Mermaid plugin contributes only a renderer registration and a separately

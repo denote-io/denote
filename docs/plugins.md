@@ -995,6 +995,11 @@ rendering UI and actions, and displays the result in a second scriptless
 sandbox. Invalid protocol or unsafe output removes the plugin; a source parse
 error remains local to its block.
 
+A renderer for the language `math` also draws the formulas in a line of text. Its
+SVG needs a `viewBox` with 1,000 units to one `em` and the baseline at `y = 0`,
+and should use `currentColor`. Denote starts the TeX of a formula inside a line
+with `\textstyle`.
+
 `denote.mermaid` requests only this permission and registers only `mermaid`.
 Version 0.3.0 pins Pele 1.12.0, whose synchronous renderer has no runtime
 dependencies. Pele implementation does not enter the desktop bundle. The generic

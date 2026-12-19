@@ -267,7 +267,7 @@ export class DiagramRenderCache {
   private totalBytes = 0;
 
   constructor(
-    private readonly maxEntries = 32,
+    private readonly maxEntries = 1_000,
     private readonly maxBytes = 16 * 1024 * 1024,
   ) {}
 
@@ -399,7 +399,8 @@ interface QueueEntry {
   reject: (error: Error) => void;
 }
 
-const MAX_RENDER_QUEUE = 32;
+/** A page can show hundreds of formulas at once. */
+const MAX_RENDER_QUEUE = 1_000;
 const RENDER_TIMEOUT_MS = 5_000;
 const RENDERER_INITIALIZATION_TIMEOUT_MS = 30_000;
 

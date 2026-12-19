@@ -1925,7 +1925,8 @@ in Vite development and packaged builds without `unsafe-inline`. The frame
 allows only that bootstrap, the short-lived Blob-URL renderer module, and inline diagram
 styles; it denies image, font, connection, object, base, and form sources. The
 verified module has a 30-second initialization bound and is reused for serial
-renders only within that editor scope. Thirty-two requests may wait. Each
+renders only within that editor scope. One thousand requests may wait, because a
+page can show hundreds of formulas. Each
 diagram keeps a separate five-second watchdog; timeout or cancellation destroys
 the sandbox before another request can use it. Tab close destroys its scope's
 sandbox immediately, including while initialization is still pending.
@@ -2605,12 +2606,26 @@ GitHub syntax has three parts:
 - `src/lib/githubMarkdown.ts` extends the mdast parser and serializer. It groups
   tags with the content between them, so Markdown inside `<div>` or `<kbd>` stays
   editable, and keeps the exact source of tags, comments, escapes, autolinks, and
-  blocks that Rich mode shows but does not edit. Unsupported HTML, math blocks,
-  and unknown `:::` blocks become source nodes of their own.
+  blocks that Rich mode shows but does not edit. Unsupported HTML, `$$` blocks
+  without a math renderer, and unknown `:::` blocks become source nodes of their own.
 - `src/components/GitHubMarkdownNodes.tsx` holds the Lexical nodes and visitors,
   including GFM footnotes. An unknown mdast node would make MDXEditor reject the
   whole note, so every node that the parser adds needs an import visitor, an
   export visitor, and a serializer handler.
+
+Formulas need a renderer for the language `math`. Only then do the editor and its
+analysis parse dollar signs:
+
+- `src/lib/mathMarkdown.ts` is the micromark construct and the serializer. Its
+  rules were compared with GitHub's Markdown API. Two differences are on purpose:
+  `\$` never starts a formula, and TeX keeps its backslashes.
+- `src/components/MathFormula.tsx` shows and edits a formula. It waits until the
+  formula is near the visible part of the note, then sends the TeX to the
+  renderer. Inside a line the TeX starts with `\textstyle`.
+- `src/components/FormulaDrawing.tsx` puts the sanitized SVG into the page, not
+  into a frame, so that it takes the color of its text. It removes `id`, `class`,
+  `role`, `data-*`, and `aria-*`. The `viewBox` gives the size, with 1,000 units
+  to one `em`, and the baseline at zero.
 
 `src/lib/githubMarkdown.fixture.md` contains every supported construct. Tests
 open it in the real editor, edit another part, and compare the bytes.

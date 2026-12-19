@@ -220,13 +220,13 @@ export function markdownCodeRanges(
   return ranges;
 }
 
-/** HTML and links in angle brackets, which are not text. */
+/** HTML, links in angle brackets, and formulas, which are not text. */
 export function markupRanges(root: Nodes): Array<[number, number]> {
   const ranges: Array<[number, number]> = [];
   visitMarkdown(root, (node) => {
     if (!node.position) return;
     const { start, end } = node.position;
-    if (node.type === "html" ? !isRichSafeStandardMarkdownAngle(node.value.trim()) : isAutolink(node)) {
+    if (node.type === "html" ? !isRichSafeStandardMarkdownAngle(node.value.trim()) : node.type === "denoteMath" || isAutolink(node)) {
       ranges.push([start.offset!, end.offset!]);
     }
   });
