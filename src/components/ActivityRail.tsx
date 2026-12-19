@@ -26,13 +26,24 @@ import {
   Network,
   RefreshCw,
   Search,
+  Settings2,
   KeyRound,
   Sun,
   SquareTerminal,
   Trash2,
   Timer,
 } from "lucide-react";
-import { memo, useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { moveMenuFocus } from "../lib/menuFocus";
 import type { SidebarView } from "../types";
 import type { Theme } from "../lib/theme";
 import { notifySyncPreferenceChanged, observeAppliedSyncPreferences } from "../lib/syncPreferences";
@@ -72,7 +83,7 @@ interface ActivityRailProps {
     providerId: string;
   } | null;
   activeTimeTracking?: { pluginId: string; providerId: string } | null;
-  pluginViews: Array<{ id: string; title: string }>;
+  pluginViews: Array<{ pluginId: string; id: string; title: string }>;
   toolProviders?: readonly PluginToolContribution[];
   codeProviders?: readonly PluginCodeContribution[];
   sensitiveTools?: PluginSensitiveToolContribution[];
@@ -100,6 +111,8 @@ interface ActivityRailProps {
   onTaskListChange: (pluginId: string, providerId: string) => void;
   onReminderChange?: (pluginId: string, providerId: string) => void;
   onTimeTrackingChange?: (pluginId: string, providerId: string) => void;
+  onOpenPluginSettings: (pluginId: string) => void;
+  onReloadPlugin: (pluginId: string) => void;
   onAbout: () => void;
   onLockApp?: () => void;
   lockAppDisabled?: boolean;
@@ -115,6 +128,7 @@ interface PluginRailPreferences {
 
 interface PluginRailItem {
   key: string;
+  pluginId: string;
   title: string;
   selected: boolean;
   kind:
@@ -184,6 +198,8 @@ function ActivityRailComponent({
   onTaskListChange,
   onReminderChange = () => {},
   onTimeTrackingChange = () => {},
+  onOpenPluginSettings,
+  onReloadPlugin,
   onAbout,
   onLockApp,
   lockAppDisabled = false,
@@ -194,6 +210,14 @@ function ActivityRailComponent({
     if (keys.includes(PLUGIN_RAIL_STORAGE_KEY)) setPreferences(loadPluginRailPreferences());
   }), []);
   const [dragged, setDragged] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    pluginId: string;
+    title: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuOpener = useRef<HTMLElement | null>(null);
   const items = useMemo<PluginRailItem[]>(() => {
     const toolKinds = new Map(toolProviders.map((provider) => [provider.id, provider.kind]));
     const codeViews = new Set(codeProviders.map((provider) => provider.id));
@@ -201,6 +225,7 @@ function ActivityRailComponent({
       const toolKind = toolKinds.get(view.id);
       return {
         key: `view:${view.id}`,
+        pluginId: view.pluginId,
         title: view.title,
         selected: activePluginView === view.id,
         kind: "view" as const,
@@ -228,6 +253,7 @@ function ActivityRailComponent({
       }`;
       return {
         key: `source:${provider.pluginId}:${provider.id}`,
+        pluginId: provider.pluginId,
         title,
         selected:
           activeSourceControlProvider?.pluginId === provider.pluginId &&
@@ -240,6 +266,7 @@ function ActivityRailComponent({
     });
     const graphItems = noteGraphs.map((provider) => ({
       key: `graph:${provider.pluginId}:${provider.id}`,
+      pluginId: provider.pluginId,
       title: provider.title,
       selected:
         activeNoteGraph?.pluginId === provider.pluginId &&
@@ -250,6 +277,7 @@ function ActivityRailComponent({
     }));
     const taskItems = taskLists.map((provider) => ({
       key: `tasks:${provider.pluginId}:${provider.id}`,
+      pluginId: provider.pluginId,
       title: provider.title,
       selected:
         activeTaskList?.pluginId === provider.pluginId &&
@@ -260,6 +288,7 @@ function ActivityRailComponent({
     }));
     const calendarItems = calendars.map((provider) => ({
       key: `calendar:${provider.pluginId}:${provider.id}`,
+      pluginId: provider.pluginId,
       title: provider.title,
       selected: activeCalendar?.pluginId === provider.pluginId && activeCalendar.providerId === provider.id,
       kind: "calendar" as const,
@@ -273,6 +302,7 @@ function ActivityRailComponent({
       ] ?? 0;
       return {
         key,
+        pluginId: provider.pluginId,
         title: provider.title,
         ariaLabel:
           dueCount > 0
@@ -291,6 +321,7 @@ function ActivityRailComponent({
       ...sidebarItems,
       ...sensitiveTools.map((tool) => ({
         key: `sensitive:${tool.pluginId}:${tool.id}`,
+        pluginId: tool.pluginId,
         title: tool.title,
         selected: activePluginView === tool.id,
         kind: "view" as const,
@@ -304,6 +335,7 @@ function ActivityRailComponent({
       ...reminderItems,
       ...(comments ? [{
         key: `comments:${comments.provider.pluginId}:${comments.provider.id}`,
+        pluginId: comments.provider.pluginId,
         title: comments.provider.title,
         ariaLabel: comments.count
           ? `${comments.provider.title}, ${comments.count} open comment${comments.count === 1 ? "" : "s"}`
@@ -317,6 +349,7 @@ function ActivityRailComponent({
       }] : []),
       ...timeTrackers.map((provider) => ({
         key: `time-tracking:${provider.pluginId}:${provider.id}`,
+        pluginId: provider.pluginId,
         title: provider.title,
         ariaLabel: clockAlertCounts[provider.pluginId]
           ? `${provider.title}, ${clockAlertCounts[provider.pluginId]} clock alerts` : provider.title,
@@ -375,6 +408,43 @@ function ActivityRailComponent({
   useEffect(() => {
     savePluginRailPreferences(preferences);
   }, [preferences]);
+
+  useEffect(() => {
+    if (!contextMenu) {
+      return;
+    }
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    const close = () => setContextMenu(null);
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [contextMenu]);
+
+  const closeContextMenu = () => {
+    setContextMenu(null);
+    menuOpener.current?.focus();
+  };
+
+  const openContextMenu = (
+    event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
+    item: Pick<PluginRailItem, "pluginId" | "title">,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const opener = event.currentTarget;
+    const bounds = opener.getBoundingClientRect();
+    const pointer = "clientX" in event;
+    menuOpener.current = opener;
+    setContextMenu({
+      pluginId: item.pluginId,
+      title: item.title,
+      x: Math.max(4, Math.min(pointer ? event.clientX : bounds.right, window.innerWidth - 224)),
+      y: Math.max(4, Math.min(pointer ? event.clientY : bounds.top, window.innerHeight - 80)),
+    });
+  };
 
   const updateOrder = (source: string, target: string) => {
     if (source === target) {
@@ -472,6 +542,15 @@ function ActivityRailComponent({
                       disabled={item.disabled}
                       title={`${item.title} · drag to reorder`}
                       onClick={item.onSelect}
+                      onContextMenu={(event) => openContextMenu(event, item)}
+                      onKeyDown={(event) => {
+                        if (
+                          (event.shiftKey && event.key === "F10") ||
+                          event.key === "ContextMenu"
+                        ) {
+                          openContextMenu(event, item);
+                        }
+                      }}
                       onDragStart={() => setDragged(item.key)}
                       onDragEnd={() => setDragged(null)}
                       onDragOver={(event) => event.preventDefault()}
@@ -626,6 +705,51 @@ function ActivityRailComponent({
           <Moon aria-hidden="true" size={19} strokeWidth={1.8} />
         )}
       </button>
+      {contextMenu
+        ? createPortal(
+            <div
+              ref={menuRef}
+              className="tab-context-menu"
+              role="menu"
+              aria-label={`Plugin actions for ${contextMenu.title}`}
+              style={{ left: contextMenu.x, top: contextMenu.y }}
+              onPointerDown={(event) => event.stopPropagation()}
+              onContextMenu={(event) => event.preventDefault()}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" || event.key === "Tab") {
+                  event.preventDefault();
+                  closeContextMenu();
+                } else {
+                  moveMenuFocus(event);
+                }
+              }}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeContextMenu();
+                  onOpenPluginSettings(contextMenu.pluginId);
+                }}
+              >
+                <Settings2 aria-hidden="true" size={14} />
+                Go to settings
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeContextMenu();
+                  onReloadPlugin(contextMenu.pluginId);
+                }}
+              >
+                <RefreshCw aria-hidden="true" size={14} />
+                Reload plugin
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </nav>
   );
 }

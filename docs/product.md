@@ -775,7 +775,8 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   saves open notes first, then commits only tracked changes that match the
   configured include and exclude prefixes, never adds untracked files, never
   contacts a remote unless **Push automatic commits** is enabled, skips the run
-  when work is already staged or a merge is unfinished, and leaves the index
+  when work is already staged or a merge is unfinished, creates no commit and
+  shows no status when nothing changed, and leaves the index
   exactly as it was whenever a run does not finish. The opt-in push uses the
   same interval, requires its own approved permission, runs only after a new
   automatic commit, and pushes the current branch to its existing upstream

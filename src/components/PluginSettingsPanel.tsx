@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   PLUGIN_CATEGORIES,
   type PluginCategory,
@@ -80,6 +80,8 @@ const PERMISSION_LABELS: Record<string, string> = {
 };
 
 interface PluginSettingsPanelProps {
+  /** Plugin to open and scroll to, such as one picked in the activity rail. */
+  requestedPluginId?: string | null;
   safeMode?: boolean;
   plugins: PluginView[];
   bundles: PluginBundleMetadata[];
@@ -116,6 +118,7 @@ interface PluginSettingsPanelProps {
 }
 
 export function PluginSettingsPanel({
+  requestedPluginId = null,
   safeMode = false,
   plugins,
   bundles,
@@ -140,6 +143,7 @@ export function PluginSettingsPanel({
   gitSigningActions,
   onError,
 }: PluginSettingsPanelProps) {
+  const panelRef = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<PluginCategory | "all">("all");
   const [stateFilter, setStateFilter] = useState<
@@ -216,6 +220,23 @@ export function PluginSettingsPanel({
     };
   }, [onError, onInspectTools, plugins, safeMode]);
 
+  useEffect(() => {
+    if (!requestedPluginId || loading) {
+      return;
+    }
+    // Filters left from an earlier visit could hide the requested plugin.
+    setQuery("");
+    setCategory("all");
+    setStateFilter("all");
+    // Waits for the cleared filters to render and the dialog to be shown.
+    const timer = window.setTimeout(() => {
+      if (panelRef.current) {
+        revealPlugin(panelRef.current, requestedPluginId);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loading, requestedPluginId]);
+
   const filtered = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     return plugins.filter((plugin) => {
@@ -287,6 +308,7 @@ export function PluginSettingsPanel({
 
   return (
     <section
+      ref={panelRef}
       className="plugin-settings"
       aria-labelledby="plugin-settings-title"
       aria-busy={loading}
@@ -504,6 +526,8 @@ export function PluginSettingsPanel({
                     <details
                       className="plugin-card"
                       key={pluginId}
+                      data-plugin-id={pluginId}
+                      data-enabled={plugin.enabled}
                       open={plugin.error ? true : undefined}
                     >
                       <summary className="plugin-card__summary">
@@ -1007,6 +1031,29 @@ export function PluginSettingsPanel({
       ) : null}
     </section>
   );
+}
+
+/**
+ * Opens one plugin and scrolls to its settings. A plugin that is disabled or
+ * has no settings scrolls to its row, where its details and actions start.
+ */
+function revealPlugin(panel: HTMLElement, pluginId: string) {
+  const card = [
+    ...panel.querySelectorAll<HTMLDetailsElement>(".plugin-card"),
+  ].find((element) => element.dataset.pluginId === pluginId);
+  if (!card) {
+    return;
+  }
+  card.open = true;
+  const settings =
+    card.dataset.enabled === "true"
+      ? card.querySelector<HTMLElement>(".plugin-card__settings")
+      : null;
+  const control = settings?.querySelector<HTMLElement>(
+    "input:enabled, select:enabled, textarea:enabled, button:enabled",
+  );
+  (control ?? card.querySelector("summary"))?.focus({ preventScroll: true });
+  (settings ?? card).scrollIntoView({ block: "start" });
 }
 
 function CodeToolingRecommendations({

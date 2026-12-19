@@ -138,6 +138,7 @@ const mockPluginController = vi.hoisted(() => ({
   updateSettings: vi.fn(),
   importSettings: vi.fn(),
   reloadSyncedPlugins: vi.fn().mockResolvedValue(undefined),
+  reloadPlugin: vi.fn().mockResolvedValue(undefined),
   runCommand: vi.fn(),
   runSourceControlAction: vi.fn().mockResolvedValue(undefined),
   parseStructuredView: vi.fn(),
@@ -5027,6 +5028,31 @@ kanban-plugin: board
           ).length,
         ).toBeGreaterThan(0);
       });
+      expect(mockApi.refreshVault).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays silent when an automatic commit finds nothing to commit", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mockPluginController.automaticLocalCommits = [automaticCommitSchedule()];
+      mockApi.getLastVault.mockResolvedValue(workspaceSnapshot([]));
+      mockApi.pluginAutomaticCommit.mockResolvedValue({
+        status: "unchanged",
+        message: "No tracked change matched the automatic commit settings.",
+        commitId: null,
+        push: null,
+      });
+
+      render(<App />);
+      await screen.findByTestId("file-tree-expanded");
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      await waitFor(() => expect(mockApi.pluginAutomaticCommit).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(screen.queryByText(/Automatic commit/)).not.toBeInTheDocument();
       expect(mockApi.refreshVault).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();

@@ -40,6 +40,7 @@
 | Add or remove the focused file-tree row | `Shift-Space` | `Shift-Space` |
 | Select all visible file-tree rows | `Command-A` | `Ctrl-A` |
 | Open focused folder context menu for project/workspace actions | `Shift-F10` or Context Menu key | `Shift-F10` or Context Menu key |
+| Open focused plugin icon menu for settings and reload | `Shift-F10` or Context Menu key | `Shift-F10` or Context Menu key |
 
 The command palette lists assigned shortcuts beside their commands. Type a
 command name, category, description, keyword, or filename; use Up/Down and

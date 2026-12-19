@@ -88,6 +88,8 @@ interface EditorSettingsDialogProps {
   onPluginError: (error: unknown) => void;
   /** Section to show when the dialog opens, for example plugins from the Sync panel. */
   requestedSection?: "editor" | "plugins" | "security";
+  /** Plugin whose settings the plugins section opens and scrolls to. */
+  requestedPluginId?: string | null;
   onClose: () => void;
 }
 
@@ -140,6 +142,7 @@ export function EditorSettingsDialog({
   onPickPluginExecutable,
   onPluginError,
   requestedSection,
+  requestedPluginId = null,
   onClose,
 }: EditorSettingsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -154,11 +157,14 @@ export function EditorSettingsDialog({
     if (open && !dialog.open) {
       if (requestedSection) setSection(requestedSection);
       dialog.showModal();
-      window.setTimeout(() => firstControlRef.current?.focus(), 0);
+      // The plugins section moves focus to the requested plugin itself.
+      if (!requestedPluginId) {
+        window.setTimeout(() => firstControlRef.current?.focus(), 0);
+      }
     } else if (!open && dialog.open) {
       dialog.close();
     }
-  }, [open, requestedSection]);
+  }, [open, requestedPluginId, requestedSection]);
 
   const updateGuide = (
     key: Exclude<keyof EditorDisplaySettings, "fontSize" | "tabSize">,
@@ -520,6 +526,7 @@ export function EditorSettingsDialog({
           onConfigure={appLock.configure} onLock={appLock.lock} />
       ) : (
         <PluginSettingsPanel
+          requestedPluginId={requestedPluginId}
           safeMode={pluginSafeMode}
           plugins={plugins}
           bundles={pluginBundles}

@@ -1995,6 +1995,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     sensitiveTools.find((tool) => tool.feature === "sync") ?? null;
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<"plugins" | undefined>(undefined);
+  const [settingsPluginId, setSettingsPluginId] = useState<string | null>(null);
   useSyncBridge({
     pluginId: syncTool?.pluginId ?? null,
     onError: showError,
@@ -2028,8 +2029,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     if (syncInSidebar) showPluginSidebar(syncTool.id);
     else setSyncDialogOpen(true);
   }, [syncTool, syncInSidebar, showPluginSidebar]);
-  const openPluginSettings = useCallback(() => {
+  const openPluginSettings = useCallback((pluginId: string) => {
     setSettingsSection("plugins");
+    setSettingsPluginId(pluginId);
     setEditorSettingsOpen(true);
   }, []);
   const openSpeech = useCallback((dictation = false) => {
@@ -7021,9 +7023,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           } else {
             setStatus(commitStatus);
           }
-        } else if (outcome.status === "unchanged") {
-          setStatus("Automatic commit: no changes");
-        } else {
+        } else if (outcome.status === "skipped") {
           setStatus(`Automatic commit skipped: ${outcome.message}`);
         }
       } catch (caught) {
@@ -10914,7 +10914,12 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       onPickPluginExecutable={api.choosePluginExecutable}
       onPluginError={showError}
       requestedSection={settingsSection}
-      onClose={() => { setEditorSettingsOpen(false); setSettingsSection(undefined); }}
+      requestedPluginId={settingsPluginId}
+      onClose={() => {
+        setEditorSettingsOpen(false);
+        setSettingsSection(undefined);
+        setSettingsPluginId(null);
+      }}
     />
   );
   const syncDialog = syncTool && syncDialogOpen ? (
@@ -11606,6 +11611,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         onTaskListChange={showTaskList}
         onReminderChange={showReminder}
         onTimeTrackingChange={showTimeTracking}
+        onOpenPluginSettings={openPluginSettings}
+        onReloadPlugin={(pluginId) => void pluginController.reloadPlugin(pluginId).catch(showError)}
         onAbout={() => setAboutOpen(true)}
         onLockApp={appLock.status.enabled ? () => void lockApplication().catch(showError) : undefined}
         lockAppDisabled={workspaceLocked}

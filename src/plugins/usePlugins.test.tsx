@@ -817,6 +817,22 @@ describe("usePlugins", () => {
     expect(reportError).not.toHaveBeenCalled();
   });
 
+  it("reloads one running plugin on request", async () => {
+    const enabled = makePlugin({ status: "enabled", enabled: true, approvedPermissions: catalog.manifest.permissions });
+    const rendered = await mountReady([enabled]);
+    const runtime = runtimeInstances[0];
+    await waitFor(() => expect(runtime.start).toHaveBeenCalledWith(enabled));
+    vi.mocked(api.listPlugins).mockResolvedValue([enabled]);
+    runtime.start.mockClear();
+    runtime.stop.mockClear();
+
+    await act(async () => { await rendered.result.current.reloadPlugin(pluginId); });
+
+    expect(runtime.stop.mock.calls).toEqual([[pluginId]]);
+    expect(runtime.start.mock.calls).toEqual([[enabled]]);
+    expect(api.setPluginSettings).not.toHaveBeenCalled();
+  });
+
   describe("when a running plugin fails", () => {
     type Fail = (pluginId: string, error: unknown, kind?: "crash" | "startup") => void;
     const enabled = makePlugin({

@@ -1395,6 +1395,8 @@ timer. Denote saves your open notes first, then commits only tracked files that
 changed and match your include and exclude prefixes. It never adds a new file
 you have not tracked yourself, and waits for the next interval when work is
 already staged, a merge is unfinished, the vault is locked, or Denote is busy.
+When nothing changed, Denote creates no commit, pushes nothing, and shows no
+status message.
 Nothing happens the moment you enable it: the first automatic commit is one full
 interval later. Turn on **Push automatic commits** to use that same interval to
 push only after a new automatic commit succeeds. Denote uses the current
@@ -1603,6 +1605,13 @@ Plugin icons in the activity rail can be reordered by dragging. **Organize
 plugins** also provides keyboard move controls, optional group names, group
 collapse/expand controls, and a **Hidden plugins** section for restoring hidden
 entries. These preferences affect only the local sidebar.
+
+Right-click a plugin icon, or focus it and press `Shift-F10` or the Context Menu
+key, for **Go to settings** and **Reload plugin**. **Go to settings** opens
+**Settings → Plugins** with that plugin expanded and its first settings in view.
+A plugin without settings opens at its row. **Reload plugin** restarts only that
+plugin and keeps its settings; anything running in it, such as a terminal
+session, ends.
 
 Development builds have a **Load local plugin archive** action in this section.
 It accepts a locally built `.tgz`, labels it as a local development archive, and
