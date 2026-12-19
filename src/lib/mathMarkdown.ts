@@ -1,10 +1,9 @@
 import type { Nodes } from "mdast";
 import type { Extension as FromMarkdownExtension } from "mdast-util-from-markdown";
-import type { Handle } from "mdast-util-to-markdown";
 import type { Code, Extension, State, Tokenizer } from "micromark-util-types";
 
 /** A formula, with its dollar signs. */
-interface RichMath {
+export interface RichMath {
   type: "denoteMath";
   value: string;
   /** Whether the formula stands on its own instead of in a line of text. */
@@ -157,7 +156,8 @@ export function mathFromMarkdown(): FromMarkdownExtension {
       denoteMath(token) {
         const raw = this.sliceSerialize(token);
         // A table needs a backslash before each `|`, which is not part of the formula.
-        const value = this.data.inTable ? raw.replace(/\\\|/g, "|") : raw;
+        const { inTable } = this.data as { inTable?: boolean };
+        const value = inTable ? raw.replace(/\\\|/g, "|") : raw;
         this.enter({ type: "denoteMath", value, display: false }, token);
       },
     },
@@ -205,19 +205,12 @@ export function withMathTex(value: string, next: string): string {
   return inlineMath(tex.replace(/\s*[\r\n]\s*/g, " "), open === "$");
 }
 
-function inlineMath(tex: string, plain: boolean): string {
+/** Writes a formula for a line of text, in backticks unless it can do without. */
+export function inlineMath(tex: string, plain: boolean): string {
   if (plain && !/(?<!\\)(?:\\\\)*[$`]|\\$/.test(tex)) return `$${tex}$`;
   const ticks = "`".repeat(Math.max(0, ...(tex.match(/`+/g) ?? []).map((run) => run.length)) + 1);
   return `$${ticks}${tex}${ticks}$`;
 }
-
-export const writeMath: Handle = Object.assign((...[node, , state, info]: Parameters<Handle>) => {
-  let { value } = node as RichMath;
-  if (state.stack.includes("headingAtx") || state.stack.includes("tableCell")) value = value.replace(/\s*[\r\n]\s*/g, " ");
-  // Only a formula in backticks can have a letter or digit right after it.
-  if (/^[\p{L}\p{N}_]/u.test(info.after) && /^\$[^$`]/.test(value)) value = inlineMath(mathTex(value), false);
-  return state.stack.includes("tableCell") ? value.replace(/\|/g, "\\|") : value;
-}, { peek: () => "$" });
 
 const FORMULA = /(?<![^\s(])(\$\$(?=\S)(?:\\.|[^$\\])*?[^\s\\]\$\$|\$(?=[^\s$`])(?:\\.|[^$\\`])*?\$)(?![\p{L}\p{N}_$])/gu;
 

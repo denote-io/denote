@@ -7,7 +7,7 @@ import {
   type Join,
   type Options as ToMarkdownExtension,
 } from "mdast-util-to-markdown";
-import { writeMath } from "./mathMarkdown";
+import { inlineMath, mathTex, type RichMath } from "./mathMarkdown";
 import { autolinkText, isAutolink, isRichSafeStandardMarkdownAngle, visitMarkdown } from "./mdxCompatibility";
 import {
   htmlTree,
@@ -682,6 +682,14 @@ const writeBlock: Handle = (node: RichHtmlBlock, _parent, state, info) => {
   exit();
   return node.open + lead + (content === "" ? "" : content + node.trail) + node.close;
 };
+
+const writeMath: Handle = Object.assign((...[node, , state, info]: Parameters<Handle>) => {
+  let { value } = node as RichMath;
+  if (state.stack.includes("headingAtx") || state.stack.includes("tableCell")) value = value.replace(/\s*[\r\n]\s*/g, " ");
+  // Only a formula in backticks can have a letter or digit right after it.
+  if (/^[\p{L}\p{N}_]/u.test(info.after) && /^\$[^$`]/.test(value)) value = inlineMath(mathTex(value), false);
+  return state.stack.includes("tableCell") ? value.replace(/\|/g, "\\|") : value;
+}, { peek: () => "$" });
 
 export function githubToMarkdown(): ToMarkdownExtension {
   return {
