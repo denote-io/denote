@@ -43,7 +43,8 @@ data, and saved credentials have separate, clearly described cleanup controls.
 
 If a plugin is behaving badly, use **Disable all plugins** in the same settings
 section. The editor remains usable while plugin workers start. A plugin that
-crashes loses only the change in progress, then restarts and stays enabled. If it
+becomes ready while you write joins the open note when you leave the editor, so
+your typing is not interrupted. A plugin that crashes loses only the change in progress, then restarts and stays enabled. If it
 keeps crashing, Denote leaves it enabled but stopped until you reopen Denote. A
 plugin that breaks its permission or safety rules is disabled and removed.
 

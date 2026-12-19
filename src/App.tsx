@@ -107,6 +107,7 @@ import { DiskVersionDialog } from "./components/DiskVersionDialog";
 import { HistoryDialog } from "./components/HistoryDialog";
 import type { MarkdownEditorDiagnostic } from "./components/MarkdownEditor";
 import type { AuthoringEditorBinding } from "./lib/authoring";
+import { useEditorPlugins } from "./plugins/useEditorPlugins";
 import { useHighlightIndex } from "./plugins/useHighlightIndex";
 import { useNoteCommentCount } from "./plugins/useNoteCommentCount";
 import { NativeFullscreenHost } from "./lib/nativeFullscreen";
@@ -2455,7 +2456,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       pluginController.plugins,
     ],
   );
-  const diagramRendererKey = diagramRenderers
+  const editorPlugins = useEditorPlugins({
+    authoring: authoringProviders,
+    tools: sensitiveTools,
+    diagrams: diagramRenderers,
+    decorations: pluginController.decorations,
+  });
+  const editorSpeechTool = editorPlugins.tools.find((tool) => tool.feature === "speech") ?? null;
+  const diagramRendererKey = editorPlugins.diagrams
     .map((renderer) => `${renderer.pluginId}\u0000${renderer.id}`)
     .join("\u0001");
   const activeStructuredViewer =
@@ -2566,7 +2574,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     const state = emojiHost.getSnapshot();
     if (state.picker || state.suggestion) emojiHost.reconcile();
   });
-  const pluginDecorationKey = pluginController.decorations
+  const pluginDecorationKey = editorPlugins.decorations
     .map(
       (decoration) =>
         `${decoration.id}:${decoration.pattern}:${decoration.style}:${decoration.caseSensitive}`,
@@ -11228,14 +11236,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             markdown={paneTab.content}
             lineEnding={paneTab.lineEnding}
             displaySettings={paneDisplaySettings}
-            pluginDecorations={pluginController.decorations}
+            pluginDecorations={editorPlugins.decorations}
             emoji={emojiPickers.length ? { host: emojiHost, scope: emojiScope(pane.id, paneTab.path) } : undefined}
             emojiPickers={emojiPickers}
             diagrams={
-              diagramRenderers.length > 0
+              editorPlugins.diagrams.length > 0
                 ? {
                     scopeId: `${pane.id}:${paneTab.path}`,
-                    renderers: diagramRenderers,
+                    renderers: editorPlugins.diagrams,
                     renderDiagram: pluginController.renderDiagram,
                     releaseScope: pluginController.releaseDiagramScope,
                     exportSvg: api.exportDiagramSvg,
@@ -11243,9 +11251,9 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                 : undefined
             }
             authoring={authoring}
-            audio={speechTool ? {
-              read: (href) => api.readSpeechAudio(speechTool.pluginId, workspace.vaultPath, paneTab.path, href),
-              export: (href) => api.exportSpeechAudio(speechTool.pluginId, workspace.vaultPath, paneTab.path, href, true),
+            audio={editorSpeechTool ? {
+              read: (href) => api.readSpeechAudio(editorSpeechTool.pluginId, workspace.vaultPath, paneTab.path, href),
+              export: (href) => api.exportSpeechAudio(editorSpeechTool.pluginId, workspace.vaultPath, paneTab.path, href, true),
             } : undefined}
             preferredViewMode={markdownViewMode}
             readOnly={paneReadOnly}
@@ -11321,7 +11329,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
                   ? (paneMarkdownError?.navigationRequest ?? 0)
                   : 0
               }
-              pluginDecorations={pluginController.decorations}
+              pluginDecorations={editorPlugins.decorations}
               searchNavigation={authoringNavigation ?? (
                 paneFocused &&
                 searchNavigation?.path === paneTab.path
@@ -11398,17 +11406,17 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         ) : null}
       </>
     );
-    if ((authoringProviders.length || speechTool) && paneTab.encoding === "utf8" && /\.(md|markdown)$/i.test(paneTab.path) &&
+    if ((editorPlugins.authoring.length || editorSpeechTool) && paneTab.encoding === "utf8" && /\.(md|markdown)$/i.test(paneTab.path) &&
         !paneTab.transient && !paneKanbanBoard && !paneStructuredViewer) {
       return <AdvancedAuthoring key={`${workspace.vaultPath}:${pane.id}:${paneTab.path}:${paneTab.editorRevision}`}
         path={paneTab.path} source={paneTab.content} readOnly={paneReadOnly} active={paneFocused && !workspaceLocked} hidden={!visible}
-        providers={authoringProviders} lineEnding={paneTab.lineEnding} displaySettings={paneDisplaySettings}
+        providers={editorPlugins.authoring} lineEnding={paneTab.lineEnding} displaySettings={paneDisplaySettings}
         nativeFullscreen={nativeFullscreenHost.enter}
-        speech={speechTool ? {
-          pluginId: speechTool.pluginId, workspaceScope: workspace.vaultPath,
+        speech={editorSpeechTool ? {
+          pluginId: editorSpeechTool.pluginId, workspaceScope: workspace.vaultPath,
           shortcutLabel: speechShortcutLabel, onShortcutChange: updateSpeechShortcut,
-          container: speechContainer, open: activeSensitiveTool?.id === speechTool.id, suspended: modalOpen,
-          onOpen: () => showPluginSidebar(speechTool.id),
+          container: speechContainer, open: activeSensitiveTool?.id === editorSpeechTool.id, suspended: modalOpen,
+          onOpen: () => showPluginSidebar(editorSpeechTool.id),
           onClose: () => showSidebarView("files"),
           saveVoiceNote: async (bytes, from, to) => {
             const generation = vaultGeneration.current;
@@ -11426,7 +11434,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               if (!await flushTab(paneTab.path)) throw new Error("Save the note successfully before attaching audio.");
               const current = assertCurrent();
               if (!current.savedHash) throw new Error("The saved note version is unavailable. Reload it before attaching audio.");
-              const document = await api.saveVoiceNote(speechTool.pluginId, workspace.vaultPath, paneTab.path, current.savedHash, from, to, encoded);
+              const document = await api.saveVoiceNote(editorSpeechTool.pluginId, workspace.vaultPath, paneTab.path, current.savedHash, from, to, encoded);
               if (generation !== vaultGeneration.current) throw new Error("The voice note was saved in its original vault. Reopen it to review the link.");
               commitPaneState((state) => ({ ...state, panes: state.panes.map((pane) => ({ ...pane, tabs: pane.tabs.map((tab) =>
                 tab.path !== paneTab.path ? tab : {
@@ -11490,12 +11498,12 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           notePath={paneTab.path} markdown={markdown} lineEnding={paneTab.lineEnding}
           displaySettings={{ ...paneDisplaySettings, showLineNumbers: false, showWhitespace: false, showLineEndings: false, highlightTrailingWhitespace: false }}
           preferredViewMode="rich-text" readOnly authoring={binding}
-          audio={speechTool ? {
-            read: (href) => api.readSpeechAudio(speechTool.pluginId, workspace.vaultPath, paneTab.path, href),
-            export: (href) => api.exportSpeechAudio(speechTool.pluginId, workspace.vaultPath, paneTab.path, href, true),
+          audio={editorSpeechTool ? {
+            read: (href) => api.readSpeechAudio(editorSpeechTool.pluginId, workspace.vaultPath, paneTab.path, href),
+            export: (href) => api.exportSpeechAudio(editorSpeechTool.pluginId, workspace.vaultPath, paneTab.path, href, true),
           } : undefined}
-          diagrams={diagramRenderers.length ? {
-            scopeId: `${pane.id}:${paneTab.path}:presentation:${index}`, renderers: diagramRenderers,
+          diagrams={editorPlugins.diagrams.length ? {
+            scopeId: `${pane.id}:${paneTab.path}:presentation:${index}`, renderers: editorPlugins.diagrams,
             renderDiagram: pluginController.renderDiagram, releaseScope: pluginController.releaseDiagramScope, exportSvg: api.exportDiagramSvg,
           } : undefined}
           onChange={() => {}} onError={showError} onViewModeChange={() => {}}

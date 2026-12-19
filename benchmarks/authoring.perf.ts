@@ -330,6 +330,30 @@ test("the grey sidebar badge follows only the active note's open comments", asyn
   expect(await page.evaluate(() => window.__DENOTE_AUTHORING__.documents["Authoring.md"])).toBe(original);
 });
 
+test("a plugin that becomes ready while someone types keeps the caret and every key", async ({ page }) => {
+  await page.addInitScript(() => { window.__DENOTE_DEFER_SPEECH__ = true; });
+  await page.reload();
+  const note = () => page.evaluate(() => window.__DENOTE_AUTHORING__.documents["Authoring.md"]);
+  await expect(noteComments(page)).toBeVisible();
+  await page.evaluate(() => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = "Edit here"; });
+  await page.getByRole("button", { name: "Authoring.md", exact: true }).click();
+  const rich = page.getByRole("textbox", { name: "editable markdown", exact: true });
+  await placeRichCaretAtEnd(page, rich.getByText("Edit here", { exact: true }));
+  await page.keyboard.type(" before");
+  await rich.evaluate((element) => { element.dataset.opened = "first"; });
+
+  await page.evaluate(() => window.__DENOTE_AUTHORING__.releaseSpeech());
+  await expect(page.locator(".activity-rail").getByRole("button", { name: "Speech", exact: true })).toBeVisible();
+  await page.keyboard.type(" and after");
+  await expect.poll(note).toBe("Edit here before and after");
+  await expect(rich).toHaveAttribute("data-opened", "first");
+
+  // The editor is rebuilt with the new plugin once the focus leaves it.
+  await page.getByRole("button", { name: "Authoring.md", exact: true }).focus();
+  await expect(rich).not.toHaveAttribute("data-opened");
+  await expect(rich).toHaveText("Edit here before and after");
+});
+
 test("late speech activation and removal preserve an already open presentation", async ({ page }) => {
   await page.addInitScript(() => { window.__DENOTE_DEFER_SPEECH__ = true; });
   await page.reload();
