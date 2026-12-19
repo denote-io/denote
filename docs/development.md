@@ -302,7 +302,7 @@ These keep a long note quick to open, type in, return to, and replace in:
 the one a new editor shows. The browser benchmark checks that one replacement,
 replacing 1,099 matches, undoing them, and returning to a tab keep the editor.
 Their longest frames must stay below 750 ms, 2,500 ms, 2,500 ms, and 750 ms.
-It also checks that the first screen of that note is painted within 1,500 ms, that
+It also checks that the first screen of that note is painted within 1,000 ms, that
 returning from Source keeps the blocks on the page with no frame of 1,000 ms, and that
 an outline jump has no frame of 500 ms.
 Markdown coverage also checks that opening, focus, and Rich/Source switches do

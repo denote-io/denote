@@ -205,7 +205,23 @@ async function longestFrame(page: Page, button: Locator, done: () => Promise<voi
 }
 
 test("a 30,000-word note shows its first screen early and returns from Source in place", async ({ page }, info) => {
-  const firstPaint = await openPage(page, "Huge.md", "Synthetic section 1");
+  // The editor code is loaded, so only the note itself counts.
+  await openPage(page, "Small.md", "Ready.");
+  await page.getByRole("button", { name: "Huge.md", exact: true }).evaluate((element) => {
+    element.addEventListener("click", ({ timeStamp }) => {
+      const tick = () => {
+        const shown = [...document.querySelectorAll<HTMLElement>(".pane-surface:not([hidden]) .denote-editor-content")]
+          .some((content) => content.offsetHeight > 0 && content.textContent?.includes("Synthetic section 1"));
+        // This frame paints the text. The next one may have to wait for the rest of the note.
+        if (shown) Reflect.set(window, "__firstScreen", performance.now() - timeStamp);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, { once: true, capture: true });
+  });
+  await page.getByRole("button", { name: "Huge.md", exact: true }).click();
+  await page.waitForFunction(() => Reflect.has(window, "__firstScreen"));
+  const firstScreen = await page.evaluate(() => Reflect.get(window, "__firstScreen") as number);
   const editor = page.getByRole("textbox", { name: "editable markdown", exact: true });
   await expect(editor).toContainText("Synthetic section 1099");
   const block = await page.getByText("Typing target", { exact: true }).elementHandle();
@@ -216,13 +232,15 @@ test("a 30,000-word note shows its first screen early and returns from Source in
     expect(editor).toBeVisible());
   expect(await block?.evaluate((element) => element.isConnected), "an unchanged block must stay").toBe(true);
 
-  const jump = await longestFrame(page, page.getByRole("button", { name: "Synthetic section 700", exact: true }), () =>
-    expect(editor.getByRole("heading", { name: "Synthetic section 700", exact: true })).toBeInViewport());
+  const outlineItem = page.locator("button", { hasText: /^Synthetic section 700$/ });
+  await outlineItem.scrollIntoViewIfNeeded();
+  const jump = await longestFrame(page, outlineItem, () =>
+    expect(page.locator("#synthetic-section-700")).toBeInViewport());
 
-  const result = { firstPaint, toRich, jump };
+  const result = { firstScreen, toRich, jump };
   await info.attach("huge-first-screen", { body: JSON.stringify(result), contentType: "application/json" });
   console.log(JSON.stringify({ benchmark: "huge-first-screen", ...result }));
-  expect(firstPaint, "first screen of a huge note").toBeLessThan(1500);
+  expect(firstScreen, "first screen of a huge note").toBeLessThan(1000);
   expect(toRich, "longest frame of returning to Rich").toBeLessThan(1000);
   expect(jump, "longest frame of an outline jump").toBeLessThan(500);
 });
