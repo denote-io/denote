@@ -71,6 +71,32 @@ describe("MarkdownParseHistory", () => {
     expect(String(vi.mocked(fromMarkdown).mock.calls[0][0]).length).toBeLessThan(200);
   });
 
+  it.each([["\n", 17], ["\r\n", 19]])("matches a complete parse after changes far apart (%j)", (lineEnding, seed) => {
+    const pick = random(seed);
+    const lines = ["x", "- [new](#new)", "", "> quoted", "```", "<!-- toc -->", "# Other"];
+    for (let step = 0; step < 40; step += 1) {
+      const history = new MarkdownParseHistory();
+      const source = largeNote(pick, lineEnding);
+      history.parse(source);
+      const edited = source.split(lineEnding);
+      for (const at of [pick(40), edited.length - 1 - pick(40), pick(edited.length)]) {
+        edited.splice(at, pick(3), ...Array.from({ length: pick(3) }, () => lines[pick(lines.length)]));
+      }
+      const next = edited.join(lineEnding);
+      expect(history.parse(next), `step ${step}`).toEqual(fromMarkdown(next));
+    }
+  }, 60_000);
+
+  it("parses only the blocks around two edits far apart", () => {
+    const history = new MarkdownParseHistory();
+    const body = Array.from({ length: 3000 }, (_, index) => `Synthetic paragraph ${index}.`).join("\n\n");
+    history.parse(`# Note\n\n<!-- toc -->\n- [Part](#part)\n<!-- /toc -->\n\n${body}`);
+    vi.mocked(fromMarkdown).mockClear();
+    history.parse(`# Note\n\n- [Part](#part)\n\n${body}x`);
+    const lengths = vi.mocked(fromMarkdown).mock.calls.map(([value]) => String(value).length);
+    expect(Math.max(...lengths)).toBeLessThan(400);
+  });
+
   it("keeps the note's tree while parsing a short fragment, then releases it", () => {
     const history = new MarkdownParseHistory();
     const source = "Synthetic paragraph.\n\n".repeat(5000);

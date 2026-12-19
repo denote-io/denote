@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { whenNearViewport } from "./nearViewport";
 
 const observers: FakeObserver[] = [];
@@ -21,7 +21,9 @@ class FakeObserver {
   }
 }
 
+beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => {
+  vi.useRealTimers();
   observers.length = 0;
   vi.unstubAllGlobals();
 });
@@ -51,12 +53,30 @@ describe("whenNearViewport", () => {
     expect(items[4].callback).not.toHaveBeenCalled();
     observers[0].report(items[4].element, true);
     observers[0].report(items[4].element, true);
+    expect(items[4].callback).not.toHaveBeenCalled();
+    vi.runAllTimers();
     expect(items[4].callback).toHaveBeenCalledOnce();
     expect(observers[0].observed).toEqual(new Set([items[5].element]));
 
     items[5].stop();
     observers[0].report(items[5].element, true);
+    vi.runAllTimers();
     expect(items[5].callback).not.toHaveBeenCalled();
     expect(observers[0].observed.size).toBe(0);
+  });
+
+  it("skips what a jump only passes, until it comes near again", () => {
+    vi.stubGlobal("IntersectionObserver", FakeObserver);
+    const scroller = document.createElement("div");
+    const passed = Array.from({ length: 5 }, () => wait(scroller))[4];
+    observers[0].report(passed.element, true);
+    vi.advanceTimersByTime(60);
+    observers[0].report(passed.element, false);
+    vi.advanceTimersByTime(20);
+    observers[0].report(passed.element, true);
+    vi.advanceTimersByTime(60);
+    expect(passed.callback).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(40);
+    expect(passed.callback).toHaveBeenCalledOnce();
   });
 });

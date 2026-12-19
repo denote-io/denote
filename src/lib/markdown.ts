@@ -1290,8 +1290,8 @@ interface TocBlock {
 
 interface RootMarkdownList {
   node: MarkdownAstNode;
-  previousContext: string | null;
-  nextContext: string | null;
+  readonly previousContext: string | null;
+  readonly nextContext: string | null;
 }
 
 function validTocBlocks(markdown: string, parse: MarkdownParser): TocBlock[] {
@@ -1384,8 +1384,9 @@ function rootMarkdownLists(
       ? [
           {
             node,
-            previousContext: neighboringBlockSignature(children, index, -1),
-            nextContext: neighboringBlockSignature(children, index, 1),
+            // Read for a few lists only, also in a note with thousands of them.
+            get previousContext() { return neighboringBlockSignature(children, index, -1); },
+            get nextContext() { return neighboringBlockSignature(children, index, 1); },
           },
         ]
       : [],

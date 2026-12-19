@@ -6,17 +6,26 @@ import {
   importVisitors$,
   jsxComponentDescriptors$,
   jsxKindMismatchPolicy$,
+  markdown$,
+  markdownProcessingError$,
+  markdownSourceEditorValue$,
   mdastExtensions$,
+  muteChange$,
   realmPlugin,
   rootEditor$,
+  setMarkdown$,
   syntaxExtensions$,
+  viewMode$,
   type NodeRef,
   type Realm,
 } from "@mdxeditor/editor";
 import {
   $getRoot,
   $isElementNode,
+  $isParagraphNode,
   $setSelection,
+  CLEAR_HISTORY_COMMAND,
+  HISTORY_MERGE_TAG,
   HISTORY_PUSH_TAG,
   SKIP_DOM_SELECTION_TAG,
   type LexicalNode,
@@ -28,6 +37,16 @@ import { isFrontmatter, reparseBlocks } from "./markdownParser";
 declare module "@mdxeditor/editor" {
   // Exported by the package, but missing from its types.
   export const mdastExtensions$: NodeRef<NonNullable<Options["mdastExtensions"]>>;
+}
+
+export interface RichSourceView {
+  patch: RichSourcePatch;
+  /** Shows Rich mode with the page it last had, and returns its Markdown. Null when that page is unusable. */
+  open: () => string | null;
+  /** Imports the whole source into the Rich page. */
+  replace: (source: string) => void;
+  /** Adds the rest of a note that opened with the blocks before `end` only. */
+  finish: (source: string, end: number) => { markdown: string; error: string | null };
 }
 
 export type RichSourcePatch = (previous: string, next: string, adopt: () => void) => boolean;
@@ -55,11 +74,14 @@ interface BlockPatch {
  * the page are not clearly those of the previous source. The caller then opens
  * the new source from scratch.
  */
-export const richSourcePatchPlugin = realmPlugin<{ patch: { current: RichSourcePatch | null } }>({
+export const richSourcePatchPlugin = realmPlugin<{
+  view: { current: RichSourceView | null };
+  onPage?: () => void;
+}>({
   postInit(realm, params) {
     if (!params) return;
     let parsed: { source: string; root: Root } | null = null;
-    params.patch.current = (previousSource, nextSource, adopt) => {
+    const patch: RichSourcePatch = (previousSource, nextSource, adopt) => {
       const editor = realm.getValue(rootEditor$);
       if (!editor || editor.isComposing()) return false;
       // The editor trims the Markdown it opens.
@@ -122,8 +144,75 @@ export const richSourcePatchPlugin = realmPlugin<{ patch: { current: RichSourceP
       }, { discrete: true, tag: [HISTORY_PUSH_TAG, SKIP_DOM_SELECTION_TAG] });
       return applied;
     };
+    const withoutChanges = (run: () => void) => {
+      const muted = realm.getValue(muteChange$);
+      realm.pub(muteChange$, true);
+      try {
+        run();
+      } finally {
+        realm.pub(muteChange$, muted);
+      }
+    };
+    params.view.current = {
+      patch,
+      open: () => {
+        if (realm.getValue(markdownProcessingError$) !== null) return null;
+        const shown = realm.getValue(markdown$);
+        // MDXEditor imports the note again when the source view has other text than the page.
+        withoutChanges(() => realm.pubIn({ [markdownSourceEditorValue$]: shown, [viewMode$]: "rich-text" }));
+        return shown;
+      },
+      replace: (source) => realm.pub(setMarkdown$, source),
+      finish: (source, end) => {
+        const editor = realm.getValue(rootEditor$);
+        let finished = false;
+        withoutChanges(() => editor?.update(() => {
+          if (realm.getValue(markdownProcessingError$) !== null) return;
+          try {
+            $finishPage(realm, source.trim(), end);
+            finished = true;
+          } catch (error) {
+            console.error("Adding the rest of a long note failed. Opening it again as a whole.", error);
+          }
+        }, { discrete: true, tag: [HISTORY_MERGE_TAG, SKIP_DOM_SELECTION_TAG] }));
+        if (!finished) {
+          realm.pub(setMarkdown$, source);
+          editor?.update(() => {}, { discrete: true });
+          // Undo must not bring back the first part as if it were the note.
+          editor?.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+        }
+        return {
+          markdown: realm.getValue(markdown$),
+          error: realm.getValue(markdownProcessingError$)?.error ?? null,
+        };
+      },
+    };
+    if (params.onPage) {
+      realm.getValue(rootEditor$)?.registerRootListener((root) => { if (root) params.onPage?.(); });
+    }
   },
 });
+
+function $finishPage(realm: Realm, source: string, end: number): void {
+  const blocks = fromMarkdown(source, {
+    extensions: realm.getValue(syntaxExtensions$),
+    mdastExtensions: realm.getValue(mdastExtensions$),
+  }).children;
+  const rest = blocks.findIndex(({ position }) => position!.start.offset! >= end);
+  const continues = rest > 0 && blocks[rest - 1].position!.end.offset! <= end;
+  const root = $getRoot();
+  if (continues) {
+    // The first part ended with a copy of the link definitions.
+    for (let last = root.getLastChild(); last && isFiller(last); last = root.getLastChild()) last.remove(true);
+  } else {
+    root.clear();
+  }
+  $importInto(realm, root, continues ? blocks.slice(rest) : blocks);
+}
+
+function isFiller(node: LexicalNode): boolean {
+  return node.getType() === "reference-definition" || ($isParagraphNode(node) && node.isEmpty());
+}
 
 /** Where each block of the source is on the page. A comment, for one, is nowhere. */
 function $shownBlocks(realm: Realm, blocks: RootContent[], shown: LexicalNode[]): ShownBlock[] {
@@ -172,11 +261,21 @@ function sourceOf(source: string, { position }: RootContent): string {
 
 function $importBlocks(realm: Realm, children: RootContent[]): LexicalNode[] {
   const nodes: LexicalNode[] = [];
+  const root = { append: (node: LexicalNode) => nodes.push(node), getType: () => "root" };
+  // Importing can change the tree, which is kept for the next patch.
+  $importInto(realm, root, structuredClone(children));
+  return nodes;
+}
+
+function $importInto(
+  realm: Realm,
+  root: Parameters<typeof importMdastTreeToLexical>[0]["root"],
+  children: RootContent[],
+): void {
   const get = <T>(cell: NodeRef<T>) => realm.getValue(cell);
   importMdastTreeToLexical({
-    root: { append: (node: LexicalNode) => nodes.push(node), getType: () => "root" },
-    // Importing can change the tree, which is kept for the next patch.
-    mdastRoot: { type: "root", children: structuredClone(children) },
+    root,
+    mdastRoot: { type: "root", children },
     visitors: [...get(importVisitors$)],
     jsxComponentDescriptors: get(jsxComponentDescriptors$),
     jsxKindMismatchPolicy: get(jsxKindMismatchPolicy$),
@@ -184,7 +283,6 @@ function $importBlocks(realm: Realm, children: RootContent[]): LexicalNode[] {
     codeBlockEditorDescriptors: get(codeBlockEditorDescriptors$),
     defaultCodeBlockLanguage: get(defaultCodeBlockLanguage$),
   });
-  return nodes;
 }
 
 function sameNodes(left: LexicalNode[], right: LexicalNode[]): boolean {

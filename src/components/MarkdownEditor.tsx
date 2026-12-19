@@ -2,6 +2,7 @@ import {
   $createGenericHTMLNode,
   $isDirectiveNode,
   AdmonitionDirectiveDescriptor,
+  addExportVisitor$,
   addImportVisitor$,
   addToMarkdownExtension$,
   BlockTypeSelect,
@@ -39,6 +40,7 @@ import {
   openLinkEditDialog$,
   quotePlugin,
   realmPlugin,
+  rootEditor$,
   syntaxExtensions$,
   tablePlugin,
   thematicBreakPlugin,
@@ -169,7 +171,8 @@ import { preserveRichSourceFormatting } from "../lib/richSourceFormatting";
 import { withPlainText } from "../lib/markdownPlainText";
 import { markdownSourceMarkersPlugin, withOriginalListMarkers } from "../lib/markdownSourceMarkers";
 import { nodeTransformBatchPlugin } from "../lib/nodeTransformBatch";
-import { richSourcePatchPlugin, type RichSourcePatch } from "../lib/richSourcePatch";
+import { afterPaint, openingPart } from "../lib/openingPart";
+import { richSourcePatchPlugin, type RichSourceView } from "../lib/richSourcePatch";
 import { lineBreakOf, sourceChange, type RegisterSourceUpdate } from "../lib/sourceChange";
 
 const viewModePreferencePlugin = realmPlugin<{
@@ -333,6 +336,7 @@ const containerDirectivesOnlyPlugin = realmPlugin({
 const standardMarkdownCompatibilityPlugin = realmPlugin({
   init(realm) {
     const blockCache = new MarkdownBlockCache();
+    realm.pub(addExportVisitor$, blockCache.visitor(() => realm.getValue(rootEditor$)));
     realm.pub(addImportVisitor$, [
       detailsSummaryParagraphVisitor,
       standardMarkdownHtmlVisitor,
@@ -373,9 +377,9 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
               }
               return rule;
             });
-            return withPlainText(node, state, () =>
-              withOriginalListMarkers(state, () =>
-                blockCache.render(node, state, () => defaultHandlers.root(node, parent, state, info))));
+            return blockCache.render(node, state, () =>
+              withPlainText(node, state, () =>
+                withOriginalListMarkers(state, () => defaultHandlers.root(node, parent, state, info))));
           },
         },
       },
@@ -500,9 +504,27 @@ export const MarkdownEditor = forwardRef<
   const detectedSourceOnly = richBlocker !== null;
   const blockerReason = richBlocker?.reason;
   const blockerLine = richBlocker?.line;
+  const displayGuidesForceSource =
+    hasEditorDisplayGuides(displaySettings);
+  const initialSourceOnly = useRef(detectedSourceOnly).current;
+  const initialPreferredViewMode = useRef(preferredViewMode).current;
+  const initialViewMode: MarkdownViewMode =
+    projectSourceMode || initialSourceOnly || displayGuidesForceSource
+      ? "source"
+      : initialPreferredViewMode;
+  // Until the rest of a long note is on the page, nothing may read or change it.
+  const [opening] = useState(() => {
+    const references = referenceSnapshotCache.current;
+    return {
+      references,
+      part: initialViewMode === "rich-text" && !renderDetails && !authoring && !searchNavigation && references?.root
+        ? openingPart(editorSource, references.root)
+        : null,
+    };
+  });
   const editorSourceRef = useRef(editorSource);
-  editorSourceRef.current = editorSource;
-  if (referenceSnapshotCache.current?.source !== editorSource) {
+  editorSourceRef.current = opening.part?.source ?? editorSource;
+  if (referenceSnapshotCache.current?.source !== editorSourceRef.current) {
     referenceSnapshotCache.current = null;
   }
   const referenceSnapshotRef = useMemo(
@@ -544,8 +566,54 @@ export const MarkdownEditor = forwardRef<
       if (authoring.sourcePreparation.current === prepare) authoring.sourcePreparation.current = null;
     };
   }, [authoring, emojiSerialization]);
-  const richSourcePatch = useRef<RichSourcePatch | null>(null);
+  const richSourceView = useRef<RichSourceView | null>(null);
+  /** The source that the Rich page shows, also while the source view is open. */
+  const richPageSource = useRef({ markdown, editorSource, references: referenceSnapshotCache.current });
+  const keepRichPageSource = () => {
+    richPageSource.current = {
+      markdown: emojiSourceRef.current,
+      editorSource: editorSourceRef.current,
+      references: referenceSnapshotCache.current,
+    };
+  };
+  const finishOpening = () => {
+    const { part, references } = opening;
+    if (!part || !richSourceView.current) return;
+    opening.part = null;
+    opening.references = null;
+    editorSourceRef.current = editorSource;
+    referenceSnapshotCache.current = references;
+    const { markdown: serialized, error } = richSourceView.current.finish(editorSource, part.end);
+    emojiSerialization.record(serialized, emojiSourceRef.current);
+    keepRichPageSource();
+    callbacksRef.current.onImported?.(error);
+  };
+  const finishOpeningRef = useRef(finishOpening);
+  finishOpeningRef.current = finishOpening;
+  const cancelOpening = useRef(() => {});
+  const pageShown = useRef(false);
+  const finishOpeningAfterPaint = useCallback(() => {
+    pageShown.current = true;
+    cancelOpening.current();
+    cancelOpening.current = opening.part ? afterPaint(() => finishOpeningRef.current()) : () => {};
+  }, [opening]);
+  useEffect(() => {
+    if (!opening.part) return;
+    const finish = () => {
+      finishOpeningRef.current();
+      if (!opening.part) stop();
+    };
+    const events = ["beforeinput", "click", "compositionstart", "keydown", "paste", "pointerdown"];
+    const stop = () => events.forEach((name) => window.removeEventListener(name, finish, true));
+    events.forEach((name) => window.addEventListener(name, finish, true));
+    if (pageShown.current) finishOpeningAfterPaint();
+    return () => {
+      stop();
+      cancelOpening.current();
+    };
+  }, [finishOpeningAfterPaint, opening]);
   const updateSource = (next: string): boolean => {
+    finishOpening();
     const previous = editorSourceRef.current;
     if (next === emojiSourceRef.current) return true;
     if (lineBreakOf(next) !== sourceLineBreak) return false;
@@ -573,10 +641,35 @@ export const MarkdownEditor = forwardRef<
     }
     emojiSerialization.prepare(next);
     try {
-      return richSourcePatch.current?.(previous, analysis.editorSource, adopt) ?? false;
+      return richSourceView.current?.patch(previous, analysis.editorSource, adopt) ?? false;
     } finally {
       emojiSerialization.settle();
     }
+  };
+  /** Opens Rich mode by importing only what changed since it was left. */
+  const switchToRich = (): boolean => {
+    const source = {
+      markdown: emojiSourceRef.current,
+      editorSource: editorSourceRef.current,
+      references: referenceSnapshotCache.current,
+    };
+    const baseline = emojiSerialization.current;
+    const page = richPageSource.current;
+    const serialized = richSourceView.current?.open() ?? null;
+    if (serialized === null) return false;
+    emojiSerialization.record(serialized, page.markdown);
+    const use = ({ markdown, editorSource, references }: typeof source) => {
+      emojiSourceRef.current = markdown;
+      editorSourceRef.current = editorSource;
+      referenceSnapshotCache.current = references;
+    };
+    use(page);
+    if (!updateSource(source.markdown)) {
+      use(source);
+      if (baseline) emojiSerialization.record(baseline.serialized, baseline.source);
+      richSourceView.current?.replace(source.editorSource);
+    }
+    return true;
   };
   const updateSourceRef = useRef(updateSource);
   updateSourceRef.current = updateSource;
@@ -614,7 +707,6 @@ export const MarkdownEditor = forwardRef<
     }),
     emojiCompartment.of(emojiRef.current ? createEmojiSourceExtension(() => emojiRef.current) : []),
   ], [emojiCompartment, emojiSerialization]);
-  const initialPreferredViewMode = useRef(preferredViewMode).current;
   const onLinkOpenRef = useRef(onLinkOpen);
   onLinkOpenRef.current = onLinkOpen;
   const callbacksRef = useRef({ onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported });
@@ -623,13 +715,6 @@ export const MarkdownEditor = forwardRef<
     (caught: unknown) => callbacksRef.current.onError(errorMessage(caught)),
     [],
   );
-  const displayGuidesForceSource =
-    hasEditorDisplayGuides(displaySettings);
-  const initialSourceOnly = useRef(detectedSourceOnly).current;
-  const initialViewMode: MarkdownViewMode =
-    projectSourceMode || initialSourceOnly || displayGuidesForceSource
-      ? "source"
-      : initialPreferredViewMode;
   const activeViewModeRef = useRef<MarkdownViewMode>(initialViewMode);
   const [activeViewMode, setActiveViewMode] =
     useState<MarkdownViewMode>(initialViewMode);
@@ -831,7 +916,7 @@ export const MarkdownEditor = forwardRef<
       referenceMarkdownPlugin({ snapshot: referenceSnapshotRef }),
       standardMarkdownCompatibilityPlugin(),
       markdownSourceMarkersPlugin({ source: () => editorSourceRef.current }),
-      richSourcePatchPlugin({ patch: richSourcePatch }),
+      richSourcePatchPlugin({ view: richSourceView, onPage: finishOpeningAfterPaint }),
       viewModePreferencePlugin({
         mode: realmInitialViewMode,
         isSourceForced: () => sourceForcedRef.current,
@@ -839,10 +924,18 @@ export const MarkdownEditor = forwardRef<
           searchForcedSourceRef.current ||
           transientViewModeChangeRef.current,
         onChange: (mode) => callbacksRef.current.onViewModeChange(mode),
-        onImported: (error) => callbacksRef.current.onImported?.(error),
+        onImported: (error) => {
+          if (opening.part) {
+            if (error) queueMicrotask(() => finishOpeningRef.current());
+            return;
+          }
+          keepRichPageSource();
+          callbacksRef.current.onImported?.(error);
+        },
         onErrorCleared: () => callbacksRef.current.onMarkdownErrorCleared?.(),
         onModeChange: (mode) => {
           sourceChangePendingRef.current = false;
+          if (mode === "source" && activeViewModeRef.current === "rich-text") keepRichPageSource();
           activeViewModeRef.current = mode;
           setActiveViewMode(mode);
           if (mode === "source" && searchForcedSourceRef.current) {
@@ -1132,6 +1225,7 @@ export const MarkdownEditor = forwardRef<
     ) {
       return;
     }
+    finishOpeningRef.current();
     let attempt = 0;
     let timer = 0;
     const reveal = () => {
@@ -1207,6 +1301,11 @@ export const MarkdownEditor = forwardRef<
           setHtmlProcessing(desiredHtmlProcessing);
           return;
         }
+        if (requestedRichMode && activeViewMode === "source" && switchToRich()) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         const link = renderedLink(event.target, editorMarkdown);
         if (!link) {
           return;
@@ -1253,7 +1352,7 @@ export const MarkdownEditor = forwardRef<
           <MDXEditor
           key={`${htmlProcessing ? "details-html" : "standard-markdown"}:${diagrams?.renderers.map((renderer) => renderer.id).join(",") ?? "no-diagrams"}:${Boolean(audio)}`}
             ref={ref}
-            markdown={editorSource}
+            markdown={opening.part?.source ?? editorSource}
             plugins={plugins}
             className="denote-editor-root mdxeditor-full-height"
             contentEditableClassName="denote-editor-content"
@@ -1263,6 +1362,7 @@ export const MarkdownEditor = forwardRef<
             trim={false}
             spellCheck
             onChange={(value, initialNormalize) => {
+              if (opening.part) return;
               const serialization = emojiSerialization;
               if (initialNormalize) serialization.record(value, emojiSourceRef.current);
               if (!initialNormalize) {

@@ -130,10 +130,37 @@ export const denoteCodeMirrorTheme: Extension = [
   ),
 ];
 
+/**
+ * CodeMirror hides the native selection with a `:focus ::selection` rule. It makes
+ * Chromium restyle everything inside whatever gets or loses focus, which is the
+ * whole note when that is the rich editor around a code block.
+ */
+const hiddenNativeSelection = Prec.highest(
+  EditorView.theme({
+    ".cm-line": {
+      "& ::selection, &::selection": { backgroundColor: "transparent !important" },
+      caretColor: "transparent !important",
+    },
+    ".cm-content": {
+      caretColor: "transparent !important",
+      "& :focus": {
+        caretColor: "initial !important",
+        "&::selection": { backgroundColor: "Highlight !important" },
+      },
+    },
+  }),
+);
+
+function drawnSelection(): Extension[] {
+  const parts = drawSelection() as readonly Extension[];
+  // Its theme is the only part with a precedence.
+  return [...parts.filter((part) => !("prec" in part)), hiddenNativeSelection];
+}
+
 export function createCodeMirrorBehaviorExtensions(): Extension[] {
   return [
     history(),
-    drawSelection(),
+    drawnSelection(),
     dropCursor(),
     highlightActiveLine(),
     highlightSpecialChars(),

@@ -181,6 +181,70 @@ test("find keeps up with typing in a 30,000-word note", async ({ page }, info) =
   expect(maximum, "worst find key-to-paint latency").toBeLessThan(250);
 });
 
+// Longest time between two frames from the click until the result is painted.
+async function longestFrame(page: Page, button: Locator, done: () => Promise<void>): Promise<number> {
+  await page.evaluate(() => {
+    let last = performance.now();
+    let longest = 0;
+    const tick = () => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+      Reflect.set(window, "__longestFrame", longest);
+      Reflect.set(window, "__frames", requestAnimationFrame(tick));
+    };
+    tick();
+  });
+  await button.click();
+  await done();
+  await painted(page);
+  return page.evaluate(() => {
+    cancelAnimationFrame(Reflect.get(window, "__frames"));
+    return Reflect.get(window, "__longestFrame") as number;
+  });
+}
+
+test("a 30,000-word note shows its first screen early and returns from Source in place", async ({ page }, info) => {
+  // The editor code is loaded, so only the note itself counts.
+  await openPage(page, "Small.md", "Ready.");
+  await page.getByRole("button", { name: "Huge.md", exact: true }).evaluate((element) => {
+    element.addEventListener("click", ({ timeStamp }) => {
+      const tick = () => {
+        const shown = [...document.querySelectorAll<HTMLElement>(".pane-surface:not([hidden]) .denote-editor-content")]
+          .some((content) => content.offsetHeight > 0 && content.textContent?.includes("Synthetic section 1"));
+        // This frame paints the text. The next one may have to wait for the rest of the note.
+        if (shown) Reflect.set(window, "__firstScreen", performance.now() - timeStamp);
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }, { once: true, capture: true });
+  });
+  await page.getByRole("button", { name: "Huge.md", exact: true }).click();
+  await page.waitForFunction(() => Reflect.has(window, "__firstScreen"));
+  const firstScreen = await page.evaluate(() => Reflect.get(window, "__firstScreen") as number);
+  const editor = page.getByRole("textbox", { name: "editable markdown", exact: true });
+  await expect(editor).toContainText("Synthetic section 1099");
+  const block = await page.getByText("Typing target", { exact: true }).elementHandle();
+
+  await page.getByRole("radio", { name: "Source mode", exact: true }).click();
+  await expect(editor).toBeHidden();
+  const toRich = await longestFrame(page, page.getByRole("radio", { name: "Rich text", exact: true }), () =>
+    expect(editor).toBeVisible());
+  expect(await block?.evaluate((element) => element.isConnected), "an unchanged block must stay").toBe(true);
+
+  const outlineItem = page.locator("button", { hasText: /^Synthetic section 700$/ });
+  await outlineItem.scrollIntoViewIfNeeded();
+  const jump = await longestFrame(page, outlineItem, () =>
+    expect(page.locator("#synthetic-section-700")).toBeInViewport());
+
+  const result = { firstScreen, toRich, jump };
+  await info.attach("huge-first-screen", { body: JSON.stringify(result), contentType: "application/json" });
+  console.log(JSON.stringify({ benchmark: "huge-first-screen", ...result }));
+  expect(firstScreen, "first screen of a huge note").toBeLessThan(1000);
+  expect(toRich, "longest frame of returning to Rich").toBeLessThan(1000);
+  expect(jump, "longest frame of an outline jump").toBeLessThan(500);
+});
+
 test("replacing and switching tabs keep the editor of a 30,000-word note", async ({ page }, info) => {
   await openPage(page, "Huge.md", "Synthetic section 1099");
   const editor = page.getByRole("textbox", { name: "editable markdown", exact: true });
@@ -188,40 +252,17 @@ test("replacing and switching tabs keep the editor of a 30,000-word note", async
   const isKept = () => editor.evaluate((element, first) => element === first, original);
   const saved = (word: string) => page.evaluate((text) =>
     window.__DENOTE_BENCHMARK__.documents["Huge.md"].split(text).length - 1, word);
-  // Longest time between two frames from the click until the result is painted.
-  const longestFrame = (button: Locator, done: () => Promise<void>) => test.step("longest frame", async () => {
-    await page.evaluate(() => {
-      let last = performance.now();
-      let longest = 0;
-      const tick = () => {
-        const now = performance.now();
-        longest = Math.max(longest, now - last);
-        last = now;
-        Reflect.set(window, "__longestFrame", longest);
-        Reflect.set(window, "__frames", requestAnimationFrame(tick));
-      };
-      tick();
-    });
-    await button.click();
-    await done();
-    await painted(page);
-    return page.evaluate(() => {
-      cancelAnimationFrame(Reflect.get(window, "__frames"));
-      return Reflect.get(window, "__longestFrame") as number;
-    });
-  });
-
   await page.keyboard.press("ControlOrMeta+h");
   await page.getByRole("textbox", { name: "Find", exact: true }).fill("invented");
   await page.getByRole("textbox", { name: "Replace with", exact: true }).fill("made");
   await expect(page.locator(".find-bar__count")).toHaveText("1 of 1,100");
-  const one = await longestFrame(page.getByRole("button", { name: "Replace", exact: true }), () =>
+  const one = await longestFrame(page, page.getByRole("button", { name: "Replace", exact: true }), () =>
     expect(page.locator(".find-bar__count")).toHaveText("1 of 1,099"));
-  const all = await longestFrame(page.getByRole("button", { name: "Replace all", exact: true }), () =>
+  const all = await longestFrame(page, page.getByRole("button", { name: "Replace all", exact: true }), () =>
     expect(page.locator(".find-bar__count")).toHaveText("No results"));
   expect(await saved("document is made")).toBe(1100);
   await expect(editor).not.toContainText("invented");
-  const undo = await longestFrame(page.getByRole("button", { name: "Undo replace", exact: true }), () =>
+  const undo = await longestFrame(page, page.getByRole("button", { name: "Undo replace", exact: true }), () =>
     expect(page.locator(".find-bar__count")).toHaveText("1 of 1,099"));
   expect(await saved("document is invented")).toBe(1099);
   expect(await isKept(), "replacing must not open a new editor").toBe(true);
@@ -230,7 +271,7 @@ test("replacing and switching tabs keep the editor of a 30,000-word note", async
   await page.getByRole("button", { name: "New tab", exact: true }).click();
   await openPage(page, "Small.md", "Ready.");
   const tab = page.getByRole("tab", { name: /Huge/ });
-  const switching = await longestFrame(tab, () => expect(editor).toContainText("Synthetic section 1099"));
+  const switching = await longestFrame(page, tab, () => expect(editor).toContainText("Synthetic section 1099"));
   expect(await isKept(), "a recent tab must return to its editor").toBe(true);
 
   const result = { one, all, undo, switching };

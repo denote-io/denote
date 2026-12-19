@@ -2,6 +2,7 @@ import { indentUnit } from "@codemirror/language";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_EDITOR_DISPLAY_SETTINGS } from "./editorDisplay";
 import {
+  createCodeMirrorBehaviorExtensions,
   createEditorDisplayExtensions,
   createEditorDiagnosticExtensions,
   createEditorTabExtensions,
@@ -14,6 +15,23 @@ import { EditorState } from "@codemirror/state";
 import { EditorView, runScopeHandlers } from "@codemirror/view";
 
 describe("editor display extensions", () => {
+  it("draws the selection without a rule for everything inside a focused element", () => {
+    const view = new EditorView({
+      doc: "Synthetic",
+      extensions: createCodeMirrorBehaviorExtensions(),
+      parent: document.body,
+    });
+    const styles = [
+      ...[...document.querySelectorAll("style")].map((style) => style.textContent),
+      ...[...(document.adoptedStyleSheets ?? [])].flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)),
+    ].join("\n");
+    expect(view.dom.querySelector(".cm-cursorLayer")).not.toBeNull();
+    expect(view.dom.querySelector(".cm-selectionLayer")).not.toBeNull();
+    expect(styles).toMatch(/\.cm-line ::selection/);
+    expect(styles).not.toMatch(/:focus ::selection/);
+    view.destroy();
+  });
+
   it("installs only enabled visual guides", () => {
     expect(
       createEditorDisplayExtensions(DEFAULT_EDITOR_DISPLAY_SETTINGS, "lf"),
