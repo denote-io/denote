@@ -264,9 +264,24 @@ change to the page, which made one edit with a thousand matches take seconds.
 Replace and its undo reindex only the files they changed, like a save; they read
 the vault again only after a conflict or a change to a `.gitignore` file.
 
-Four things keep a long note quick to open, return to, and replace in:
+These keep a long note quick to open, type in, return to, and replace in:
 
-- A code block shows its plain text until it comes within 1,000 pixels of the view.
+- A Rich note over 48 KiB first paints its opening blocks, about 140 lines, and adds
+  the rest after that paint (`src/lib/openingPart.ts`). Until then the editor reports
+  no changes, so the first part can never be saved as the note. A key, click, or paste,
+  a Source switch, a replacement, or an error to show adds the rest first. The rest is
+  not an undo step. Notes whose start has HTML or callouts open in one go.
+- A key press exports only the top-level block that changed (`src/lib/markdownBlockCache.ts`).
+  `MarkdownEditor.incrementalExport.test.tsx` compares random edits with a full export.
+- Going from Source to Rich keeps the page when nothing changed, and otherwise patches
+  the changed blocks like Replace does.
+- Focus must not restyle the note. A `:focus` or `:focus-within` rule that ends in a
+  descendant without a class, such as `:focus ::selection`, makes the browser restyle
+  everything inside whatever gains or loses focus. `src/lib/editorExtensions.ts`
+  replaces that rule of CodeMirror, and the PDF.js styles load with the first PDF.
+  The upstream Source view still adds CodeMirror's rule once it has been opened.
+- A code block shows its plain text until it stays within 1,000 pixels of the view for
+  100 ms, so a jump does not start those it passes.
   Then its CodeMirror editor starts (`src/lib/nearViewport.ts`). The stand-in text
   has the same size, so nothing moves. Editors that start together attach together,
   because Chromium lays out the page each time one starts in a changed page.
@@ -287,6 +302,9 @@ Four things keep a long note quick to open, return to, and replace in:
 the one a new editor shows. The browser benchmark checks that one replacement,
 replacing 1,099 matches, undoing them, and returning to a tab keep the editor.
 Their longest frames must stay below 750 ms, 2,500 ms, 2,500 ms, and 750 ms.
+It also checks that the first screen of that note is painted within 1,500 ms, that
+returning from Source keeps the blocks on the page with no frame of 1,000 ms, and that
+an outline jump has no frame of 500 ms.
 Markdown coverage also checks that opening, focus, and Rich/Source switches do
 not publish edits or start autosave, including trailing spaces/tabs and LF, CRLF,
 and CR input. Explicit Source whitespace removal must survive later Rich edits.

@@ -2530,8 +2530,11 @@ non-history source synchronization. Unchanged output does not call
 a note or start autosave just because Rich serialization drops whitespace.
 `MarkdownParseHistory` reparses only the changed top-level blocks of notes of
 16 KiB or more and falls back to a full parse when an edit can affect other
-blocks. `MarkdownBlockCache` reuses the serialized text of unchanged paragraphs,
-headings, and lists. Both are released with the open note.
+blocks. A few small changes far apart, such as a heading and its table of contents
+entry, are reparsed one after the other. `MarkdownBlockCache` exports only the
+top-level blocks whose Lexical nodes changed and reuses the saved Markdown of the
+others. Both are released with the open note. Long notes paint their first blocks
+before the rest is imported; `docs/development.md` lists the safety rules for that.
 The leading/trailing-whitespace snapshot refreshes after explicit Source edits,
 so a later Rich edit cannot resurrect deliberately deleted spaces or blank lines.
 
