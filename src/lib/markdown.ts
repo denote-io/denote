@@ -1,6 +1,6 @@
 import type { HeadingItem } from "../types";
 import { ALERT_TYPES, isAlertType, unsupportedHtml } from "./githubMarkdown";
-import { createRangeIndex, markdownCodeRanges, markupRanges, rangeContains, type RangeIndex } from "./mdxCompatibility";
+import { createRangeIndex, isRichSafeStandardMarkdownAngle, markdownCodeRanges, markupRanges, rangeContains, type RangeIndex } from "./mdxCompatibility";
 import { normalizeTag } from "./tagColors";
 import { createMarkdownParser, parseMarkdown, type MarkdownParser } from "./markdownParser";
 
@@ -474,19 +474,24 @@ function visitHeadingNodes(
   }
 }
 
+/**
+ * The words of a heading without their formatting. The Rust side does the same
+ * for the titles in lists, and `plainTitles.fixture.json` tests both.
+ */
 function markdownNodeText(node: HeadingAstNode): string {
-  if (typeof node.value === "string") {
-    return node.type === "html"
-      ? node.value.replace(/<[^>]*>/g, "")
-      : node.value;
-  }
-  if (typeof node.alt === "string") {
-    return node.alt;
-  }
-  if (node.type === "break") {
-    return " ";
-  }
-  return (node.children ?? []).map(markdownNodeText).join("");
+  const struck = /\uE000(?=\S)([^\uE000]*?\S)\uE000/g;
+  const marked = /\uE001(?=\S)([^\uE001]*?\S)\uE001/g;
+  return nodeText(node)
+    .replace(struck, "$1").replace(marked, "$1")
+    .replace(/\uE000/g, "~~").replace(/\uE001/g, "==");
+}
+
+/** Text in which `~~` and `==`, which the parser leaves alone, are single characters. */
+function nodeText(node: HeadingAstNode): string {
+  if (node.type === "html") return isRichSafeStandardMarkdownAngle(node.value!) ? node.value! : "";
+  if (node.type === "text") return node.value!.replace(/~~/g, "\uE000").replace(/==/g, "\uE001");
+  if (node.type === "break") return " ";
+  return node.value ?? node.alt ?? (node.children ?? []).map(nodeText).join("");
 }
 
 export function slugifyHeading(value: string): string {

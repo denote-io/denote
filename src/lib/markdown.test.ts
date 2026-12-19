@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { restoreStandardMarkdownAngles } from "./mdxCompatibility";
+import plainTitles from "./plainTitles.fixture.json";
 import { maskReferenceDefinitions } from "./referenceMarkdown";
 import { extractWebLinks } from "./links";
 import { createMarkdownParser } from "./markdownParser";
@@ -456,6 +457,11 @@ describe("markdown utilities", () => {
     ).toBe(
       "---\ntemplate: \"[Meta](Optional plugins.md)\"\n---\n[Next](<Optional plugins.md>)\n\\[Escaped](Optional plugins.md)\n\\\\[Actual](<Optional plugins.md>)\n`[Code](Optional plugins.md)`\n```md\n[Code](Optional plugins.md)\n```\n- item\n\n    [Nested](<Optional plugins.md>)\n[Title](path.md \"Title\")\n[Web](https://example.com/a b)",
     );
+  });
+
+  it.each(plainTitles)("shows the heading %j as %j", (source, text) => {
+    const note = `# ${source}\n\n[ref]: https://example.test\n\n[^1]: Text`;
+    expect(extractHeadings(note).map((heading) => heading.text)).toEqual([text]);
   });
 
   it("normalizes generated emoji heading fragments", () => {

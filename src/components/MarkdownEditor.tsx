@@ -1535,6 +1535,7 @@ function renderedNodeText(node: Node): string {
   if (node instanceof HTMLImageElement) {
     return node.alt;
   }
+  if (node instanceof HTMLElement && node.dataset.denoteFootnote !== undefined) return "";
   return [...node.childNodes].map(renderedNodeText).join("");
 }
 

@@ -191,13 +191,20 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
 - Canonical `<!-- toc -->` / `<!-- /toc -->` blocks containing link-only
   Markdown lists render as tables of contents in Rich mode while
   retaining their generator markers through Rich and Source edits. Other
-  comments remain locked to source mode.
-- Well-formed `<details>` blocks with a plain `<summary>` line render as native,
-  keyboard-operable disclosure sections while preserving Markdown content
-  inside. A separately validated README-style subset of paragraphs, headings,
-  links, strong text, and local or HTTP(S) images renders as atomic Rich blocks
-  while preserving its raw source exactly. Other raw HTML remains source-only.
-- A source-only note offers **Sanitize** beside its reason. It runs only on
+  comments are hidden in Rich mode and kept in the source.
+- Rich mode shows the Markdown and HTML that GitHub renders: text tags, aligned
+  blocks, tables, pictures, sized images, named anchors, description lists,
+  formatted summaries, footnotes, alerts, autolinks, and reference images.
+  Opening a note or editing another part never rewrites them.
+- Tags, attributes, and URL schemes are allowlisted. Scripts, event handlers,
+  `style`, `iframe`, and forms never run or render. Remote images in HTML follow
+  the same opt-in setting as Markdown images.
+- Syntax that Rich mode does not support appears as source for that part only.
+  Math stays readable source because Denote has no math renderer. A note opens
+  in Source as a whole only when Rich mode cannot read it.
+- Titles in lists are the first heading without Markdown or HTML markers, by the
+  same rule as the table of contents.
+- A note with unsupported syntax offers **Sanitize**. It runs only on
   request, removes stray escapes, character references, unpaired
   emphasis markers, and unsupported text-level HTML outside code
   and frontmatter, and saves only when Rich mode imports the result. Otherwise

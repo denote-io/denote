@@ -1,8 +1,9 @@
 # Writing and formatting
 
-Markdown files use a rich editor in each pane. Files containing MDX, unsupported
-raw HTML, footnotes, or math stay in source mode so
-Denote cannot silently rewrite unsupported syntax.
+Markdown files use a rich editor in each pane. It shows the Markdown and HTML
+that GitHub renders. A part that Rich cannot show appears as its source, and the
+rest of the note stays editable. See
+[What Rich mode shows](#what-rich-mode-shows).
 Opening a note, focusing it, or switching between Rich and Source does not edit
 or autosave it. Trailing spaces, tabs, and blank lines remain in the source.
 If you remove whitespace explicitly in Source, Denote does not restore it after
@@ -44,8 +45,8 @@ the plugin never changes inserted text.
 Generated tables of contents using exact `<!-- toc -->` and `<!-- /toc -->`
 marker lines render as tables of contents in Rich mode. Every item must
 be a link; nested link-only lists are supported. Denote preserves those markers
-after Rich edits and when switching to Source. Other HTML comments remain
-locked to source mode. A line containing `---` renders as a full-width thematic
+after Rich edits and when switching to Source. Other HTML comments are hidden in
+Rich mode and stay in the source. A line containing `---` renders as a full-width thematic
 separator. In Rich mode, typing the third dash converts the line immediately
 and moves the caret to a new paragraph.
 
@@ -53,30 +54,7 @@ Use `Command-Shift-V` on macOS or `Ctrl-Shift-V` on Windows and Linux to paste
 text without carrying clipboard formatting into the note. The Rich editor's
 context menu provides the same **Paste without formatting** action.
 
-Denote also renders a small README-style HTML subset as a locked Rich block:
-`p`, `h1` through `h6`, `a`, `strong`, and `img`. It supports safe alignment,
-links, relative vault images, and HTTP(S) images while preserving the original
-HTML exactly. Unsupported tags, attributes, URLs, nesting, and malformed HTML
-stay in Source mode.
-
-Well-formed disclosure sections are another supported raw HTML exception. Put
-`<details>` and `</details>` on their own lines, followed immediately by one
-plain `<summary>` line. Markdown inside the expanded section renders normally.
-Files mixing disclosure sections with README-style HTML currently stay in
-Source mode.
-
-```markdown
-<details>
-<summary>Show the example</summary>
-
-This can include **Markdown**, lists, links, and code.
-
-</details>
-```
-
-Add `open` as the only supported attribute when the section should start
-expanded: `<details open>`. Other attributes, nested raw HTML, and malformed
-disclosure blocks stay in source mode.
+Generated tables of contents look like this in the source:
 
 ````markdown
 <!-- toc -->
@@ -94,7 +72,8 @@ Rich mode opens the link dialog and preserves highlighted text as the anchor.
 Source mode wraps highlighted text as `[text]()` or inserts `[]()` with the
 caret ready for the label.
 
-Full, collapsed, and shortcut reference links also render in Rich mode:
+Full, collapsed, and shortcut reference links and images also render in Rich
+mode:
 
 ```markdown
 [Guide text][guide-home]
@@ -108,6 +87,77 @@ Full, collapsed, and shortcut reference links also render in Rich mode:
 Definitions remain invisible in Rich mode. Denote preserves unused definitions,
 duplicate ordering, labels, titles, angle delimiters, and exact definition
 formatting when other content changes.
+
+## What Rich mode shows
+
+Opening a note or editing one part of it does not rewrite the syntax below. It
+stays in the source exactly as you wrote it.
+
+| Syntax | In Rich mode |
+| ------ | ------------ |
+| Headings, lists, tasks, quotes, tables, code | Shown and editable |
+| Links in angle brackets, reference links and images | Shown and editable |
+| Text in HTML tags such as `<kbd>`, `<sub>`, `<mark>` | Shown and editable |
+| `<div>`, `<p>`, and `<details>` around Markdown | Shown and editable |
+| Other HTML blocks, such as `<table>` or `<picture>` | Shown, edit in Source |
+| Footnotes | Shown and editable, with links both ways |
+| Escaped characters such as `\*` | The character without the backslash |
+| HTML comments | Hidden |
+| Mermaid diagrams | Code, or a diagram with the plugin |
+| Math | Source |
+| Maps and 3D models in code blocks | Code |
+| Other HTML tags and attributes | Source, for that part only |
+
+These tags work inside a line of text: `a`, `b`, `br`, `code`, `del`, `em`, `i`,
+`img`, `ins`, `kbd`, `mark`, `picture`, `q`, `s`, `samp`, `strike`, `strong`,
+`sub`, `sup`, `u`, and `var`.
+
+These tags work as blocks: `blockquote`, `details`, `div`, `dl`, `h1` to `h6`,
+`hr`, `ol`, `p`, `pre`, `table`, and `ul`, with the parts that belong to them.
+
+Denote checks every attribute. Alignment, image sizes, link targets, `id` and
+`name` anchors, and table spans work. Scripts, event handlers, `style`,
+`<iframe>`, and forms never run or render, and links cannot use schemes such as
+`javascript:`. Images from the web stay off until you turn on
+**Load remote images** in **Settings → Editor**.
+
+Leave an empty line after an opening tag to write Markdown inside it:
+
+```markdown
+<div align="center">
+
+**Centered** text with a <kbd>Key</kbd>
+
+</div>
+```
+
+A disclosure section works the same way. Its summary can have formatting. Add
+`open` when the section should start expanded, as in `<details open>`:
+
+```markdown
+<details>
+<summary>Show the <b>example</b></summary>
+
+This can include **Markdown**, lists, links, and code.
+
+</details>
+```
+
+A footnote has a mark in the text and a definition anywhere in the note. Select
+the mark to go to the footnote, and the arrow to go back:
+
+```markdown
+Denote keeps files local.[^files]
+
+[^files]: They stay ordinary Markdown files.
+```
+
+The whole note opens in Source only when Rich mode cannot read it, such as a
+math block with an empty line inside `$$`. `.mdx` and `.jsx` files always use
+Source.
+
+Lists of notes, tabs, and search show the first heading without its formatting,
+so `# **Launch** plan` reads "Launch plan".
 
 Long documents scroll directly in the editor; you do not need to move the caret
 to reveal content below the current viewport.
@@ -197,21 +247,23 @@ current vault. Select a pill to search for it, or use the palette control in the
 document tag bar to choose a different color.
 
 Tags inside inline or fenced code stay literal. Prefix a hashtag with `\` when
-you want literal text instead of a tag; notes using escaped hashtags open in
-source mode so Denote preserves the escape exactly.
+you want literal text instead of a tag. Rich mode shows the hashtag without the
+backslash and keeps the backslash in the source.
 
 ## Callouts
 
 ```markdown
->![info]
+> [!NOTE]
 > Helpful context.
 
->![warning]
+> [!WARNING]
 > Something needs attention.
-
->![danger]
-> A destructive action is nearby.
 ```
+
+GitHub alerts work with `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION`.
+Each type has its own color and label. Denote also reads its own shorter form,
+`>![info]`, `>![warning]`, and `>![danger]`, and keeps the form you used. GitHub
+shows the shorter form as an ordinary quote.
 
 ## Images and links
 
