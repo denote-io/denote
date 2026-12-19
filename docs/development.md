@@ -369,6 +369,15 @@ remain searchable. A second gate updates graph, task-list, and calendar
 projections over 20,000 source records: only one graph/task document may change,
 every unchanged bounded projection must retain its object identity, and the
 combined warm projection pass must finish below 200 ms.
+A third gate searches 20,000 notes, once with nearly the same text and once with
+varied made-up text, for a common, a rare, and an absent word. No query may take
+750 ms, and a query that a newer one supersedes must stop.
+
+`benchmarks/startup.perf.ts` opens the first note after launch, which must be painted
+within 250 ms. The app loads the editor while it is idle after a vault opens.
+`src/lib/preloadable.tsx` then renders it without suspending, because React keeps a
+loading message up for about 300 ms. The benchmark also checks that a note opens after
+the editor failed to load once.
 
 Deterministic index and scope checks run with:
 

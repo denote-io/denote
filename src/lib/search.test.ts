@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { insertMultiple, removeMultiple } from "zbsearch";
+import { TaskChannel } from "../test/taskChannel";
 import type { SearchDocument } from "../types";
 import {
   createEmptySearchFilters,
@@ -17,6 +18,7 @@ vi.mock("zbsearch", async (original) => {
   };
 });
 
+vi.stubGlobal("MessageChannel", TaskChannel);
 beforeEach(() => { vi.clearAllMocks(); });
 
 const documents: SearchDocument[] = [
@@ -314,5 +316,23 @@ describe("vault search", () => {
     const results = await index.query(marker);
 
     expect(results[0]?.document.path).toBe("large.md");
+  });
+
+  it("stops a superseded query at the next chunk", async () => {
+    const index = new VaultSearchIndex();
+    await index.rebuild(Array.from({ length: 12 }, (_, position) => ({
+      ...documents[0], path: `note-${position}.md`, content: "invented ".repeat(8 * 1024),
+    })));
+    const { port1, port2 } = new TaskChannel();
+    let superseded = false;
+    let checks = 0;
+    port1.onmessage = () => { superseded = true; };
+    const query = index.query("absent", () => {
+      checks += 1;
+      if (checks === 3) port2.postMessage(null);
+      return superseded;
+    });
+    await expect(query).rejects.toMatchObject({ name: "AbortError" });
+    expect(checks).toBeLessThan(8);
   });
 });

@@ -77,6 +77,75 @@ test("twenty thousand notes index off-thread while edits remain responsive and u
   });
 });
 
+for (const text of ["similar", "varied"] as const) {
+  test(`searching twenty thousand ${text} notes stays quick`, async ({ page }, info) => {
+    test.setTimeout(60_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript({ content: `window.__DENOTE_LARGE_INDEX__ = ${text === "varied" ? '"varied"' : "true"};\n${native}` });
+    await page.addInitScript(() => {
+      const log = { pending: 0, updates: [] as number[], queries: {} as Record<string, number>, cancelled: 0 };
+      Reflect.set(window, "__searchLog", log);
+      const Original = window.Worker;
+      window.Worker = class extends Original {
+        constructor(url: string | URL, options?: WorkerOptions) {
+          super(url, options);
+          if (!String(url).includes("search.worker")) return;
+          Reflect.set(window, "__searchWorker", this);
+          const sent = new Map<number, { type: string; query: string; at: number }>();
+          const post = this.postMessage.bind(this);
+          this.postMessage = (request: { id: number; type: string; request?: { query: string } }) => {
+            sent.set(request.id, { type: request.type, query: request.request?.query ?? "", at: performance.now() });
+            log.pending += 1;
+            post(request);
+          };
+          this.addEventListener("message", ({ data }) => {
+            const request = sent.get(data.id);
+            if (!request) return;
+            log.pending -= 1;
+            const elapsed = performance.now() - request.at;
+            if (data.cancelled) log.cancelled += 1;
+            else if (request.type === "update") log.updates.push(elapsed);
+            else if (request.type === "query") log.queries[request.query] = elapsed;
+          });
+        }
+      };
+    });
+    await page.goto("/");
+    const log = () => page.evaluate(() => Reflect.get(window, "__searchLog") as {
+      pending: number; updates: number[]; queries: Record<string, number>; cancelled: number;
+    });
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    // The app queries once the whole index is built.
+    await expect.poll(async () => Object.keys((await log()).queries).length, { timeout: 40_000 }).toBeGreaterThan(0);
+    const field = page.getByRole("textbox", { name: "Search text", exact: true });
+    const words = text === "varied" ? ["commonword", "rareword", "absentword"] : ["invented", "19999", "absentword"];
+    for (const word of words) {
+      await field.fill(word);
+      await expect.poll(async () => word in (await log()).queries, { timeout: 20_000 }).toBe(true);
+      if (word === "absentword") await expect(page.locator(".search-result")).toHaveCount(0);
+      else await expect(page.locator(".search-result").first()).toBeVisible();
+    }
+    // Both reach the worker together, so the first must notice the second while it runs.
+    const superseded = await page.evaluate((word) => new Promise<boolean>((resolve) => {
+      const worker = Reflect.get(window, "__searchWorker") as Worker;
+      worker.addEventListener("message", ({ data }) => { if (data.id === -1) resolve(data.cancelled === true); });
+      for (const id of [-1, -2]) worker.postMessage({ id, type: "query", request: word });
+    }), words[0]);
+    expect(superseded, "a newer query must stop the older one").toBe(true);
+    const { updates, queries } = await log();
+    const result = {
+      text, build: updates.reduce((total, value) => total + value, 0),
+      queries: Object.fromEntries(words.map((word) => [word, queries[word]])),
+    };
+    console.log(JSON.stringify({ benchmark: "large-vault-search", ...result }));
+    await info.attach(`large-vault-search-${text}`, { body: JSON.stringify(result), contentType: "application/json" });
+    expect(Math.max(...Object.values(result.queries)), "slowest query").toBeLessThan(750);
+    expect(errors).toEqual([]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+}
+
 test("large-vault graph, task and calendar snapshots reuse every unchanged note", async ({ page }, info) => {
   await page.goto("about:blank");
   await page.addScriptTag({ content: projections });

@@ -1,5 +1,6 @@
 import { create, insertMultiple, removeMultiple, search } from "zbsearch";
 import type { SearchDocument, SearchMatch, SearchResult } from "../types";
+import { yieldTask } from "./yieldTask";
 import { findCaseInsensitiveMatches } from "./textMatch";
 
 const SEARCH_SCHEMA = {
@@ -119,7 +120,7 @@ export class VaultSearchIndex {
         this.chunkIds.set(path, chunks);
       });
       this.chunkCount += inserted.length;
-      await yieldToBrowser();
+      await yieldTask();
     }
     for (const document of documents) this.documents.set(document.path, document);
   }
@@ -179,7 +180,7 @@ export class VaultSearchIndex {
         processedBytes += haystack.length;
         if (processedBytes >= 64 * 1024) {
           processedBytes = 0;
-          await yieldToBrowser();
+          await yieldTask();
           check();
         }
       }
@@ -277,10 +278,6 @@ function* searchDocumentsForIndex(document: SearchDocument): Generator<SearchDoc
       content: document.content.slice(start, start + contentBytes),
     };
   }
-}
-
-function yieldToBrowser(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 export function sameSearchContent(left: SearchDocument, right: SearchDocument): boolean {
