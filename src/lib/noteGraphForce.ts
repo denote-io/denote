@@ -44,6 +44,7 @@ export interface NoteGraphForceNode extends NoteGraphForceSnapshotNode {
   seedX: number;
   seedY: number;
   radialTarget: number;
+  repulsion: number;
 }
 
 export interface NoteGraphForceSpring {
@@ -73,12 +74,14 @@ const ALPHA_DECAY = 0.96;
 const ALPHA_MIN = 0.0025;
 const VELOCITY_MIN = 0.015;
 const VELOCITY_DAMPING = 0.79;
-const SPRING_STRENGTH = 0.013;
+const SPRING_STRENGTH = 0.008;
 const GLOBAL_CENTER_STRENGTH = 0.00055;
 const LOCAL_CENTER_STRENGTH = 0.0002;
 const LOCAL_RING_STRENGTH = 0.004;
 const REPULSION_RANGE = 72;
-const REPULSION_STRENGTH = 0.48;
+const BASE_REPULSION = 0.7;
+const LINKED_REPULSION = 1.4;
+const UNLINKED_REPULSION = 0.4;
 const COLLISION_STRENGTH = 0.15;
 const DEFAULT_SETTLE_STEPS = 320;
 const MAX_SETTLE_STEPS = 600;
@@ -118,6 +121,7 @@ export function createNoteGraphForceState(
         position.x - CENTER_X,
         position.y - CENTER_Y,
       ),
+      repulsion: BASE_REPULSION,
     };
     constrainNode(forceNode);
     return forceNode;
@@ -152,10 +156,20 @@ export function createNoteGraphForceState(
               24,
               Math.abs((first.distance ?? 3) - (second.distance ?? 3)) * 12,
             )
-          : 72) +
+          : 84) +
         first.radius +
         second.radius,
     });
+  }
+  if (springs.length > 0) {
+    // Unlinked notes yield space so the linked cluster can spread out.
+    for (const node of nodes) {
+      node.repulsion = UNLINKED_REPULSION;
+    }
+    for (const { source, target } of springs) {
+      source.repulsion = LINKED_REPULSION;
+      target.repulsion = LINKED_REPULSION;
+    }
   }
   springs.sort((left, right) => {
     const sourceOrder = compareIds(left.source.id, right.source.id);
@@ -454,7 +468,8 @@ function repelPair(
   const proximity = (REPULSION_RANGE - distance) / REPULSION_RANGE;
   const overlap = Math.max(0, collisionDistance - distance);
   const magnitude =
-    (proximity * REPULSION_STRENGTH + overlap * COLLISION_STRENGTH) *
+    (proximity * first.repulsion * second.repulsion +
+      overlap * COLLISION_STRENGTH) *
     alpha *
     timeScale;
   const forceX = (dx / distance) * magnitude;
