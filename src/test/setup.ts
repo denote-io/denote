@@ -55,3 +55,16 @@ class WorkerStub extends EventTarget {
 if (typeof globalThis.Worker === "undefined") {
   vi.stubGlobal("Worker", WorkerStub);
 }
+
+// jsdom's pointer capture only knows the mouse and throws for other synthetic
+// pointer ids, and its matchMedia turns the reduced motion path off. Leave both
+// absent; tests that need them define their own mocks.
+if (typeof Element !== "undefined") {
+  Reflect.deleteProperty(Element.prototype, "setPointerCapture");
+  Reflect.deleteProperty(Element.prototype, "releasePointerCapture");
+  Reflect.deleteProperty(Element.prototype, "hasPointerCapture");
+}
+
+if (typeof window !== "undefined") {
+  Reflect.deleteProperty(window, "matchMedia");
+}
