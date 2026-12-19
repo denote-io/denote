@@ -19,7 +19,7 @@ use super::{
     git_backend,
     plugin_data::PluginDataSource,
     service::{SecretStore, SyncEnvironment, SyncService},
-    status::{GoogleConnectionView, SyncAppliedEvent, SyncStatusView},
+    status::{GoogleConnectionView, PairingCodeView, SyncAppliedEvent, SyncStatusView},
 };
 use crate::{
     db::AppState,
@@ -292,6 +292,17 @@ pub async fn sync_change_passphrase(
 #[tauri::command]
 pub async fn sync_disconnect(app: AppHandle, plugin_id: String) -> AppResult<SyncStatusView> {
     with_service(app, move |service| service.disconnect(&plugin_id)).await
+}
+
+/// Shows a one-time QR code another device joins sync with.
+#[tauri::command]
+pub async fn sync_start_pairing(app: AppHandle, plugin_id: String) -> AppResult<PairingCodeView> {
+    with_service(app, move |service| service.start_pairing(&plugin_id)).await
+}
+
+#[tauri::command]
+pub async fn sync_stop_pairing(app: AppHandle, plugin_id: String) -> AppResult<SyncStatusView> {
+    with_service(app, move |service| service.stop_pairing(&plugin_id)).await
 }
 
 /// Opens the host folder chooser for a folder backend or a new vault folder.

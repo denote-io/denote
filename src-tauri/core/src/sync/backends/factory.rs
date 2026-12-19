@@ -7,6 +7,7 @@ use crate::{
     sync::{
         backend::Backend,
         config::{BackendConfig, BackendContext, BackendSecrets, GoogleConnection},
+        local::client::PairedDeviceBackend,
     },
 };
 
@@ -17,6 +18,10 @@ use super::{
     webdav::WebDavBackend,
 };
 
+/// Where a device without external storage keeps the store, inside the
+/// transport data that Disconnect removes.
+pub const THIS_DEVICE_STORE: &str = "backends/this-device";
+
 /// Opens the transport `config` names. Secrets come from the keychain only.
 /// The Git transport needs a host Git executable, so hosts that have one open
 /// it in their own `SyncEnvironment::open_backend`.
@@ -26,6 +31,27 @@ pub fn open(
     context: &BackendContext,
 ) -> AppResult<Box<dyn Backend>> {
     match (config, secrets) {
+        (BackendConfig::ThisDevice {}, _) => {
+            let root = context.sync_dir.join(THIS_DEVICE_STORE);
+            std::fs::create_dir_all(&root)?;
+            Ok(Box::new(FolderBackend::open(&root)?))
+        }
+        (
+            BackendConfig::PairedDevice {
+                name,
+                addresses,
+                port,
+                fingerprint,
+            },
+            BackendSecrets::PairedDevice { token },
+        ) => Ok(Box::new(PairedDeviceBackend::new(
+            name,
+            addresses,
+            *port,
+            fingerprint,
+            token,
+            context,
+        )?)),
         (BackendConfig::Folder { path }, _) => {
             let root = Path::new(path);
             let canonical = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());

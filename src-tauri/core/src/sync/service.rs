@@ -28,6 +28,7 @@ use super::{
         unwrap_master, validate_writer_id,
     },
     engine::{self, CycleReport, Engine, Phase, VaultLock},
+    local::{HostIdentity, server::LocalServer},
     metadata::{self, DbVault},
     model::valid_vault_id,
     plugin_data::PluginDataSource,
@@ -52,6 +53,8 @@ const MANUAL_ONLY_RECHECK: Duration = Duration::from_secs(3600);
 const GOOGLE_CONNECTION_TTL: Duration = Duration::from_secs(15 * 60);
 const MAX_PENDING_GOOGLE_CONNECTIONS: usize = 4;
 const MAX_PASSPHRASE_BYTES: usize = 1024;
+/// How often a device that serves its store checks that it still can.
+const SERVER_CHECK: Duration = Duration::from_secs(5);
 const PROGRESS_EVENT_INTERVAL: Duration = Duration::from_millis(250);
 
 /// Host services the sync service needs from the running application.
@@ -168,6 +171,10 @@ struct Runtime {
     progress: Option<ProgressView>,
     last_progress_event: Option<Instant>,
     google: HashMap<String, (Instant, GoogleConnection)>,
+    pairing: Option<pairing::Pairing>,
+    identity: Option<Arc<HostIdentity>>,
+    server_error: Option<String>,
+    last_cycle: Option<Instant>,
     run_soon: bool,
     reschedule: bool,
     shutdown: bool,
@@ -181,6 +188,8 @@ struct Inner {
     runtime: Mutex<Runtime>,
     wake: Condvar,
     cycle: Mutex<()>,
+    /// Serves the store to paired devices. Locked before `runtime`.
+    server: Mutex<Option<LocalServer>>,
     /// Identifies this service's operations in the shared registry.
     id: u64,
 }
@@ -233,6 +242,7 @@ impl SyncService {
                 runtime: Mutex::new(Runtime::default()),
                 wake: Condvar::new(),
                 cycle: Mutex::new(()),
+                server: Mutex::new(None),
                 id: NEXT_SERVICE_ID.fetch_add(1, Ordering::Relaxed),
             }),
         })
@@ -443,6 +453,7 @@ impl SyncService {
                 progress: None,
                 last_run: None,
                 device: None,
+                pairing: None,
                 devices: Vec::new(),
                 vaults: self.local_vault_views(&[], &BTreeSet::new(), &BTreeMap::new())?,
                 conflicts: Vec::new(),
@@ -460,9 +471,11 @@ impl SyncService {
                 false
             }
         };
-        let (running, progress) = {
+        let (running, progress, pairing) = {
             let runtime = self.runtime()?;
-            (runtime.running, runtime.progress)
+            warnings.extend(runtime.server_error.clone());
+            let pairing = runtime.pairing.as_ref().map(pairing::Pairing::view);
+            (runtime.running, runtime.progress, pairing)
         };
         let last: Option<LastRunRecord> = store::get_meta(&connection, store::META_LAST_RUN)?;
         let identity: Option<Identity> = store::get_meta(&connection, store::META_IDENTITY)?;
@@ -561,6 +574,7 @@ impl SyncService {
                 name: config.device_name.clone(),
                 removed,
             }),
+            pairing,
             devices,
             vaults: self.local_vault_views(&rows, &markers, &holds)?,
             conflicts,
@@ -708,6 +722,9 @@ impl SyncService {
         request: &SyncBackendRequest,
     ) -> AppResult<(BackendConfig, BackendSecrets)> {
         Ok(match request {
+            SyncBackendRequest::ThisDevice {} => {
+                (BackendConfig::ThisDevice {}, BackendSecrets::None)
+            }
             SyncBackendRequest::Folder { path } => (
                 BackendConfig::Folder {
                     path: self
@@ -797,7 +814,13 @@ impl SyncService {
         let operation = self.begin(plugin_id);
         let _cycle = self.cycle_guard()?;
         let device_name = validate_device_name(&request.device_name)?;
-        validate_passphrase(&request.passphrase)?;
+        let local = matches!(request.backend, SyncBackendRequest::ThisDevice {});
+        let passphrase = if local {
+            self.prepare_local_store(request.mode)?
+        } else {
+            validate_passphrase(&request.passphrase)?;
+            Zeroizing::new(request.passphrase.clone())
+        };
         let (backend_config, secrets) = self.backend_from_request(&request.backend)?;
         let backend = self.environment().open_backend(
             &backend_config,
@@ -819,11 +842,11 @@ impl SyncService {
             }
             (SetupMode::Join, Some(bytes)) => {
                 let header = parse_header(&bytes)?;
-                let master = unwrap_master(&header, &request.passphrase)?;
+                let master = unwrap_master(&header, &passphrase)?;
                 (header, master)
             }
             (SetupMode::Create, None) => {
-                let (header, master) = create_header(&request.passphrase)?;
+                let (header, master) = create_header(&passphrase)?;
                 let outcome = backend.put(
                     "repository.json",
                     &serialize_header(&header)?,
@@ -838,7 +861,7 @@ impl SyncService {
                 if outcome == PutOutcome::Written && stored.repository_id == header.repository_id {
                     (header, master)
                 } else {
-                    let master = unwrap_master(&stored, &request.passphrase).map_err(|_| {
+                    let master = unwrap_master(&stored, &passphrase).map_err(|_| {
                         AppError::State(
                             "Another device created a repository here at the same time. Join it with its passphrase."
                                 .into(),
@@ -853,9 +876,24 @@ impl SyncService {
             repository_id: header.repository_id.clone(),
             backend: backend_config,
             device_name,
-            remember_passphrase: request.remember_passphrase,
+            // Nobody knows the generated passphrase of a local store.
+            remember_passphrase: local || request.remember_passphrase,
             options: SyncOptions::default(),
         };
+        self.enroll(config, secrets, master, random_hex_id()?)?;
+        drop(_cycle);
+        self.finish_setup()
+    }
+
+    /// Saves a new configuration and its secrets. The caller holds the cycle lock.
+    fn enroll(
+        &self,
+        config: PersistedConfig,
+        secrets: BackendSecrets,
+        master: MasterKey,
+        writer_id: String,
+    ) -> AppResult<()> {
+        let plugin_id = config.plugin_id.as_str();
         let secret_store = self.environment().secrets()?;
         if secrets != BackendSecrets::None {
             let encoded = Zeroizing::new(serde_json::to_string(&secrets).map_err(|error| {
@@ -863,12 +901,15 @@ impl SyncService {
             })?);
             secret_store.set(plugin_id, SECRET_BACKEND, &encoded)?;
         }
-        if request.remember_passphrase {
+        if config.remember_passphrase {
             secret_store.set(plugin_id, SECRET_MASTER, &master.to_base64())?;
         }
-        engine::initialize_store(&self.inner.store, &config)?;
+        engine::initialize_store(&self.inner.store, &config, writer_id)?;
         self.runtime()?.master = Some(master);
-        drop(_cycle);
+        Ok(())
+    }
+
+    fn finish_setup(&self) -> AppResult<SyncStatusView> {
         self.wake(true, true);
         let status = self.build_status()?;
         self.environment().emit_status(&status);
@@ -1021,6 +1062,7 @@ impl SyncService {
             let mut runtime = self.runtime()?;
             runtime.running = false;
             runtime.progress = None;
+            runtime.last_cycle = Some(Instant::now());
         }
         let record =
             LastRunRecord::from_report(&report, result.as_ref().err().map(ToString::to_string));
@@ -1057,30 +1099,38 @@ impl SyncService {
     fn scheduler(self) {
         let mut next_due = Instant::now() + STARTUP_DELAY;
         loop {
+            let recheck = if self.maintain_server() {
+                SERVER_CHECK
+            } else {
+                MANUAL_ONLY_RECHECK
+            };
             {
                 let Ok(mut runtime) = self.runtime() else {
                     return;
                 };
-                loop {
-                    if runtime.shutdown {
+                if runtime.shutdown {
+                    return;
+                }
+                if runtime.reschedule {
+                    runtime.reschedule = false;
+                    next_due = Instant::now() + self.interval();
+                }
+                if runtime.run_soon {
+                    runtime.run_soon = false;
+                    next_due = next_due.min(Instant::now() + SOON);
+                }
+                let left = next_due.saturating_duration_since(Instant::now());
+                if !left.is_zero() {
+                    // Any wake-up, early or not, evaluates everything again.
+                    if self
+                        .inner
+                        .wake
+                        .wait_timeout(runtime, left.min(recheck))
+                        .is_err()
+                    {
                         return;
                     }
-                    if runtime.reschedule {
-                        runtime.reschedule = false;
-                        next_due = Instant::now() + self.interval();
-                    }
-                    if runtime.run_soon {
-                        runtime.run_soon = false;
-                        next_due = next_due.min(Instant::now() + SOON);
-                    }
-                    let now = Instant::now();
-                    if now >= next_due {
-                        break;
-                    }
-                    runtime = match self.inner.wake.wait_timeout(runtime, next_due - now) {
-                        Ok((runtime, _)) => runtime,
-                        Err(_) => return,
-                    };
+                    continue;
                 }
             }
             // Failures are recorded in the last run shown by the panel.
@@ -1483,6 +1533,7 @@ impl SyncService {
         backend.flush()?;
         writer.retired = true;
         store::upsert_writer(&connection, &writer)?;
+        self.revoke_peer(writer_id)?;
         let status = self.build_status()?;
         self.environment().emit_status(&status);
         Ok(status)
@@ -1511,6 +1562,14 @@ impl SyncService {
         next: &str,
     ) -> AppResult<SyncStatusView> {
         let config = self.configured(plugin_id)?;
+        if matches!(
+            config.backend,
+            BackendConfig::ThisDevice {} | BackendConfig::PairedDevice { .. }
+        ) {
+            return Err(AppError::State(
+                "Sync without external storage has no passphrase.".into(),
+            ));
+        }
         validate_passphrase(next)?;
         let keys_available = self.keys(&config)?.is_some();
         if !keys_available {
@@ -1551,11 +1610,15 @@ impl SyncService {
         let secrets = self.environment().secrets()?;
         secrets.delete(&config.plugin_id, SECRET_BACKEND)?;
         secrets.delete(&config.plugin_id, SECRET_MASTER)?;
+        secrets.delete(&config.plugin_id, pairing::SECRET_IDENTITY)?;
         self.inner.store.reset()?;
         {
             let mut runtime = self.runtime()?;
             runtime.master = None;
             runtime.google.clear();
+            runtime.pairing = None;
+            runtime.identity = None;
+            runtime.server_error = None;
         }
         for private in ["staging", "backends"] {
             match fs::remove_dir_all(self.inner.sync_dir.join(private)) {
@@ -1570,6 +1633,9 @@ impl SyncService {
         Ok(status)
     }
 }
+
+#[path = "service_pairing.rs"]
+mod pairing;
 
 #[cfg(test)]
 #[path = "service_tests.rs"]

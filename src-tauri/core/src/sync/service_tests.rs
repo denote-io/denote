@@ -706,3 +706,6 @@ fn deleting_most_of_a_vault_waits_for_confirmation() {
     assert!(!desk.vault_root.join("n03.md").exists());
     assert!(desk.vault_root.join("n29.md").is_file());
 }
+
+#[path = "service_pairing_tests.rs"]
+mod pairing_tests;

@@ -3,7 +3,7 @@ import { api, errorMessage } from "../lib/api";
 import {
   SYNC_MAX_INTERVAL_MINUTES, SYNC_MIN_PASSPHRASE_LENGTH, isSyncStatusView, passphraseStrength,
   type PassphraseStrength, type SyncBackendKind, type SyncBackendRequest, type SyncConflict, type SyncDevice,
-  type SyncGitAuthMode, type SyncOptions, type SyncPhase, type SyncSetupRequest, type SyncStatusView, type SyncVault,
+  type SyncGitAuthMode, type SyncOptions, type SyncPairingCode, type SyncPhase, type SyncSetupRequest, type SyncStatusView, type SyncVault,
   type SyncVaultRequest, type SyncVaultState,
 } from "../lib/sync";
 import { SensitiveToolPanel } from "./SensitiveToolPanel";
@@ -20,12 +20,21 @@ export interface SyncPanelProps {
   onOpenPluginSettings?: (pluginId: string) => void;
 }
 
-const BACKEND_LABELS: Record<SyncBackendKind, string> = {
+type SetupKind = SyncBackendRequest["kind"];
+
+const SETUP_LABELS: Record<SetupKind, string> = {
+  "this-device": "This computer (no external storage)",
   folder: "Local or mounted folder",
   webdav: "WebDAV",
   s3: "S3-compatible storage",
   "google-drive": "Google Drive",
   git: "Dedicated Git repository",
+};
+
+const BACKEND_LABELS: Record<SyncBackendKind, string> = {
+  ...SETUP_LABELS,
+  "this-device": "This computer",
+  "paired-device": "Paired computer",
 };
 
 const GIT_AUTH_LABELS: Record<SyncGitAuthMode, string> = {
@@ -157,6 +166,7 @@ export function SyncPanel({ pluginId, onClose, onOpenPluginSettings }: SyncPanel
       .finally(() => { if (alive.current) setRunRequested(false); });
   };
 
+  const withoutStorage = status?.backend?.kind === "this-device" || status?.backend?.kind === "paired-device";
   let body: ReactNode;
   if (!status) {
     body = <p role="status">{error ? "" : "Loading sync status…"}</p>;
@@ -164,8 +174,10 @@ export function SyncPanel({ pluginId, onClose, onOpenPluginSettings }: SyncPanel
     body = <SyncSetup pluginId={pluginId} busy={busy} perform={perform} accept={accept} />;
   } else if (status.state === "needs-passphrase") {
     body = <>
-      <SyncUnlock pluginId={pluginId} busy={busy} remember={status.rememberPassphrase} perform={perform} accept={accept} />
-      <SyncDisconnect pluginId={pluginId} busy={busy} perform={perform} accept={accept} />
+      {withoutStorage ? <p className="authoring-error">
+        The sync key is missing from the system keychain. Disconnect this device, then set up sync again.
+      </p> : <SyncUnlock pluginId={pluginId} busy={busy} remember={status.rememberPassphrase} perform={perform} accept={accept} />}
+      <SyncDisconnect pluginId={pluginId} busy={busy} backend={status.backend?.kind} perform={perform} accept={accept} />
     </>;
   } else {
     const running = status.state === "running" || runRequested;
@@ -202,6 +214,8 @@ export function SyncPanel({ pluginId, onClose, onOpenPluginSettings }: SyncPanel
           accept(await api.syncMapVault(pluginId, { action: "map-new", syncId: vault.syncId, path }));
           return `${vault.name} will download into the chosen folder.`;
         })} />
+      {status.backend ? <SyncPairing pluginId={pluginId} backend={status.backend.kind} pairing={status.pairing} busy={busy}
+        perform={perform} accept={accept} /> : null}
       <SyncDevices devices={status.devices} disabled={busy || running}
         onRemove={(device) => void perform(async () => {
           accept(await api.syncRetireDevice(pluginId, device.writerId));
@@ -222,16 +236,16 @@ export function SyncPanel({ pluginId, onClose, onOpenPluginSettings }: SyncPanel
           accept(await api.syncSetOptions(pluginId, options));
           return "Sync options saved.";
         })} />
-      <SyncChangePassphrase pluginId={pluginId} busy={busy || running} perform={perform} accept={accept} />
-      <SyncDisconnect pluginId={pluginId} busy={busy || running} perform={perform} accept={accept} />
+      {withoutStorage ? null : <SyncChangePassphrase pluginId={pluginId} busy={busy || running} perform={perform} accept={accept} />}
+      <SyncDisconnect pluginId={pluginId} busy={busy || running} backend={status.backend?.kind} perform={perform} accept={accept} />
     </>;
   }
 
   return <SensitiveToolPanel title="Sync" feature="sync" onClose={onClose}>
     <div className="sensitive-tool sync-panel">
       <p className="authoring-muted">
-        Sync replicates every synced vault, portable preferences, revision history, and plugin data through storage you
-        choose. Everything is end-to-end encrypted with your sync passphrase before it leaves this device.
+        Sync replicates every synced vault, portable preferences, revision history, and plugin data, either directly
+        between your devices or through storage you choose. Everything is end-to-end encrypted before it leaves this device.
       </p>
       {error ? <p role="alert" className="authoring-error">{error}</p> : null}
       <p role="status">{busy ? "Working…" : notice}</p>
@@ -256,7 +270,8 @@ function PassphraseHint({ strength, id }: { strength: PassphraseStrength | null;
 
 function SyncSetup({ pluginId, busy, perform, accept }: { pluginId: string; busy: boolean; perform: Perform; accept: Accept }) {
   const [mode, setMode] = useState<"create" | "join">("create");
-  const [backend, setBackend] = useState<SyncBackendKind>("folder");
+  const [backend, setBackend] = useState<SetupKind>("this-device");
+  const local = backend === "this-device";
   const [folderPath, setFolderPath] = useState("");
   const [googleAccount, setGoogleAccount] = useState<string | null>(null);
   const googleToken = useRef<string | null>(null);
@@ -275,6 +290,8 @@ function SyncSetup({ pluginId, busy, perform, accept }: { pluginId: string; busy
     const text = (name: string) => String(values.get(name) ?? "").trim();
     const secret = (name: string) => String(values.get(name) ?? "");
     switch (backend) {
+      case "this-device":
+        return { kind: "this-device" };
       case "folder": {
         const path = folderPath.trim();
         if (!path) throw new Error("Choose or enter the folder that stores sync data.");
@@ -321,13 +338,13 @@ function SyncSetup({ pluginId, busy, perform, accept }: { pluginId: string; busy
     try {
       if (!deviceName) throw new Error("Name this device so you can recognize it on your other devices.");
       const backendValue = backendRequest(values);
-      try { checkPassphrase(passphrase, confirmation); }
+      try { if (!local) checkPassphrase(passphrase, confirmation); }
       catch (caught) {
         const confirmationInput = element.elements.namedItem("confirmation");
         if (confirmationInput instanceof HTMLInputElement) confirmationInput.value = "";
         throw caught;
       }
-      request = { mode, deviceName, passphrase, rememberPassphrase: values.get("remember") === "on", backend: backendValue };
+      request = { mode, deviceName, passphrase, rememberPassphrase: local || values.get("remember") === "on", backend: backendValue };
     } catch (caught) {
       setValidation(errorMessage(caught));
       return;
@@ -339,6 +356,7 @@ function SyncSetup({ pluginId, busy, perform, accept }: { pluginId: string; busy
     setValidation("");
     void perform(async () => {
       accept(await api.syncConfigure(pluginId, request));
+      if (local) return "Sync is set up. Choose the vaults to sync, then show the QR code to your phone.";
       return mode === "create" ? "Sync is set up. The first sync starts shortly." : "Joined sync. Choose a folder for each remote vault below.";
     });
   };
@@ -365,16 +383,20 @@ function SyncSetup({ pluginId, busy, perform, accept }: { pluginId: string; busy
       <label className="sensitive-tool__check"><input type="radio" name="mode" value="create" checked={mode === "create"}
         onChange={() => { setMode("create"); setValidation(""); }} />Create new sync storage</label>
       <label className="sensitive-tool__check"><input type="radio" name="mode" value="join" checked={mode === "join"}
-        onChange={() => { setMode("join"); setValidation(""); }} />Join sync from another device</label>
+        onChange={() => { setMode("join"); if (local) setBackend("folder"); setValidation(""); }} />Join sync from another device</label>
     </fieldset>
     <label>Device name<input name="deviceName" required maxLength={64} autoComplete="off" disabled={busy}
       aria-describedby={`${hintId}-device`} /></label>
     <p id={`${hintId}-device`} className="authoring-muted">Shown on your other devices, for example “Work laptop”.</p>
     <label>Storage<select name="backend" value={backend} disabled={busy}
-      onChange={(event) => { setBackend(event.currentTarget.value as SyncBackendKind); setValidation(""); }}>
-      {(Object.keys(BACKEND_LABELS) as SyncBackendKind[]).map((kind) => <option key={kind} value={kind}>{BACKEND_LABELS[kind]}</option>)}
+      onChange={(event) => { setBackend(event.currentTarget.value as SetupKind); setValidation(""); }}>
+      {(Object.keys(SETUP_LABELS) as SetupKind[]).filter((kind) => mode === "create" || kind !== "this-device")
+        .map((kind) => <option key={kind} value={kind}>{SETUP_LABELS[kind]}</option>)}
     </select></label>
-    {backend === "folder" ? <div className="sync-panel__backend">
+    {local ? <p className="authoring-muted">
+      This computer keeps the encrypted sync data and phones sync with it over your local network, while Denote is open.
+      There is no account, server, or passphrase: a phone joins by scanning a QR code.
+    </p> : backend === "folder" ? <div className="sync-panel__backend">
       <label>Sync folder<input name="folderPath" value={folderPath} onChange={(event) => setFolderPath(event.currentTarget.value)}
         autoComplete="off" required disabled={busy} /></label>
       <div className="authoring-actions">
@@ -421,6 +443,7 @@ function SyncSetup({ pluginId, busy, perform, accept }: { pluginId: string; busy
       </select></label>
       <p className="authoring-muted">Use a dedicated private repository, never one of your vault repositories.</p>
     </div>}
+    {local ? null : <>
     <label>{mode === "create" ? "New sync passphrase" : "Sync passphrase"}
       <input name="passphrase" type="password" data-secret autoComplete="off" required maxLength={1024} disabled={busy}
         aria-describedby={`${mode === "create" ? `${hintId} ` : ""}${warningId}`}
@@ -433,6 +456,7 @@ function SyncSetup({ pluginId, busy, perform, accept }: { pluginId: string; busy
     <p id={warningId} className="sync-panel__warning">{mode === "create" ? LOST_PASSPHRASE_WARNING : "Enter the passphrase you chose on your first device."}</p>
     <label className="sensitive-tool__check"><input type="checkbox" name="remember" defaultChecked disabled={busy} />
       Remember the passphrase on this device (stored in the system keychain)</label>
+    </>}
     {validation ? <p role="alert" className="authoring-error">{validation}</p> : null}
     <div className="authoring-actions">
       <button type="submit" className="primary-button" disabled={busy}>{mode === "create" ? "Create sync" : "Join sync"}</button>
@@ -628,6 +652,85 @@ function SyncVaults({ vaults, disabled, onRequest, onChooseNewFolder }: {
   </SyncSection>;
 }
 
+const QR_QUIET_ZONE = 4;
+
+/** Dark on white in every theme, which phone cameras need. */
+function PairingQrCode({ path, size }: { path: string; size: number }) {
+  const side = size + QR_QUIET_ZONE * 2;
+  return <svg className="sync-panel__qr" role="img" aria-label="Pairing QR code" shapeRendering="crispEdges"
+    viewBox={`${-QR_QUIET_ZONE} ${-QR_QUIET_ZONE} ${side} ${side}`}>
+    <rect x={-QR_QUIET_ZONE} y={-QR_QUIET_ZONE} width={side} height={side} fill="#ffffff" />
+    <path d={path} fill="#000000" />
+  </svg>;
+}
+
+function SyncPairing({ pluginId, backend, pairing, busy, perform, accept }: {
+  pluginId: string; backend: SyncBackendKind; pairing: SyncStatusView["pairing"]; busy: boolean; perform: Perform; accept: Accept;
+}) {
+  const [shown, setShown] = useState<SyncPairingCode | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  const open = useRef(false);
+  const paired = pairing?.state === "paired";
+
+  const withdraw = () => {
+    if (!open.current) return;
+    open.current = false;
+    // The host expires the code by itself if this fails.
+    void api.syncStopPairing(pluginId).catch((caught) => console.error(`Unable to withdraw the pairing code: ${errorMessage(caught)}`));
+  };
+  const withdrawRef = useRef(withdraw);
+  withdrawRef.current = withdraw;
+  useEffect(() => () => withdrawRef.current(), []);
+
+  useEffect(() => {
+    if (!shown) return;
+    const timer = window.setTimeout(() => { setShown(null); setTimedOut(true); }, shown.expiresInSeconds * 1000);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
+
+  if (backend === "paired-device") return null;
+  if (backend === "google-drive" || backend === "git") return <SyncSection title="Add a phone">
+    <p className="authoring-muted">The phone app cannot use {BACKEND_LABELS[backend]} storage. It works with this computer, a folder, WebDAV, or S3-compatible storage.</p>
+  </SyncSection>;
+
+  const show = () => void perform(async () => {
+    setTimedOut(false);
+    const code = await api.syncStartPairing(pluginId);
+    open.current = true;
+    setShown(code);
+  });
+  const hide = () => void perform(async () => {
+    setShown(null);
+    open.current = false;
+    accept(await api.syncStopPairing(pluginId));
+  });
+
+  return <SyncSection title="Add a phone">
+    <p role="status">{paired ? `Paired with ${pairing.deviceName ?? "a phone"}.` : timedOut ? "The QR code expired." : ""}</p>
+    {shown && !paired ? <div className="sync-panel__pairing">
+      <ol>
+        <li>Connect the phone to the same network as this computer.</li>
+        <li>In Denote on the phone, open Sync and choose Scan QR code.</li>
+      </ol>
+      <PairingQrCode path={shown.qrPath} size={shown.qrSize} />
+      <details>
+        <summary>Enter the code instead</summary>
+        <label>Pairing code<input readOnly value={shown.code} autoComplete="off" spellCheck={false}
+          onFocus={(event) => event.currentTarget.select()} /></label>
+      </details>
+      <p className="sync-panel__warning">Anyone on your network who scans this code can read your synced vaults. It works once, for {Math.round(shown.expiresInSeconds / 60)} minutes.</p>
+      <div className="authoring-actions">
+        <button type="button" className="secondary-button" disabled={busy} onClick={hide}>Hide QR code</button>
+      </div>
+    </div> : <>
+      <p className="authoring-muted">Scan a QR code with Denote for Android. The phone needs no passphrase or storage settings.</p>
+      <div className="authoring-actions">
+        <button type="button" className="secondary-button" disabled={busy} onClick={show}>Show QR code</button>
+      </div>
+    </>}
+  </SyncSection>;
+}
+
 function SyncDevices({ devices, disabled, onRemove }: {
   devices: SyncDevice[]; disabled: boolean; onRemove: (device: SyncDevice) => void;
 }) {
@@ -734,9 +837,14 @@ function SyncChangePassphrase({ pluginId, busy, perform, accept }: { pluginId: s
   </details>;
 }
 
-function SyncDisconnect({ pluginId, busy, perform, accept }: { pluginId: string; busy: boolean; perform: Perform; accept: Accept }) {
+function SyncDisconnect({ pluginId, busy, backend, perform, accept }: {
+  pluginId: string; busy: boolean; backend: SyncBackendKind | undefined; perform: Perform; accept: Accept;
+}) {
   const [confirming, setConfirming] = useState(false);
-  const explanation = "Disconnecting removes this device's sync settings, sync index, saved storage credentials, and remembered passphrase. Local vault files and the data in your sync storage are kept, so you can join again later with the passphrase.";
+  const local = backend === "this-device";
+  const explanation = local
+    ? "Disconnecting deletes the encrypted sync data this computer keeps, and every paired phone stops syncing. Vault files stay on this computer and on the phones."
+    : "Disconnecting removes this device's sync settings, sync index, saved storage credentials, and remembered passphrase. Local vault files and the data in your sync storage are kept, so you can join again later with the passphrase.";
   return <SyncSection title="Disconnect">
     {confirming ? <div role="group" aria-label="Disconnect this device from sync?" className="sync-panel__confirm">
       <p>{explanation}</p>
@@ -746,7 +854,8 @@ function SyncDisconnect({ pluginId, busy, perform, accept }: { pluginId: string;
           setConfirming(false);
           void perform(async () => {
             accept(await api.syncDisconnect(pluginId));
-            return "This device is disconnected from sync. Local files and remote data were kept.";
+            return local ? "Sync is off. Vault files were kept on every device."
+              : "This device is disconnected from sync. Local files and remote data were kept.";
           });
         }}>Disconnect</button>
       </div>

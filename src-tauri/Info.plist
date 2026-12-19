@@ -4,5 +4,7 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Record a voice note or dictation only when you choose Start recording or Start dictation.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Sync with phones you pair by QR code, directly over your local network.</string>
 </dict>
 </plist>

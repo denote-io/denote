@@ -7,7 +7,7 @@ import { SyncPanel } from "./SyncPanel";
 const native = vi.hoisted(() => ({
   status: vi.fn(), configure: vi.fn(), connectGoogle: vi.fn(), unlock: vi.fn(), run: vi.fn(), cancel: vi.fn(),
   setOptions: vi.fn(), mapVault: vi.fn(), resolve: vi.fn(), retire: vi.fn(), rejoin: vi.fn(), changePassphrase: vi.fn(),
-  disconnect: vi.fn(), chooseFolder: vi.fn(),
+  disconnect: vi.fn(), chooseFolder: vi.fn(), startPairing: vi.fn(), stopPairing: vi.fn(),
   statusHandler: null as ((status: SyncStatusView) => void) | null,
 }));
 vi.mock("../lib/api", async (original) => ({
@@ -17,6 +17,7 @@ vi.mock("../lib/api", async (original) => ({
     syncUnlock: native.unlock, syncRun: native.run, syncCancel: native.cancel, syncSetOptions: native.setOptions,
     syncMapVault: native.mapVault, syncResolve: native.resolve, syncRetireDevice: native.retire, syncRejoin: native.rejoin,
     syncChangePassphrase: native.changePassphrase, syncDisconnect: native.disconnect, syncChooseFolder: native.chooseFolder,
+    syncStartPairing: native.startPairing, syncStopPairing: native.stopPairing,
     onSyncStatus: vi.fn(async (handler: (status: SyncStatusView) => void) => {
       native.statusHandler = handler;
       return () => { native.statusHandler = null; };
@@ -41,6 +42,7 @@ function view(overrides: Partial<SyncStatusView> = {}): SyncStatusView {
       finishedAt: "2026-11-26T10:00:00Z", ok: true, message: "", uploaded: 1, downloaded: 2, applied: 2, conflicts: 0, skipped: [],
     },
     device: { writerId: SELF, name: "Synthetic laptop", removed: false },
+    pairing: null,
     devices: [
       { writerId: SELF, name: "Synthetic laptop", lastGeneration: 3, lastSeenAt: "2026-11-26T10:00:00Z", retired: false, isSelf: true },
       { writerId: TABLET, name: "Synthetic tablet", lastGeneration: 7, lastSeenAt: "2026-11-25T09:00:00Z", retired: false, isSelf: false },
@@ -74,6 +76,8 @@ beforeEach(() => {
   native.disconnect.mockResolvedValue(view({ state: "not-configured", backend: null, device: null, devices: [], vaults: [] }));
   native.run.mockResolvedValue(view());
   native.cancel.mockResolvedValue(undefined);
+  native.startPairing.mockResolvedValue({ code: "denote-pair:1?synthetic", qrPath: "M0 0h7v1h-7z", qrSize: 49, expiresInSeconds: 300 });
+  native.stopPairing.mockResolvedValue(view());
 });
 
 describe("SyncPanel setup", () => {
@@ -182,6 +186,7 @@ describe("SyncPanel setup", () => {
     render(<SyncPanel pluginId={PLUGIN} onClose={vi.fn()} />);
     const form = await screen.findByRole("form", { name: "Set up sync" });
     await user.type(within(form).getByLabelText("Device name"), "Synthetic laptop");
+    await user.selectOptions(within(form).getByLabelText("Storage"), "folder");
     await user.click(within(form).getByRole("button", { name: "Choose folder…" }));
     expect(native.chooseFolder).toHaveBeenCalledWith(PLUGIN, "backend");
     await waitFor(() => expect(within(form).getByLabelText("Sync folder")).toHaveValue("/synthetic/mounted/denote-sync"));
@@ -405,5 +410,62 @@ describe("SyncPanel when configured", () => {
     await user.click(within(form).getByRole("button", { name: "Change passphrase" }));
     expect(native.changePassphrase).toHaveBeenCalledWith(PLUGIN, PASSPHRASE, "synthetic new passphrase words");
     for (const input of secretInputs()) expect(input).toHaveValue("");
+  });
+});
+
+describe("SyncPanel without external storage", () => {
+  const local = { backend: { kind: "this-device" as const, label: "No external storage" } };
+
+  it("sets sync up on this computer with only a device name", async () => {
+    const user = userEvent.setup();
+    render(<SyncPanel pluginId={PLUGIN} onClose={vi.fn()} />);
+    const form = await screen.findByRole("form", { name: "Set up sync" });
+    expect(within(form).getByLabelText("Storage")).toHaveValue("this-device");
+    expect(secretInputs()).toHaveLength(0);
+    await user.type(within(form).getByLabelText("Device name"), "Synthetic computer");
+    await user.click(within(form).getByRole("button", { name: "Create sync" }));
+    expect(native.configure).toHaveBeenCalledWith(PLUGIN, {
+      mode: "create", deviceName: "Synthetic computer", passphrase: "", rememberPassphrase: true, backend: { kind: "this-device" },
+    });
+  });
+
+  it("offers only shared storage when joining", async () => {
+    const user = userEvent.setup();
+    render(<SyncPanel pluginId={PLUGIN} onClose={vi.fn()} />);
+    const form = await screen.findByRole("form", { name: "Set up sync" });
+    await user.click(within(form).getByLabelText("Join sync from another device"));
+    expect(within(form).getByLabelText("Storage")).toHaveValue("folder");
+    expect(within(form).queryByRole("option", { name: /This computer/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the QR code until a phone pairs", async () => {
+    const user = userEvent.setup();
+    native.status.mockResolvedValue(view(local));
+    const { unmount } = render(<SyncPanel pluginId={PLUGIN} onClose={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Show QR code" }));
+    expect(await screen.findByRole("img", { name: "Pairing QR code" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Pairing code")).toHaveValue("denote-pair:1?synthetic");
+    expect(screen.queryByText("Change passphrase")).not.toBeInTheDocument();
+
+    act(() => native.statusHandler?.(view({ ...local, pairing: { state: "paired", deviceName: "Synthetic phone" } })));
+    expect(screen.getByText("Paired with Synthetic phone.")).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Pairing QR code" })).not.toBeInTheDocument();
+    unmount();
+    expect(native.stopPairing).toHaveBeenCalledWith(PLUGIN);
+  });
+
+  it("explains why a Git store cannot add a phone", async () => {
+    native.status.mockResolvedValue(view({ backend: { kind: "git", label: "synthetic" } }));
+    render(<SyncPanel pluginId={PLUGIN} onClose={vi.fn()} />);
+    expect(await screen.findByText(/phone app cannot use Dedicated Git repository storage/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show QR code" })).not.toBeInTheDocument();
+  });
+
+  it("warns that disconnecting deletes the local store", async () => {
+    const user = userEvent.setup();
+    native.status.mockResolvedValue(view(local));
+    render(<SyncPanel pluginId={PLUGIN} onClose={vi.fn()} />);
+    await user.click(await screen.findByRole("button", { name: "Disconnect this device…" }));
+    expect(screen.getByText(/deletes the encrypted sync data this computer keeps/)).toBeInTheDocument();
   });
 });
