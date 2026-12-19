@@ -68,8 +68,11 @@ a mounted network share, both work. The folder must not be inside a vault.
 Enter the full URL of a folder on the server, for example
 `https://cloud.example.com/remote.php/dav/files/me/Denote`, and a username and
 password. For Nextcloud and similar services, create an app password instead of
-using your account password. Use `https://` unless the server is on a network
-you trust: the data is encrypted either way, but the login is not.
+using your account password.
+
+The URL must start with `https://`. Denote accepts plain `http://` only for a
+server on the same computer (`localhost`), so a home-network address such as
+`http://192.168.1.10` is refused. This also applies to S3-compatible storage.
 
 ### S3-compatible storage
 
@@ -77,7 +80,7 @@ Create a bucket and an access key limited to it, then enter:
 
 | Setting | AWS S3 | Cloudflare R2 | MinIO | SeaweedFS |
 | --- | --- | --- | --- | --- |
-| Endpoint URL | `https://s3.<region>.amazonaws.com` | `https://<account-id>.r2.cloudflarestorage.com` | Your server, for example `https://minio.example.com:9000` | The S3 gateway, for example `http://seaweed.local:8333` |
+| Endpoint URL | `https://s3.<region>.amazonaws.com` | `https://<account-id>.r2.cloudflarestorage.com` | Your server, for example `https://minio.example.com:9000` | Your S3 gateway over HTTPS, for example `https://seaweed.example.com:8333` |
 | Region | The bucket's region | `auto` | `us-east-1` unless configured otherwise | `us-east-1` |
 | Path-style addressing | Off | Off | On | On |
 
