@@ -159,6 +159,9 @@ the note's history to go back after a save.
 | --- | --- |
 | **Locked until you enter the sync passphrase** | Unlock in the Sync panel. Turn on **Remember the passphrase on this device** to skip this after restarts. |
 | Authentication, network, or storage errors | Check the storage URL, credentials, and the computer's clock. Sync retries later and never treats an unreachable storage as deleted data. |
+| A phone cannot scan its way in, or stops finding the computer | Keep Denote open and unlocked on the computer, and both devices on the same network. Allow Denote through the computer's firewall (TCP and UDP port 47653); on macOS, allow it under **System Settings → Privacy & Security → Local Network**. Guest Wi-Fi often blocks devices from reaching each other. |
+| The QR code expired or was already used | Choose **Show QR code** again. Each code adds one phone and lasts 5 minutes. |
+| **The sync key is missing from the system keychain** | **Disconnect**, set sync up again, and pair your phones again. No vault file is lost. |
 | A vault shows **Folder unavailable** | Reconnect the drive or folder. Nothing is deleted remotely while it is missing. |
 | A vault is paused for encryption | Finish enabling or disabling vault encryption, or resolve its encryption conflict under **Conflicts**. |
 | Files named `.sync-conflict-` appear | Two devices changed the same file. Keep the version you want and delete the other. |

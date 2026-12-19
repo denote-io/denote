@@ -138,9 +138,10 @@ approval; it is not included in the desktop installer or enabled by default.
   independently encrypted entries, masked secrets, expiring clipboard copies,
   and separately authenticated plaintext exports.
 - **[Whole-app sync](docs/user-guide/docs/Sync.md):** two-way sync of enrolled
-  vaults, preferences, revision history, and plugin data between your devices
-  through a folder, WebDAV, S3-compatible storage, Google Drive, or a dedicated
-  Git repository, end-to-end encrypted with your own passphrase.
+  vaults, preferences, revision history, and plugin data between your devices,
+  end-to-end encrypted. Pair an Android phone by scanning a QR code and sync
+  directly over your local network, or use a folder, WebDAV, S3-compatible
+  storage, Google Drive, or a dedicated Git repository.
 
 Disabling a plugin stops its worker and removes its downloaded code, not your
 notes. Read the [plugin guide](docs/user-guide/docs/Optional%20plugins.md) for
@@ -150,8 +151,8 @@ setup, permission, update, and cleanup details.
 
 Search, metadata, preferences, history, and optional encryption stay local.
 There is no telemetry, Denote-hosted cloud service, or hosted content storage.
-The optional sync plugin uses only storage you choose and encrypts everything
-before it leaves the device. App updates, plugin downloads, remote Git operations, external links,
+The optional sync plugin uses only your local network or storage you choose, and
+encrypts everything before it leaves the device. App updates, plugin downloads, remote Git operations, external links,
 and remote Markdown images can use the network. HTTP(S) links to unapproved
 domains require confirmation. Bug reports open as editable GitHub drafts with
 bounded, redacted diagnostics; Denote never submits them automatically.

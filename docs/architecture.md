@@ -1572,7 +1572,9 @@ from the Welcome and locked-vault screens when no sidebar exists, and
 `denote://sync-applied` (preferences, open-vault refresh through the external
 change path, and settings-reload restarts of affected plugins). Every worker
 stop, including an orderly disable or update, calls `stop_sensitive_tools` so a
-running cycle is cancelled. The engine lives in the platform-neutral
+running cycle is cancelled. Without external storage, the engine's own TLS
+server (`sync/local/`) serves the encrypted store to devices paired by QR code
+on the local network. The engine lives in the platform-neutral
 `denote-core` crate (`src-tauri/core/src/sync/`); the desktop commands and the
 Git transport live in `src-tauri/src/sync/`. The protocol, scope, and command
 contract are in [sync.md](sync.md).

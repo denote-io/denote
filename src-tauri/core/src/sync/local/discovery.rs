@@ -5,7 +5,7 @@
 use std::{
     collections::BTreeSet,
     io,
-    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    net::{Ipv4Addr, SocketAddr, UdpSocket},
     time::{Duration, Instant},
 };
 
@@ -90,7 +90,7 @@ pub fn find(fingerprint: &Fingerprint) -> io::Result<Vec<SocketAddr>> {
             .and_then(|answer| answer.strip_prefix(&expected))
             .and_then(|port| port.parse::<u16>().ok());
         if let Some(port) = port
-            && is_local_address(IpAddr::from(from.ip()))
+            && is_local_address(from.ip())
         {
             found.insert(SocketAddr::new(from.ip(), port));
             break;

@@ -1,10 +1,11 @@
 # Whole-app sync
 
 Denote can replicate every synced vault, portable preferences, revision
-history, and plugin data between devices through storage the user controls:
-a dedicated Git repository, Google Drive, a local or mounted folder, WebDAV, or
-an S3-compatible bucket. Remote data is always end-to-end encrypted with a sync
-passphrase; the storage provider sees only opaque object names and ciphertext.
+history, and plugin data between devices, either directly over the local network
+with no external storage, or through storage the user controls: a dedicated Git
+repository, Google Drive, a local or mounted folder, WebDAV, or an S3-compatible
+bucket. Stored data is always end-to-end encrypted; a storage provider sees only
+opaque object names and ciphertext.
 
 The feature is enabled by the optional `denote.sync` plugin from
 [denote-io/denote-sync](https://github.com/denote-io/denote-sync). Like
@@ -112,6 +113,8 @@ Requirements every backend meets and the conformance suite in
 
 | Backend | Identity | Transport | Secrets in keychain |
 | --- | --- | --- | --- |
+| This computer | `sync/backends/this-device` in application data | Temp file + rename | None |
+| Paired computer | Certificate fingerprint and last known addresses | Local sync protocol over TLS 1.3 (see "Local sync and pairing") | Device token |
 | Folder | Host-selected absolute folder | Temp file + rename | None |
 | WebDAV | HTTPS base URL | `PROPFIND`, `MKCOL`, `PUT` (`If-None-Match: *`), `GET`, `DELETE` | Username and password |
 | S3-compatible | Endpoint, region, bucket, prefix, path-style flag | AWS Signature V4, `ListObjectsV2`, conditional `PutObject` | Access key ID and secret |
@@ -134,6 +137,75 @@ Google Drive signs in with the OAuth client built in from
 `DENOTE_GOOGLE_OAUTH_CLIENT_ID` (and `DENOTE_GOOGLE_OAUTH_CLIENT_SECRET`, which
 Google treats as public for desktop clients) unless the user supplies a client
 ID.
+
+## Local sync and pairing
+
+With the `this-device` backend one computer, the host, keeps the encrypted store
+in its own application data and serves it to paired devices over the local
+network. There is no account, server, or storage to configure, and nothing
+leaves the network. The code is in `src-tauri/core/src/sync/local/` and
+`service_pairing.rs`.
+
+### Pairing code
+
+`sync_start_pairing` starts the server and returns a code, and the same code as
+one SVG path of unit squares:
+
+```text
+denote-pair:1?h=<IPv4>[,<IPv4>...]&p=<port>&f=<SHA-256 of the certificate>&s=<secret>
+```
+
+`f` and `s` are unpadded base64url. The secret is 16 random bytes, works once,
+and expires after 5 minutes; a new code replaces the previous one. Only local
+addresses are accepted: private, loopback, link-local, unique local, and
+`100.64.0.0/10`, which overlay networks such as Tailscale use.
+
+The device connects to any listed address, requires exactly the certificate
+named by the code, and redeems the secret with its new writer ID and name. The
+host answers with a grant: the repository ID, the master key, its device name,
+and how to reach the store:
+
+| Host backend | Grant | The device uses |
+| --- | --- | --- |
+| This computer, Folder | A random 32-byte device token | `paired-device`: the host's store over the local network |
+| WebDAV, S3-compatible | The storage settings and credentials | The same storage directly |
+| Google Drive, Git | None: pairing is refused | The phone app has neither transport |
+
+Storage that only the host can reach (`localhost`) is refused too. The joining
+device always remembers the key in its keychain. `SyncService::join_with_code`
+is the joining side; the Android app calls it through its bridge.
+
+### Serving
+
+- The server listens on the last TCP port that worked, then 47653, then any free
+  one. While it runs, UDP 47653 answers a broadcast that names the first 8 bytes
+  of its fingerprint with the current port, so a device finds a host whose
+  address changed. Answers are hints; TLS decides.
+- The self-signed certificate is created once and kept in the keychain
+  (`host-sync.local-identity`). Only TLS 1.3 is offered and the device pins the
+  certificate, so host names and certificate authorities play no part.
+- It serves only while sync is set up, the plugin is enabled and approved, the
+  app is unlocked and not in safe mode, and there is something to serve:
+  `this-device` always, a folder store once a device is paired, and any store
+  while a pairing code is waiting. Every request checks this and the token
+  again. Connections from addresses that are not local are closed.
+- Messages are a 32-bit big-endian length, a JSON header of at most 8 KiB, and a
+  body whose size the header announces: `pair`, `open`, `refresh`, `get`,
+  `list`, and `put`.
+- `refresh` runs a cycle on the host first, unless one ended less than 5 seconds
+  ago, so a device sees the host's latest changes. A new generation from a
+  device starts a host cycle.
+- A device may only create `objects/` and generations under its own writer ID,
+  and write retirement records. It cannot replace or delete anything.
+- The host keeps the SHA-256 of each token with its writer ID. **Remove** deletes
+  it, which ends access at once. The device still knows the master key, but has
+  no path to the store.
+
+The store has a random passphrase nobody sees, because the host remembers the
+master key and hands it over while pairing. Changing the passphrase is refused
+for `this-device` and `paired-device`. If the host loses its keychain entry the
+store cannot be opened: disconnect, set sync up again, and pair again. No file
+is lost, since every device holds its own copy.
 
 ## Cryptography
 
@@ -162,8 +234,9 @@ ID.
   that device still holds the key.
 - The passphrase is never stored remotely. **Remember on this device** stores
   the unwrapped master key in the operating-system credential store under the
-  reserved host namespace `host-sync.` (`host-sync.master-key`, and the
-  transport credentials as `host-sync.backend`); plugins cannot read it. A
+  reserved host namespace `host-sync.` (`host-sync.master-key`, the transport
+  credentials as `host-sync.backend`, and the local server's certificate as
+  `host-sync.local-identity`); plugins cannot read it. A
   master key unlocked without **Remember** stays in memory until Denote quits
   or sync is disconnected. Sync passphrases need at least 12 characters.
 
@@ -354,7 +427,7 @@ never deleted automatically in format 1.
 
 ### New devices and vault mapping
 
-Joining an existing repository requires the passphrase. Each remote vault is
+Joining an existing repository requires the passphrase or a pairing code. Each remote vault is
 offered in the panel. The user chooses a new empty folder, an existing folder
 that already contains that vault, or **Skip on this device**. Existing folders
 are merged with the unconfirmed comparison. Overlapping vault folders and a
@@ -382,6 +455,8 @@ commits nothing; files it already applied are recognized by content on the
 next scan. Disabling the plugin keeps
 the sync configuration; **Disconnect** removes the configuration, the local
 index, and the keychain entries, and never deletes remote data or local files.
+The store of a `this-device` host is part of that configuration, so
+disconnecting the host removes it and paired devices can no longer sync.
 
 ## Native commands
 
@@ -402,6 +477,7 @@ permission, and are registered in `src-tauri/src/lib.rs`:
 | `sync_retire_device` | Retire another writer |
 | `sync_rejoin` | Rejoin under a new writer ID after another device removed this one |
 | `sync_change_passphrase` | Rewrap the master key |
+| `sync_start_pairing` / `sync_stop_pairing` | Show a new one-time pairing code, and withdraw it or dismiss its result |
 | `sync_disconnect` | Remove local configuration and secrets |
 | `sync_choose_folder` | Open the host folder chooser for a folder backend (`purpose: "backend"`) or a `map-new` vault folder (`purpose: "vault"`); returns the absolute path or `null` when cancelled |
 
@@ -428,6 +504,7 @@ Rust types use `#[serde(rename_all = "camelCase")]`; Tauri maps `pluginId` to
 
 ```ts
 type SyncBackendRequest =
+  | { kind: "this-device" }                  // passphrase is ignored, mode "create" only
   | { kind: "folder"; path: string }
   | { kind: "webdav"; url: string; username: string; password: string }
   | { kind: "s3"; endpoint: string; region: string; bucket: string; prefix: string;
@@ -460,9 +537,16 @@ type SyncVaultRequest =
   | { action: "stop"; syncId: string }
   | { action: "confirm-deletions"; syncId: string };  // publish held deletions
 
+interface SyncPairingCode {
+  code: string;
+  qrPath: string;               // SVG path of unit squares, without a quiet zone
+  qrSize: number;               // squares per side
+  expiresInSeconds: number;
+}
+
 interface SyncStatusView {
   state: "not-configured" | "needs-passphrase" | "idle" | "running" | "paused" | "error";
-  backend: null | { kind: SyncBackendRequest["kind"]; label: string };
+  backend: null | { kind: SyncBackendRequest["kind"] | "paired-device"; label: string };
   rememberPassphrase: boolean;
   options: SyncOptions;
   progress: null | { phase: "refresh" | "scan" | "merge" | "download" | "apply" | "upload" | "publish";
@@ -471,6 +555,7 @@ interface SyncStatusView {
                     downloaded: number; applied: number; conflicts: number; skipped: string[] };
   device: null | { writerId: string; name: string;
                    removed: boolean };   // removed by another device; rejoin to sync
+  pairing: null | { state: "waiting" | "paired" | "expired"; deviceName: string | null };
   devices: { writerId: string; name: string; lastGeneration: number; lastSeenAt: string | null;
              retired: boolean; isSelf: boolean }[];
   vaults: { syncId: string | null; name: string; scopeId: string | null; path: string | null;
@@ -498,6 +583,8 @@ interface SyncStatusView {
 // sync_retire_device(pluginId, writerId: string) -> SyncStatusView
 // sync_rejoin(pluginId) -> SyncStatusView        (only while device.removed)
 // sync_change_passphrase(pluginId, current: string, next: string) -> SyncStatusView
+// sync_start_pairing(pluginId) -> SyncPairingCode
+// sync_stop_pairing(pluginId) -> SyncStatusView
 // sync_disconnect(pluginId) -> SyncStatusView
 // sync_choose_folder(pluginId, purpose: "backend" | "vault") -> string | null
 // event "denote://sync-status": SyncStatusView
@@ -531,6 +618,9 @@ The renderer side lives in `src/lib/sync.ts` (payload types and validators),
   inputs or a ref, are read once on submit, and the inputs are cleared before
   the command resolves, on failure, and on unmount. `sync_run` resolves when the
   cycle ends, so **Cancel sync** stays available while it is pending.
+- **Pairing.** The QR code is drawn as inline SVG, always dark on white with a
+  four-module quiet zone. The panel withdraws the code when it closes and stops
+  showing it when it expires.
 - **Pushing preferences.** Each writer of an allowlisted key calls
   `notifySyncPreferenceChanged` after `localStorage.setItem`. While a sync tool
   is registered and the latest status is configured with `syncPreferences`

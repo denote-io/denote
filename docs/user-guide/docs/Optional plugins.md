@@ -152,6 +152,9 @@ telemetry API. The following network paths have separate purposes and controls:
   to find the newest signed beta or stable release. Plugin downloads need
   package approval; optional permission-preserving automatic plugin updates
   require their own opt-in.
+- Whole-app sync contacts only the storage you set up. Without external storage it
+  accepts connections from your local network (port 47653), and only phones you
+  paired by QR code can read anything.
 - Git remotes, model downloads, and other explicit transfers follow their
   documented actions. Approved native tools have ordinary OS permissions and
   their own network/privacy settings; the image switch is not a native sandbox.
@@ -515,10 +518,12 @@ Try [Credential store practice](<../plugins/Credential store.md>).
 
 Enable **Whole-app sync** under **Productivity** to replicate every vault you
 enroll, portable preferences, revision history, and plugin data between your
-devices. Storage can be a local or mounted folder, WebDAV, an S3-compatible
-bucket such as MinIO, SeaweedFS, or Cloudflare R2, Google Drive, or a dedicated
-Git repository. Everything is end-to-end encrypted with a sync passphrase that
-cannot be recovered.
+devices. It needs no external storage: this computer can keep the encrypted sync
+data, and an Android phone joins over your local network by scanning a QR code.
+Storage can also be a local or mounted folder, WebDAV, an S3-compatible bucket
+such as MinIO, SeaweedFS, or Cloudflare R2, Google Drive, or a dedicated Git
+repository, end-to-end encrypted with a sync passphrase that cannot be
+recovered.
 
 Its single **Sync** permission only adds the host-rendered **Sync** panel to the
 activity rail, the command palette, and the Welcome and locked-vault screens.
@@ -531,8 +536,8 @@ and stops while Denote is locked or in safe mode.
 Sync never installs or enables plugins. Plugins enabled on other devices are
 listed as suggestions that link to **Settings → Plugins**. Disabling the plugin
 stops sync and keeps its configuration; **Disconnect** removes this device's
-configuration and stored credentials. Neither deletes local files or remote
-data.
+configuration and stored credentials, including the sync data this computer keeps
+for paired phones. Neither deletes your files or external storage.
 
 Read the [Sync guide](<Sync.md>) for setup with each kind of storage,
 conflicts, devices, and passphrase changes.
