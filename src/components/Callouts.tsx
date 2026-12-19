@@ -31,6 +31,7 @@ export const calloutDescriptor: DirectiveDescriptor = {
     >
       <NestedLexicalEditor<ContainerDirective>
         block
+        contentEditableProps={{ "aria-label": `${label(mdastNode.name)} text` }}
         getContent={(node) => node.children}
         getUpdatedMdastNode={(node, children) =>
           ({ ...node, children: children as ContainerDirective["children"] })}

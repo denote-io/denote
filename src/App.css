@@ -1429,6 +1429,17 @@ button:disabled {
   border-radius: 4px;
 }
 
+.denote-editor-content :is(sub, sup) {
+  font-size: 0.75em;
+  line-height: 0;
+}
+
+/* The editor repeats the format on the text inside the element. */
+.denote-editor-content :is(sub, sup) > span {
+  font-size: inherit;
+  vertical-align: baseline !important;
+}
+
 .denote-editor-content mark {
   color: inherit;
   background: color-mix(in srgb, var(--warning) 28%, transparent);
@@ -1929,16 +1940,23 @@ button:disabled {
 }
 
 .denote-editor-content table {
-  width: 100%;
-  margin: 1.4em 0;
+  margin-block: 1.4em;
   border-collapse: collapse;
   font-size: 0.92em;
+}
+
+/* A width or an alignment in the HTML applies unless a style here replaces it. */
+.denote-editor-content table:not([width]) {
+  width: 100%;
+}
+
+.denote-editor-content :where(tr:not([align]) > :is(th, td):not([align], [class])) {
+  text-align: left;
 }
 
 .denote-editor-content th,
 .denote-editor-content td {
   padding: 8px 10px;
-  text-align: left;
   border: 1px solid var(--border);
 }
 
