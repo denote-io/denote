@@ -483,6 +483,10 @@ in an Organize plugins popover. That popover uses ordinary text fields for
 optional group names, hide/show controls, and a disclosed Hidden plugins list.
 Group headers are compact disclosure buttons; grouping never changes plugin
 runtime order or permission.
+A plugin icon's context menu holds **Go to settings** and **Reload plugin**, in
+the tab menu's style. Shift-F10 and the Context Menu key open it too. Going to
+settings expands that plugin, scrolls its settings to the top of the dialog, and
+focuses the first control.
 Pinned tree entries use a compact pin marker and remain above ordinary siblings.
 The file-tree toolbar includes a compact eye control that persistently hides or
 shows dotfiles and dot folders. It changes the vault's own choice when one is

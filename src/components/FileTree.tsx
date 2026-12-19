@@ -33,6 +33,7 @@ import {
   type RefCallback,
 } from "react";
 import { createPortal } from "react-dom";
+import { moveMenuFocus } from "../lib/menuFocus";
 import type { FileNode, ProjectRoot, ProjectWorkspace } from "../types";
 import {
   projectRootAtPath,
@@ -1330,25 +1331,4 @@ function creationParent(node: FileNode | null): string {
   return node.kind === "folder"
     ? node.path
     : parentPath(node.path);
-}
-
-function moveMenuFocus(event: KeyboardEvent<HTMLDivElement>) {
-  const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-    '[role="menuitem"]:not(:disabled)',
-  )];
-  const current = items.indexOf(document.activeElement as HTMLButtonElement);
-  const next =
-    event.key === "ArrowDown"
-      ? (current + 1) % items.length
-      : event.key === "ArrowUp"
-        ? (current - 1 + items.length) % items.length
-        : event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? items.length - 1
-            : -1;
-  if (next >= 0) {
-    event.preventDefault();
-    items[next]?.focus();
-  }
 }

@@ -199,6 +199,7 @@ export interface PluginController {
    * skipped so a cycle never cancels itself.
    */
   reloadSyncedPlugins: (pluginIds: string[]) => Promise<void>;
+  reloadPlugin: (pluginId: string) => Promise<void>;
   authoringProviders: PluginAuthoringContribution[];
   requestAuthoring: (pluginId: string, providerId: string, request: PluginAuthoringRequest) => Promise<PluginAuthoringResult>;
   codeProviders: PluginCodeContribution[];
@@ -1157,6 +1158,11 @@ export function usePlugins(
     }
   }, [refresh, reloadSettings, reportError, withBusy]);
 
+  const reloadPlugin = useCallback(
+    (pluginId: string) => withBusy(pluginId, () => reloadSettings(pluginId)),
+    [reloadSettings, withBusy],
+  );
+
   const updateSettings = useCallback(
     async (pluginId: string, settings: Record<string, unknown>) => {
       await withBusy(pluginId, async () => {
@@ -1590,6 +1596,7 @@ export function usePlugins(
     safeMode,
     sensitiveTools,
     reloadSyncedPlugins,
+    reloadPlugin,
     authoringProviders,
     requestAuthoring,
     codeProviders: contentAvailable ? codeProviders : [],

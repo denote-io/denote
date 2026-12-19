@@ -865,4 +865,42 @@ describe("PluginSettingsPanel", () => {
     expect(screen.getByText("downloaded and verified").tagName).toBe("STRONG");
     expect(screen.getByText("reference").tagName).toBe("CODE");
   });
+
+  it("opens a requested plugin, clears filters that hide it, and scrolls to its settings", async () => {
+    const user = userEvent.setup();
+    const gitCatalog: unknown = catalogJson.find((entry) => entry.manifest.id === "denote.git");
+    assertValidPluginCatalogEntry(gitCatalog);
+    const scrolled = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function () { scrolled(this); };
+    try {
+      const options = props({
+        plugins: [plugin({ enabled: true, status: "enabled" }), plugin({ catalog: gitCatalog, enabled: true, status: "enabled" })],
+        onInspectTools: vi.fn().mockResolvedValue([]),
+      });
+      const view = render(<PluginSettingsPanel {...options} />);
+      await user.type(screen.getByRole("searchbox", { name: "Search plugins" }), "no such plugin");
+      expect(screen.getByText("No plugins match these filters.")).toBeInTheDocument();
+
+      view.rerender(<PluginSettingsPanel {...options} requestedPluginId="denote.git" />);
+
+      await waitFor(() => expect(scrolled).toHaveBeenCalledOnce());
+      const git = pluginDisclosure("Git vault versioning");
+      const settings = git.querySelector(".plugin-card__settings");
+      expect(git.open).toBe(true);
+      expect(pluginDisclosure("Reference plugin").open).toBe(false);
+      expect(scrolled).toHaveBeenCalledWith(settings);
+      expect(settings).toContainElement(document.activeElement as HTMLElement);
+
+      // Reference plugin has no settings, so its row is the target.
+      view.rerender(<PluginSettingsPanel {...options} requestedPluginId="denote.reference" />);
+      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(2));
+      const reference = pluginDisclosure("Reference plugin");
+      expect(reference.open).toBe(true);
+      expect(scrolled).toHaveBeenLastCalledWith(reference);
+      expect(reference.querySelector("summary")).toHaveFocus();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
 });

@@ -338,6 +338,39 @@ fn reports_unchanged_when_no_tracked_file_changed() {
 }
 
 #[test]
+fn reports_unchanged_when_a_listed_file_still_matches_the_last_commit() {
+    let Some(fixture) = fixture() else {
+        return;
+    };
+    initialized(&fixture);
+    // Without the refresh, Git lists a file whose timestamp alone moved.
+    git(
+        &fixture.vault_root,
+        &["config", "diff.autoRefreshIndex", "false"],
+    );
+    fs::File::options()
+        .write(true)
+        .open(fixture.vault_root.join("alpha.md"))
+        .expect("note")
+        .set_modified(SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000))
+        .expect("timestamp");
+    assert_eq!(
+        git_output(&fixture.vault_root, &["diff", "--name-only"]),
+        "alpha.md"
+    );
+    let head = git_output(&fixture.vault_root, &["rev-parse", "HEAD"]);
+
+    let outcome = run(&fixture, request("Synthetic automatic commit")).expect("run");
+
+    assert_eq!(outcome.status, AutomaticCommitStatus::Unchanged);
+    assert_eq!(outcome.commit_id, None);
+    assert_eq!(
+        git_output(&fixture.vault_root, &["rev-parse", "HEAD"]),
+        head
+    );
+}
+
+#[test]
 fn does_not_push_when_no_new_commit_was_created() {
     let Some(fixture) = fixture() else {
         return;

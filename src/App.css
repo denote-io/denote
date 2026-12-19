@@ -7612,6 +7612,7 @@ kbd {
 }
 
 .plugin-card {
+  scroll-margin-top: 12px;
   background: var(--panel-bg);
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -7859,6 +7860,7 @@ kbd {
 
 .plugin-card__settings {
   display: grid;
+  scroll-margin-top: 12px;
   gap: 10px;
   margin: 0;
   padding: 12px;

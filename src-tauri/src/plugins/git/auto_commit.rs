@@ -866,6 +866,20 @@ impl AutomaticCommitRunner<'_> {
                 "The repository changed while Denote was preparing an automatic commit, so it stopped without committing.",
             ));
         }
+        // Git can list a path whose staged content still equals HEAD, so what
+        // was actually staged decides whether there is anything to commit.
+        let Some(staged) = self.run(&staged_arguments(), false)? else {
+            return Ok(cancelled());
+        };
+        if staged.exit_code != 0 {
+            return Err(AppError::Plugin(format!(
+                "The automatic commit could not read its staged changes: {}",
+                self.report(&staged.stderr)
+            )));
+        }
+        if staged.stdout.is_empty() {
+            return Ok(AutomaticCommitOutcome::unchanged());
+        }
         let Some(commit) = self.run(&commit_arguments(request), true)? else {
             return Ok(cancelled());
         };

@@ -25,14 +25,14 @@ describe("ActivityRail", () => {
       pluginId: "denote.synthetic-code", id: "denote.synthetic-code.sidebar", title: "Language tools",
       languages: [{ id: "rust", title: "Rust", server: "Synthetic", debugger: "Synthetic", setup: "Choose a tool." }],
     };
-    const reference = { id: "denote.synthetic-reference.sidebar", title: "Reference" };
+    const reference = { pluginId: "denote.synthetic-reference", id: "denote.synthetic-reference.sidebar", title: "Reference" };
     render(<ActivityRail calendars={[]} activeCalendar={null} onCalendarChange={vi.fn()}
       activeView="files" activePluginView={tools[2].id} activeSourceControlProvider={null}
       activeNoteGraph={null} activeTaskList={null} pluginViews={[...tools, code, reference]}
       toolProviders={tools} codeProviders={[code]} sourceControlProviders={[]} noteGraphs={[]} taskLists={[]}
       theme="dark" onViewChange={vi.fn()} onPluginViewChange={onPluginViewChange}
       onSourceControlProviderChange={vi.fn()} onNoteGraphChange={vi.fn()} onTaskListChange={vi.fn()}
-      onAbout={vi.fn()} onThemeToggle={vi.fn()} />);
+      onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()} onThemeToggle={vi.fn()} />);
     for (const [title, icon] of [
       ["Checks", "file-search-corner"], ["Build", "circuit-board"], ["Shell", "square-terminal"],
       ["Language tools", "braces"], ["Reference", "book-open"],
@@ -69,7 +69,7 @@ describe("ActivityRail", () => {
       activeNoteGraph={null} activeTaskList={null} pluginViews={[]} sourceControlProviders={[]}
       noteGraphs={[]} taskLists={[]} sensitiveTools={tools} theme="dark" onViewChange={vi.fn()}
       onPluginViewChange={onPluginViewChange} onSourceControlProviderChange={vi.fn()}
-      onNoteGraphChange={vi.fn()} onTaskListChange={vi.fn()} onAbout={vi.fn()} onThemeToggle={vi.fn()} />);
+      onNoteGraphChange={vi.fn()} onTaskListChange={vi.fn()} onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()} onThemeToggle={vi.fn()} />);
     const speech = screen.getByRole("button", { name: "Speech" });
     expect(screen.getByRole("button", { name: "Credential store" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "false");
@@ -93,7 +93,7 @@ describe("ActivityRail", () => {
       activeNoteGraph: null, activeTaskList: null, pluginViews: [], sourceControlProviders: [],
       noteGraphs: [], taskLists: [], theme: "dark" as const, onViewChange: vi.fn(),
       onPluginViewChange: vi.fn(), onSourceControlProviderChange: vi.fn(),
-      onNoteGraphChange: vi.fn(), onTaskListChange: vi.fn(), onAbout: vi.fn(), onThemeToggle: vi.fn(),
+      onNoteGraphChange: vi.fn(), onTaskListChange: vi.fn(), onOpenPluginSettings: vi.fn(), onReloadPlugin: vi.fn(), onAbout: vi.fn(), onThemeToggle: vi.fn(),
     };
     const comments = {
       provider: { pluginId: "denote.note-comments", id: "denote.note-comments.anchors", title: "Note comments", feature: "note-comments" as const },
@@ -140,7 +140,7 @@ describe("ActivityRail", () => {
         onSourceControlProviderChange={vi.fn()}
         onNoteGraphChange={vi.fn()}
         onTaskListChange={vi.fn()}
-        onAbout={onAbout}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={onAbout}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -162,7 +162,7 @@ describe("ActivityRail", () => {
         activeSourceControlProvider={null}
         activeNoteGraph={null}
         activeTaskList={null}
-        pluginViews={[{ id: "denote.reference.status", title: "Plugin reference" }]}
+        pluginViews={[{ pluginId: "denote.reference", id: "denote.reference.status", title: "Plugin reference" }]}
         sourceControlProviders={[]}
         noteGraphs={[]}
         taskLists={[]}
@@ -172,7 +172,7 @@ describe("ActivityRail", () => {
         onSourceControlProviderChange={vi.fn()}
         onNoteGraphChange={vi.fn()}
         onTaskListChange={vi.fn()}
-        onAbout={vi.fn()}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -225,7 +225,7 @@ describe("ActivityRail", () => {
         onSourceControlProviderChange={onSourceControlProviderChange}
         onNoteGraphChange={vi.fn()}
         onTaskListChange={vi.fn()}
-        onAbout={vi.fn()}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -283,7 +283,7 @@ describe("ActivityRail", () => {
         onSourceControlProviderChange={vi.fn()}
         onNoteGraphChange={onNoteGraphChange}
         onTaskListChange={vi.fn()}
-        onAbout={vi.fn()}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -329,7 +329,7 @@ describe("ActivityRail", () => {
         onSourceControlProviderChange={vi.fn()}
         onNoteGraphChange={vi.fn()}
         onTaskListChange={onTaskListChange}
-        onAbout={vi.fn()}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -385,7 +385,7 @@ describe("ActivityRail", () => {
         onNoteGraphChange={vi.fn()}
         onTaskListChange={vi.fn()}
         onReminderChange={onReminderChange}
-        onAbout={vi.fn()}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -438,7 +438,7 @@ describe("ActivityRail", () => {
         onSourceControlProviderChange={vi.fn()}
         onNoteGraphChange={vi.fn()}
         onTaskListChange={vi.fn()}
-        onAbout={vi.fn()}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -468,8 +468,8 @@ describe("ActivityRail", () => {
         activeNoteGraph={null}
         activeTaskList={null}
         pluginViews={[
-          { id: "denote.alpha.view", title: "Alpha" },
-          { id: "denote.beta.view", title: "Beta" },
+          { pluginId: "denote.alpha", id: "denote.alpha.view", title: "Alpha" },
+          { pluginId: "denote.beta", id: "denote.beta.view", title: "Beta" },
         ]}
         sourceControlProviders={[]}
         noteGraphs={[]}
@@ -480,7 +480,7 @@ describe("ActivityRail", () => {
         onSourceControlProviderChange={vi.fn()}
         onNoteGraphChange={vi.fn()}
         onTaskListChange={vi.fn()}
-        onAbout={vi.fn()}
+        onOpenPluginSettings={vi.fn()} onReloadPlugin={vi.fn()} onAbout={vi.fn()}
         onThemeToggle={vi.fn()}
       />,
     );
@@ -506,6 +506,39 @@ describe("ActivityRail", () => {
     await user.click(screen.getByText("Hidden plugins (1)"));
     await user.click(screen.getByRole("button", { name: "Show Alpha" }));
     expect(screen.getByRole("button", { name: "Alpha" })).toBeInTheDocument();
+  });
+
+  it("replaces the browser menu on plugin icons with settings and reload actions", async () => {
+    const user = userEvent.setup();
+    const onOpenPluginSettings = vi.fn();
+    const onReloadPlugin = vi.fn();
+    const onPluginViewChange = vi.fn();
+    render(<ActivityRail calendars={[]} activeCalendar={null} onCalendarChange={vi.fn()}
+      activeView="files" activePluginView={null} activeSourceControlProvider={null}
+      activeNoteGraph={null} activeTaskList={null}
+      pluginViews={[{ pluginId: "denote.alpha", id: "denote.alpha.view", title: "Alpha" }]}
+      sourceControlProviders={[]} noteGraphs={[]} taskLists={[]} theme="dark" onViewChange={vi.fn()}
+      onPluginViewChange={onPluginViewChange} onSourceControlProviderChange={vi.fn()}
+      onNoteGraphChange={vi.fn()} onTaskListChange={vi.fn()} onOpenPluginSettings={onOpenPluginSettings}
+      onReloadPlugin={onReloadPlugin} onAbout={vi.fn()} onThemeToggle={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "Alpha" });
+
+    // A cancelled event keeps the webview from showing its own menu.
+    expect(fireEvent.contextMenu(button)).toBe(false);
+    expect(screen.getByRole("menu", { name: "Plugin actions for Alpha" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Go to settings" })).toHaveFocus();
+    await user.click(screen.getByRole("menuitem", { name: "Go to settings" }));
+    expect(onOpenPluginSettings).toHaveBeenCalledWith("denote.alpha");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    button.focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}{ArrowDown}{Enter}");
+    expect(onReloadPlugin).toHaveBeenCalledWith("denote.alpha");
+
+    await user.keyboard("{Shift>}{F10}{/Shift}{Escape}");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    expect(onPluginViewChange).not.toHaveBeenCalled();
   });
 });
 
