@@ -1,5 +1,5 @@
 import type { HeadingItem } from "../types";
-import { ALERT_TYPES, isAlertType, unsupportedHtml } from "./githubMarkdown";
+import { ALERT_TYPES, isAlertType, isGitHubAlertType, unsupportedHtml } from "./githubMarkdown";
 import { createRangeIndex, isRichSafeStandardMarkdownAngle, markdownCodeRanges, markupRanges, rangeContains, type RangeIndex } from "./mdxCompatibility";
 import { normalizeTag } from "./tagColors";
 import { createMarkdownParser, parseMarkdown, type MarkdownParser } from "./markdownParser";
@@ -168,7 +168,7 @@ export function directivesToCallouts(markdown: string): string {
 
     const indent = match[1];
     const type = match[2].toLowerCase();
-    const marker = match[3] ?? `![${type}]`;
+    const marker = match[3] ?? newMarker(type);
     const body: string[] = [];
     let cursor = index + 1;
     let nestedFence: Fence | null = null;
@@ -200,6 +200,11 @@ export function directivesToCallouts(markdown: string): string {
   }
 
   return output.join("\n");
+}
+
+/** GitHub shows only its own types as alerts. */
+function newMarker(type: string): string {
+  return isGitHubAlertType(type) ? ` [!${type.toUpperCase()}]` : `![${type}]`;
 }
 
 /** The marker of another callout type, written like the one before. */

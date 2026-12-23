@@ -140,7 +140,8 @@ describe("markdown utilities", () => {
       .toBe("> [!IMPORTANT]\n> Text");
     expect(directivesToCallouts(calloutsToDirectives(">![note]\n> Text").replace(":::note", ":::tip")))
       .toBe(">![tip]\n> Text");
-    expect(directivesToCallouts(":::caution\nText\n:::")).toBe(">![caution]\n> Text");
+    expect(directivesToCallouts(":::caution\nText\n:::")).toBe("> [!CAUTION]\n> Text");
+    expect(directivesToCallouts(":::danger\nText\n:::")).toBe(">![danger]\n> Text");
   });
 
   it("prepares the exact source parsed by the rich editor", () => {
