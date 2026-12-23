@@ -424,6 +424,32 @@ describe("FileTree", () => {
       expect(handlers.onPasteFiles.mock.calls).toEqual([["photos"], ["photos"]]);
     });
 
+    it("adds files on empty tree space to the current folder", async () => {
+      const user = userEvent.setup();
+      let emit: (event: ExternalFileDropEvent) => void = () => {};
+      const handlers = renderImportTree({
+        importFolderPath: "photos",
+        subscribeExternalDrops: (listener) => {
+          emit = listener;
+          return () => {};
+        },
+      });
+      const tree = screen.getByLabelText("Vault files");
+
+      fireEvent.keyDown(tree, { key: "v", metaKey: true });
+      fireEvent.contextMenu(tree);
+      await user.click(await screen.findByRole("menuitem", { name: "Paste files" }));
+      fireEvent.contextMenu(tree);
+      await user.click(await screen.findByRole("menuitem", { name: "Add file…" }));
+      mockTreeViewport(tree);
+      mockPointerHit(tree);
+      act(() => emit({ type: "drop", clientX: 40, clientY: 190 }));
+
+      expect(handlers.onPasteFiles.mock.calls).toEqual([["photos"], ["photos"]]);
+      expect(handlers.onAddFile).toHaveBeenCalledWith("photos");
+      expect(handlers.onDropFiles).toHaveBeenCalledWith("photos");
+    });
+
     it("copies dropped files into the folder under the pointer", () => {
       let emit: (event: ExternalFileDropEvent) => void = () => {};
       const unsubscribe = vi.fn();

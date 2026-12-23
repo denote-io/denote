@@ -1145,12 +1145,15 @@ describe("MarkdownEditor links", () => {
       expect(input).not.toBeNull();
       return input!;
     });
+    await waitFor(() =>
+      expect(document.querySelector('input[name="title"]')).toHaveValue("Example"),
+    );
     await user.type(urlInput, "https://example.com");
     await user.click(screen.getByRole("button", { name: "Set URL" }));
 
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith(
-        expect.stringContaining("[Example](https://example.com) text"),
+        expect.stringContaining('[Example](https://example.com "Example") text'),
       ),
     );
   });
@@ -2343,6 +2346,64 @@ describe("MarkdownEditor links", () => {
       await screen.findByRole("button", { name: "Copy code block" }),
     ).toBeInTheDocument();
     expect(editorRef.current?.getMarkdown()).toBe("```\n```");
+  });
+
+  it("removes a pasted image's file on undo and puts it back on redo", async () => {
+    const user = userEvent.setup();
+    const file = new File(["mock"], "image.png", { type: "image/png" });
+    const source = "assets/image.png";
+    const onChange = vi.fn();
+    const onImageDiscard = vi.fn().mockResolvedValue(true);
+    const onImageRestore = vi.fn().mockResolvedValue(undefined);
+    const readImage = vi.spyOn(api, "readImageDataUrl")
+      .mockResolvedValue("data:image/png;base64,bW9jaw==");
+    render(
+      <MarkdownEditor
+        notePath="note.md"
+        markdown="Example text"
+        lineEnding="lf"
+        displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
+        preferredViewMode="rich-text"
+        readOnly={false}
+        onChange={onChange}
+        onError={vi.fn()}
+        onLinkOpen={vi.fn()}
+        onViewModeChange={vi.fn()}
+        onImageUpload={vi.fn().mockResolvedValue(source)}
+        onImageDiscard={onImageDiscard}
+        onImageRestore={onImageRestore}
+      />,
+    );
+    const paragraph = await screen.findByText("Example text");
+    const content = paragraph.closest<HTMLElement>('[contenteditable="true"]')!;
+    await user.click(paragraph);
+    fireEvent.paste(content, {
+      clipboardData: {
+        items: [{ kind: "file", type: "image/png", getAsFile: () => file }],
+        types: ["Files"],
+        files: [file],
+        getData: () => "",
+      },
+    });
+    await waitFor(() =>
+      expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining(source)),
+    );
+    expect(onImageDiscard).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("radio", { name: /^Undo/ }));
+    await waitFor(() =>
+      expect(onImageDiscard).toHaveBeenCalledExactlyOnceWith("note.md", source, file),
+    );
+    expect(onChange).toHaveBeenLastCalledWith(expect.not.stringContaining(source));
+
+    readImage.mockClear();
+    await user.click(screen.getByRole("radio", { name: /^Redo/ }));
+    await waitFor(() => expect(readImage).toHaveBeenCalled());
+    expect(onImageRestore).toHaveBeenCalledExactlyOnceWith("note.md", source, file);
+    expect(onImageRestore.mock.invocationCallOrder[0]).toBeLessThan(
+      readImage.mock.invocationCallOrder[0],
+    );
+    readImage.mockRestore();
   });
 
   it("creates an empty code section when complete empty fences are pasted", async () => {

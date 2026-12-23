@@ -456,6 +456,8 @@ pub fn run() {
             commands::list_link_rewrite_documents,
             commands::read_image_data_url,
             commands::save_attachment,
+            commands::discard_attachment,
+            commands::restore_attachment,
             updater::get_runtime_info,
             updater::check_for_update,
             updater::download_update,

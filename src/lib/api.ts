@@ -468,6 +468,18 @@ export const api = {
       dataBase64,
     });
   },
+  discardAttachment: async (notePath: string, source: string, file: File) =>
+    invoke<boolean>("discard_attachment", {
+      notePath,
+      source,
+      dataBase64: await fileToBase64(file),
+    }),
+  restoreAttachment: async (notePath: string, source: string, file: File) =>
+    invoke<void>("restore_attachment", {
+      notePath,
+      source,
+      dataBase64: await fileToBase64(file),
+    }),
   getPluginStartupMode: () => invoke<boolean>("get_plugin_startup_mode"),
   listPlugins: () => invoke<PluginView[]>("list_plugins"),
   listPluginBundles: () =>

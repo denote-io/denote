@@ -155,7 +155,9 @@ any app. Then right-click a folder, a file, or empty tree space and choose
 keep their names and formats, such as `.jpg`, `.jpeg`, `.png`, `.gif`, `.pdf`, or
 `.zip`. A copied image is saved as **Pasted image** with the date and time, in
 the format the source app provided. Pasting onto a file adds to that file's
-folder; empty tree space adds to the vault root.
+folder. Empty tree space adds to the selected folder, or to the folder of the
+selected file, such as the one you have open. With nothing selected, it adds to
+the vault root.
 
 You can also drag files from your file manager onto a folder in the tree, or
 choose **Add file…** to pick one with the system file picker. Denote never
