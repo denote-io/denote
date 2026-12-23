@@ -1485,6 +1485,18 @@ export class PluginWorkerRuntime {
     if (!runtime) {
       return;
     }
+    // Work in flight, such as a Git refresh, can finish after the host began to
+    // stop the plugin for an update. What it still sends is stale, not a
+    // violation, and must not fail or disable the plugin.
+    if (runtimeIsStopping(runtime)) {
+      if (message.type === "runtime-error") {
+        console.error(`[plugin:${pluginId}] Failed while stopping: ${message.error}`);
+        return;
+      }
+      if (/^(?:register|update)-/.test(message.type)) {
+        return;
+      }
+    }
     switch (message.type) {
       case "register-tool": {
         const permission = message.kind === "terminal" ? "terminal" : "tooling";
@@ -2090,12 +2102,6 @@ export class PluginWorkerRuntime {
         return;
       }
       case "update-source-control": {
-        // An in-flight refresh can finish after the host began an orderly
-        // stop. That late model is stale, not a contract violation, so drop
-        // it instead of failing the plugin.
-        if (runtimeIsStopping(runtime)) {
-          return;
-        }
         const current =
           runtime.sourceControlProviders.get(message.id) ??
           runtime.stagedSourceControlProviders.get(message.id);
@@ -2129,9 +2135,6 @@ export class PluginWorkerRuntime {
       case "register-automatic-local-commit":
       case "update-automatic-local-commit": {
         const registering = message.type === "register-automatic-local-commit";
-        if (!registering && runtimeIsStopping(runtime)) {
-          return;
-        }
         const staged = runtime.activated
           ? runtime.automaticCommits
           : runtime.stagedAutomaticCommits;

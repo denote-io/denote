@@ -178,6 +178,8 @@ worker crash automatically terminates that runtime and restarts it without
 disabling the plugin. After three restarts within a minute, or a failed restart,
 the plugin stays enabled but stopped until Denote reopens. A runtime protocol or
 permission violation still disables the plugin and removes its package.
+Registrations, updates, and errors that arrive while Denote is already stopping a
+plugin, for example to update it, are stale and are ignored.
 Renderer reload, shutdown, and disable-all recover or cancel native preparation
 transactions before another plugin can start.
 
