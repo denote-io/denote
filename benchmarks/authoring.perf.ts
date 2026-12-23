@@ -111,6 +111,41 @@ test("Rich tables follow the alignment of their columns", async ({ page }) => {
   }
 });
 
+test("GitHub alerts are drawn when opened, typed, and pasted, and Source mode shows them as written", async ({ page }) => {
+  const note = () => page.evaluate(() => window.__DENOTE_AUTHORING__.documents["Authoring.md"]);
+  const rich = page.locator(".denote-editor-content:visible");
+  const source = "> [!NOTE]  \n> Invented note.\n\n> [!CAUTION]\n> Invented outcome.\n\nEnd";
+  await page.evaluate((source) => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = source; }, source);
+  await page.getByRole("button", { name: "Authoring.md", exact: true }).click();
+  await expect(page.getByRole("note", { name: "Note" })).toContainText("Invented note.");
+  await expect(page.getByRole("note", { name: "Caution" })).toContainText("Invented outcome.");
+  await page.getByRole("radio", { name: "Source mode" }).click();
+  await expect.poll(() => page.locator(".cm-content:visible .cm-line").allTextContents()).toEqual(source.split("\n"));
+  await page.getByRole("radio", { name: "Rich text" }).click();
+
+  await rich.getByText("End", { exact: true }).click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("> [!TIP]");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("note", { name: "Tip" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Tip text" })).toBeFocused();
+  await page.keyboard.type("Typed advice.");
+  await expect(page.getByRole("note", { name: "Tip" })).toContainText("Typed advice.");
+
+  await rich.getByText("End", { exact: true }).click();
+  await page.keyboard.press("End");
+  await page.evaluate(async () => {
+    // The editor reads the caret from an event that follows the key.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "> [!WARNING]  \r\n> Pasted risk.");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByRole("note", { name: "Warning" })).toContainText("Pasted risk.");
+  await expect.poll(note).toBe(`${source}\n\n> [!WARNING]\n> Pasted risk.\n\n> [!TIP]\n> Typed advice.`);
+});
+
 test("Rich edits and autosave preserve literal equals signs, trailing spaces, tabs, and hard breaks", async ({ page }) => {
   const source = "= literal. \t\n\nKept. \n\nHard break.  \nNext line.\t\n\nEdit here";
   await page.evaluate((source) => { window.__DENOTE_AUTHORING__.documents["Authoring.md"] = source; }, source);

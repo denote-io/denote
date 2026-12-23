@@ -41,7 +41,7 @@ export function calloutsToDirectives(markdown: string): string {
       if (!lines[cursor].startsWith(indent)) {
         break;
       }
-      const quote = lines[cursor].slice(indent.length).match(/^>\s?(.*)$/);
+      const quote = lines[cursor].slice(indent.length).match(/^>[^\S\r]?([^\n]*)$/);
       if (!quote) {
         break;
       }

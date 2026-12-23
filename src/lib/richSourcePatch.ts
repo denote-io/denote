@@ -44,6 +44,8 @@ export interface RichSourceView {
   patch: RichSourcePatch;
   /** Shows Rich mode with the page it last had, and returns its Markdown. Null when that page is unusable. */
   open: () => string | null;
+  /** Shows Rich mode with this source, imported as a whole. */
+  openSource: (source: string) => void;
   /** Imports the whole source into the Rich page. */
   replace: (source: string) => void;
   /** Adds the rest of a note that opened with the blocks before `end` only. */
@@ -88,11 +90,7 @@ export const richSourcePatchPlugin = realmPlugin<{
       // The editor trims the Markdown it opens.
       const previous = previousSource.trim();
       const next = nextSource.trim();
-      const options: Options = {
-        extensions: realm.getValue(syntaxExtensions$),
-        mdastExtensions: realm.getValue(mdastExtensions$),
-      };
-      const parse = (source: string) => fromMarkdown(source, options);
+      const parse = (source: string) => parseSource(realm, source);
       let patches: BlockPatch[] | null;
       let previousBlocks: RootContent[];
       try {
@@ -165,6 +163,8 @@ export const richSourcePatchPlugin = realmPlugin<{
         withoutChanges(() => realm.pubIn({ [markdownSourceEditorValue$]: shown, [viewMode$]: "rich-text" }));
         return shown;
       },
+      openSource: (source) => withoutChanges(() =>
+        realm.pubIn({ [markdownSourceEditorValue$]: source, [viewMode$]: "rich-text" })),
       replace: (source) => realm.pub(setMarkdown$, source),
       finish: (source, end) => {
         const editor = realm.getValue(rootEditor$);
@@ -197,10 +197,7 @@ export const richSourcePatchPlugin = realmPlugin<{
 });
 
 function $finishPage(realm: Realm, source: string, end: number): void {
-  const blocks = fromMarkdown(source, {
-    extensions: realm.getValue(syntaxExtensions$),
-    mdastExtensions: realm.getValue(mdastExtensions$),
-  }).children;
+  const blocks = parseSource(realm, source).children;
   const rest = blocks.findIndex(({ position }) => position!.start.offset! >= end);
   const continues = rest > 0 && blocks[rest - 1].position!.end.offset! <= end;
   const root = $getRoot();
@@ -261,6 +258,18 @@ function blockPatches(
 
 function sourceOf(source: string, { position }: RootContent): string {
   return source.slice(position!.start.offset, position!.end.offset);
+}
+
+function parseSource(realm: Realm, source: string): Root {
+  return fromMarkdown(source, {
+    extensions: realm.getValue(syntaxExtensions$),
+    mdastExtensions: realm.getValue(mdastExtensions$),
+  });
+}
+
+/** The nodes that Rich mode shows for this source. */
+export function $importSource(realm: Realm, source: string): LexicalNode[] {
+  return $importBlocks(realm, parseSource(realm, source).children);
 }
 
 function $importBlocks(realm: Realm, children: RootContent[]): LexicalNode[] {

@@ -282,6 +282,9 @@ Each type has its own color and label. Denote also reads its own shorter form,
 `>![info]`, `>![warning]`, and `>![danger]`, and keeps the form you used. GitHub
 shows the shorter form as an ordinary quote.
 
+In Rich mode, paste Markdown that contains an alert, or type `> [!NOTE]` and
+press Enter, to get the drawn callout. Source mode shows the alert as you wrote it.
+
 ## Images and links
 
 Paste or insert an image to save it beside the note in an `assets` folder.
