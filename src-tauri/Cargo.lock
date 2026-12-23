@@ -1037,7 +1037,7 @@ dependencies = [
 
 [[package]]
 name = "denote"
-version = "1.1.10"
+version = "1.1.11"
 dependencies = [
  "apple-native-keyring-store",
  "argon2",
