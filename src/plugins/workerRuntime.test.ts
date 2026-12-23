@@ -275,6 +275,7 @@ class FakeWorker extends EventTarget {
   static completeSourceControlActions = true;
   static sourceControlModelOnActivate: PluginSourceControlViewModel | null = null;
   static sourceControlUpdateOnDeactivate: PluginSourceControlViewModel | null = null;
+  static messageOnDeactivate: Record<string, unknown> | null = null;
   static sourceControlProviderIdOnActivate = "denote.reference.git";
   static automaticCommitOnActivate: Record<string, unknown> | null = null;
   static emojiPickerOnActivate: PluginEmojiPicker | null = null;
@@ -548,6 +549,9 @@ class FakeWorker extends EventTarget {
         data.type === "deactivate" &&
         typeof data.requestId === "string"
       ) {
+        if (FakeWorker.messageOnDeactivate) {
+          port.postMessage(FakeWorker.messageOnDeactivate);
+        }
         if (FakeWorker.sourceControlUpdateOnDeactivate) {
           port.postMessage({
             type: "update-source-control",
@@ -936,6 +940,7 @@ describe("PluginWorkerRuntime", () => {
     FakeWorker.completeSourceControlActions = true;
     FakeWorker.sourceControlModelOnActivate = null;
     FakeWorker.sourceControlUpdateOnDeactivate = null;
+    FakeWorker.messageOnDeactivate = null;
     FakeWorker.sourceControlProviderIdOnActivate = "denote.reference.git";
     FakeWorker.automaticCommitOnActivate = null;
     FakeWorker.emojiPickerOnActivate = null;
@@ -2316,6 +2321,28 @@ describe("PluginWorkerRuntime", () => {
 
     expect(onError).not.toHaveBeenCalled();
     expect(onSourceControlChanged).toHaveBeenLastCalledWith([]);
+  });
+
+  it.each([
+    { type: "register-status", id: "denote.reference.status", text: "main · clean" },
+    { type: "runtime-error", error: "Plugin runtime is stopping." },
+  ])("ignores a late $type while an update stops the plugin", async (message) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    FakeWorker.sourceControlModelOnActivate = sourceControlModel;
+    FakeWorker.messageOnDeactivate = message;
+    const onError = vi.fn();
+    const runtime = new PluginWorkerRuntime(vi.fn(), onError);
+    const plugin = pluginWithSourceControl();
+    plugin.approvedPermissions = [...plugin.approvedPermissions, { capability: "status" }];
+
+    await runtime.start(plugin);
+    await runtime.stop("denote.reference");
+    FakeWorker.messageOnDeactivate = null;
+    await runtime.start(plugin);
+
+    expect(onError).not.toHaveBeenCalled();
+    expect(runtime.isRunning("denote.reference")).toBe(true);
+    logged.mockRestore();
   });
 
   it("still stops a plugin that updates a source control provider it never registered", async () => {

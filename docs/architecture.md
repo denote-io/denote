@@ -2591,8 +2591,10 @@ replacing GFM task serialization, so checkboxes and nested lists remain intact.
 This adds no document parser pass, worker permission, or source metadata file;
 Source imports and ordinary Lexical undo/redo retain ownership of explicit edits.
 
-Denote translates its compact callout syntax to Markdown directives while the
-editor is active and back to `>![type]` blocks before saving.
+Denote translates GitHub alerts and its compact callout syntax to Markdown
+directives for Rich mode only, and back to the form in the note before saving.
+Source mode never shows the directives. Pasted Markdown with a callout, and a
+callout marker typed on its own line, go through the same translation.
 The Rich editor handles Command/Control-Shift-V before WebKit's default paste,
 captures the Lexical selection, reads bounded text through the native clipboard
 command, and inserts only plain text after the IPC result returns. Its native

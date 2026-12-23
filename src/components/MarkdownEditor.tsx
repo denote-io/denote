@@ -65,7 +65,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { $isCallout, calloutDescriptor, ChangeCalloutType, InsertCallout } from "./Callouts";
+import { $isCallout, calloutDescriptor, calloutInputPlugin, ChangeCalloutType, InsertCallout } from "./Callouts";
 import { githubMarkdownPlugin } from "./GitHubMarkdownNodes";
 import { SafeRichHtmlRenderProvider } from "./SafeHtml";
 import {
@@ -78,6 +78,8 @@ import {
 } from "./DiagramCodeBlockEditor";
 import type { DiagramEditorBinding } from "../plugins/diagramRenderers";
 import { referenceMarkdownPlugin } from "./ReferenceMarkdownNode";
+import { AttachmentHistory, attachmentHistoryPlugin } from "../lib/attachmentHistory";
+import { linkTitlePlugin } from "../lib/linkTitlePlugin";
 import { api, errorMessage } from "../lib/api";
 import { BLOCKED_REMOTE_IMAGE, isRemoteImageSource, RemoteImagesAllowedContext } from "../lib/remoteImages";
 import {
@@ -358,6 +360,10 @@ interface MarkdownEditorProps {
   onLinkOpen: (href: string, text: string) => void;
   onViewModeChange: (mode: MarkdownViewMode) => void;
   onImageUpload: (notePath: string, file: File) => Promise<string>;
+  /** Removes the file of an added image once undo takes the image out. */
+  onImageDiscard?: (notePath: string, source: string, file: File) => Promise<unknown>;
+  /** Puts that file back for redo. */
+  onImageRestore?: (notePath: string, source: string, file: File) => Promise<unknown>;
   /** Cleans up source-only Markdown. Omit it to hide the button. */
   onSanitize?: () => void;
   /**
@@ -407,6 +413,8 @@ export const MarkdownEditor = forwardRef<
     onLinkOpen,
     onViewModeChange,
     onImageUpload,
+    onImageDiscard,
+    onImageRestore,
     onSanitize,
     registerSourceUpdate,
     onImported,
@@ -592,7 +600,10 @@ export const MarkdownEditor = forwardRef<
     const baseline = emojiSerialization.current;
     const page = richPageSource.current;
     const serialized = richSourceView.current?.open() ?? null;
-    if (serialized === null) return false;
+    if (serialized === null) {
+      richSourceView.current?.openSource(editorSourceRef.current);
+      return richSourceView.current !== null;
+    }
     emojiSerialization.record(serialized, page.markdown);
     const use = ({ markdown, editorSource, references }: typeof source) => {
       emojiSourceRef.current = markdown;
@@ -607,6 +618,7 @@ export const MarkdownEditor = forwardRef<
     }
     return true;
   };
+  const openRich = useCallback(() => richSourceView.current?.openSource(editorSourceRef.current), []);
   const updateSourceRef = useRef(updateSource);
   updateSourceRef.current = updateSource;
   useEffect(
@@ -669,8 +681,15 @@ export const MarkdownEditor = forwardRef<
   };
   const onLinkOpenRef = useRef(onLinkOpen);
   onLinkOpenRef.current = onLinkOpen;
-  const callbacksRef = useRef({ onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported });
-  callbacksRef.current = { onError, onImageUpload, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported };
+  const callbacksRef = useRef({ onError, onImageUpload, onImageDiscard, onImageRestore, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported });
+  callbacksRef.current = { onError, onImageUpload, onImageDiscard, onImageRestore, onViewModeChange, onMarkdownErrorCleared, onSanitize, onImported };
+  const attachmentHistory = useMemo(
+    () => new AttachmentHistory(
+      async (source, file) => callbacksRef.current.onImageDiscard?.(notePath, source, file),
+      async (source, file) => callbacksRef.current.onImageRestore?.(notePath, source, file),
+    ),
+    [notePath],
+  );
   const onCodeBlockError = useCallback(
     (caught: unknown) => callbacksRef.current.onError(errorMessage(caught)),
     [],
@@ -805,8 +824,14 @@ export const MarkdownEditor = forwardRef<
           onLinkOpenRef.current(url, "");
         },
       }),
+      linkTitlePlugin(),
+      attachmentHistoryPlugin({ history: attachmentHistory }),
       imagePlugin({
-        imageUploadHandler: (file) => callbacksRef.current.onImageUpload(notePath, file),
+        imageUploadHandler: async (file) => {
+          const source = await callbacksRef.current.onImageUpload(notePath, file);
+          attachmentHistory.add(source, file);
+          return source;
+        },
         imagePreviewHandler: async (source) => {
           if (isRemoteImageSource(source)) {
             return remoteImagesAllowed ? source : BLOCKED_REMOTE_IMAGE;
@@ -816,6 +841,8 @@ export const MarkdownEditor = forwardRef<
           ) {
             return source;
           }
+          // A failed restore is reported by its owner.
+          await attachmentHistory.ready(source).catch(() => {});
           try {
             return await api.readImageDataUrl(source, notePath);
           } catch (caught) {
@@ -835,6 +862,7 @@ export const MarkdownEditor = forwardRef<
         directiveDescriptors: [calloutDescriptor],
       }),
       containerDirectivesOnlyPlugin(),
+      calloutInputPlugin(),
       diffSourcePlugin({
         viewMode: realmInitialViewMode,
         diffMarkdown: "",
@@ -915,6 +943,7 @@ export const MarkdownEditor = forwardRef<
               {restorePreferredViewMode ? (
                 <RestorePreferredViewMode
                   mode={preferredViewMode}
+                  openRich={openRich}
                   onRestored={clearPreferredViewModeRestoration}
                   suppressPersistence={transientViewModeChangeRef}
                 />
@@ -991,6 +1020,7 @@ export const MarkdownEditor = forwardRef<
       initialViewMode,
       realmInitialViewMode,
       notePath,
+      attachmentHistory,
       math,
       pluginDecorationExtensions,
       emoji?.host,
@@ -1028,7 +1058,6 @@ export const MarkdownEditor = forwardRef<
         }
         return;
       }
-      const source = editorSource;
       const previous = configuredEmojiSource.current;
       if (previous?.view !== view || previous.binding?.host !== emojiRef.current?.host || previous.binding?.scope !== emojiRef.current?.scope) {
         configuredEmojiSource.current = { view, binding: emojiRef.current };
@@ -1036,7 +1065,7 @@ export const MarkdownEditor = forwardRef<
           effects: emojiCompartment.reconfigure(emojiRef.current ? createEmojiSourceExtension(() => emojiRef.current) : []),
         });
       }
-      const changes = sourceChange(view, source);
+      const changes = sourceChange(view, editorMarkdown);
       if (changes) {
         synchronizingSourceRef.current = true;
         try {
@@ -1051,7 +1080,7 @@ export const MarkdownEditor = forwardRef<
     };
     timer = window.setTimeout(sync, 0);
     return () => window.clearTimeout(timer);
-  }, [activeViewMode, emoji?.host, emoji?.scope, emojiCompartment, editorSource, notePath]);
+  }, [activeViewMode, emoji?.host, emoji?.scope, emojiCompartment, editorMarkdown, notePath]);
 
   useEffect(() => {
     const shell = shellRef.current;
@@ -1304,7 +1333,7 @@ export const MarkdownEditor = forwardRef<
                   return;
                 }
                 const edited = activeViewModeRef.current === "source"
-                  ? directivesToCallouts(value)
+                  ? value
                   : withoutSerializerStyle(value, parse);
                 generatedTocs.current = findGeneratedTocs(edited, parse);
                 thematicBreaksRef.current = captureThematicBreaks(edited, parse);
@@ -1326,7 +1355,7 @@ export const MarkdownEditor = forwardRef<
               const diagnostic = {
                 message: error,
                 source,
-                location: locateMarkdownError(source, error),
+                location: locateMarkdownError(directivesToCallouts(source), error),
               };
               if (onMarkdownError) {
                 onMarkdownError(diagnostic);
@@ -1372,10 +1401,12 @@ function EnforceSourceMode() {
 
 function RestorePreferredViewMode({
   mode,
+  openRich,
   onRestored,
   suppressPersistence,
 }: {
   mode: MarkdownViewMode;
+  openRich: () => void;
   onRestored: () => void;
   suppressPersistence: RefObject<boolean>;
 }) {
@@ -1383,12 +1414,13 @@ function RestorePreferredViewMode({
   useEffect(() => {
     suppressPersistence.current = true;
     try {
-      setViewMode(mode);
+      if (mode === "rich-text") openRich();
+      else setViewMode(mode);
       onRestored();
     } finally {
       suppressPersistence.current = false;
     }
-  }, [mode, onRestored, setViewMode, suppressPersistence]);
+  }, [mode, onRestored, openRich, setViewMode, suppressPersistence]);
   return null;
 }
 

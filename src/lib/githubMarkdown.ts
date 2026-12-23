@@ -545,7 +545,9 @@ function textParts({ data, value, position }: Text, skipLineBreak: boolean): Phr
   return parts;
 }
 
-export const ALERT_TYPES = ["note", "tip", "important", "warning", "caution", "info", "danger"] as const;
+const GITHUB_ALERT_TYPES = ["note", "tip", "important", "warning", "caution"] as const;
+export const ALERT_TYPES = [...GITHUB_ALERT_TYPES, "info", "danger"] as const;
+export const isGitHubAlertType = (name: string) => (GITHUB_ALERT_TYPES as readonly string[]).includes(name);
 export const isAlertType = (name: string) => (ALERT_TYPES as readonly string[]).includes(name);
 
 /**

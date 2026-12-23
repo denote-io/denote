@@ -4804,6 +4804,35 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     [showError],
   );
 
+  /** Closing or switching vaults waits for these, as it does for uploads. */
+  const trackAttachmentChange = useCallback(
+    async <Result,>(change: Promise<Result>): Promise<Result> => {
+      const tracked = change.then(() => true, () => false);
+      attachmentUploads.current.add(tracked);
+      try {
+        return await change;
+      } catch (caught) {
+        showError(caught);
+        throw caught;
+      } finally {
+        attachmentUploads.current.delete(tracked);
+      }
+    },
+    [showError],
+  );
+
+  const discardAttachment = useCallback(
+    (notePath: string, source: string, file: File) =>
+      trackAttachmentChange(api.discardAttachment(notePath, source, file)),
+    [trackAttachmentChange],
+  );
+
+  const restoreAttachment = useCallback(
+    (notePath: string, source: string, file: File) =>
+      trackAttachmentChange(api.restoreAttachment(notePath, source, file)),
+    [trackAttachmentChange],
+  );
+
   const completeSafeExit = useCallback(async () => {
     if (closingWindow.current) {
       return;
@@ -7167,6 +7196,12 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     [rewriteLinksForMove, showError],
   );
 
+  /** The selected folder, or the folder of the selected file. */
+  const selectedFolderPath =
+    selectedNode?.kind === "folder"
+      ? selectedNode.path
+      : parentPath(selectedPath ?? "");
+
   const createEntry = useCallback(
     async (
       directory: boolean,
@@ -7185,11 +7220,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       }
       const expectedGeneration = vaultGeneration.current;
       const expectedVaultPath = workspace.vaultPath;
-      const parentPath =
-        parentOverride ??
-        (selectedNode?.kind === "folder"
-          ? selectedNode.path
-          : selectedPath?.split("/").slice(0, -1).join("/") || "");
+      const parentPath = parentOverride ?? selectedFolderPath;
       const suggested =
         options?.suggestedName ?? (directory ? "New folder" : "Untitled.md");
       const entered =
@@ -7283,8 +7314,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       refreshProjectConfiguration,
       refreshIgnoredStatus,
       scheduleIndexRebuild,
-      selectedNode,
-      selectedPath,
+      selectedFolderPath,
       setWorkspaceLock,
       showError,
       workspace,
@@ -11277,6 +11307,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             }
             onViewModeChange={updateMarkdownViewMode}
             onImageUpload={uploadAttachment}
+            onImageDiscard={discardAttachment}
+            onImageRestore={restoreAttachment}
             registerSourceUpdate={registerSourceUpdate}
             onSanitize={
               paneTab.sanitizeAttempt
@@ -12027,6 +12059,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               }
               onRequestMove={(node) => void requestMoveNodes([node])}
               onFindInFolder={findInFolder}
+              importFolderPath={selectedFolderPath}
               onPasteFiles={(parentPath) =>
                 void importIntoFolder(parentPath, "clipboard")
               }

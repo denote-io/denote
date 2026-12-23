@@ -85,6 +85,8 @@ interface FileTreeProps {
   onMove: (node: FileNode, targetParentPath: string) => void;
   onRequestMove: (node: FileNode) => void;
   onFindInFolder?: (path: string) => void;
+  /** Where files added on empty tree space go. The vault root by default. */
+  importFolderPath?: string;
   /** Pastes the files or image on the system clipboard into a folder. */
   onPasteFiles?: (parentPath: string) => void;
   /** Adds a file chosen in the system file picker to a folder. */
@@ -149,6 +151,7 @@ export function FileTree({
   onMove,
   onRequestMove,
   onFindInFolder,
+  importFolderPath = "",
   onPasteFiles,
   onAddFile,
   onDropFiles,
@@ -699,7 +702,10 @@ export function FileTree({
       setDropTarget(null);
       return;
     }
-    const target = dropTargetAtPointer(event);
+    const pointed = dropTargetAtPointer(event);
+    const target = pointed && pointed.rowPath === null
+      ? { ...pointed, parentPath: importFolderPath }
+      : pointed;
     if (event.type === "drop") {
       setDropTarget(null);
       if (target) {
@@ -948,7 +954,7 @@ export function FileTree({
         onKeyDown={(event) => {
           openKeyboardContextMenu(event, null);
           if (!event.defaultPrevented) {
-            pasteFilesFromShortcut(event, "");
+            pasteFilesFromShortcut(event, importFolderPath);
           }
         }}
         onContextMenu={(event) => {
@@ -1028,7 +1034,7 @@ export function FileTree({
                       role="menuitem"
                       onClick={() => {
                         closeContextMenu(true);
-                        onPasteFiles(contextMenu.parentPath);
+                        onPasteFiles(contextMenu.node ? contextMenu.parentPath : importFolderPath);
                       }}
                     >
                       <ClipboardPaste aria-hidden="true" size={15} />
@@ -1041,7 +1047,7 @@ export function FileTree({
                       role="menuitem"
                       onClick={() => {
                         closeContextMenu(true);
-                        onAddFile(contextMenu.parentPath);
+                        onAddFile(contextMenu.node ? contextMenu.parentPath : importFolderPath);
                       }}
                     >
                       <FileUp aria-hidden="true" size={15} />

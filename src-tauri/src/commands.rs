@@ -1685,14 +1685,7 @@ pub async fn import_dropped_files<R: Runtime>(
     .await
 }
 
-#[tauri::command]
-pub fn save_attachment(
-    state: State<'_, AppState>,
-    note_path: String,
-    file_name: String,
-    data_base64: String,
-) -> AppResult<String> {
-    let _vault_access = state.read_vault_access()?;
+fn decode_attachment(data_base64: String) -> AppResult<Vec<u8>> {
     const MAX_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
     const MAX_BASE64_BYTES: usize = MAX_ATTACHMENT_BYTES.div_ceil(3) * 4;
     if data_base64.len() > MAX_BASE64_BYTES {
@@ -1708,12 +1701,67 @@ pub fn save_attachment(
             "Attachment is larger than the 25 MB limit".to_string(),
         ));
     }
+    Ok(data)
+}
+
+#[tauri::command]
+pub fn save_attachment(
+    state: State<'_, AppState>,
+    note_path: String,
+    file_name: String,
+    data_base64: String,
+) -> AppResult<String> {
+    let _vault_access = state.read_vault_access()?;
+    let data = decode_attachment(data_base64)?;
     let root = state.active_vault()?;
     let key = active_key(&state, &root)?;
     vault::save_attachment(
         &root.to_string_lossy(),
         &note_path,
         &file_name,
+        &data,
+        key.as_deref(),
+    )
+}
+
+/// Removes an image that undo took out of its note. Returns false when the
+/// file changed or another note uses it, so it was kept.
+#[tauri::command(async)]
+pub fn discard_attachment(
+    state: State<'_, AppState>,
+    note_path: String,
+    source: String,
+    data_base64: String,
+) -> AppResult<bool> {
+    let _vault_access = state.read_vault_access()?;
+    let data = decode_attachment(data_base64)?;
+    let root = state.active_vault()?;
+    let key = active_key(&state, &root)?;
+    vault::discard_attachment(
+        &root.to_string_lossy(),
+        &note_path,
+        &source,
+        &data,
+        key.as_deref(),
+    )
+}
+
+/// Puts back an image removed by `discard_attachment`.
+#[tauri::command(async)]
+pub fn restore_attachment(
+    state: State<'_, AppState>,
+    note_path: String,
+    source: String,
+    data_base64: String,
+) -> AppResult<()> {
+    let _vault_access = state.read_vault_access()?;
+    let data = decode_attachment(data_base64)?;
+    let root = state.active_vault()?;
+    let key = active_key(&state, &root)?;
+    vault::restore_attachment(
+        &root.to_string_lossy(),
+        &note_path,
+        &source,
         &data,
         key.as_deref(),
     )

@@ -2297,6 +2297,145 @@ pub fn save_attachment(
     Ok(path_to_forward_slashes(relative_to_note))
 }
 
+/// The path of an image saved by `save_attachment`, from the link it returned.
+fn attachment_path(root: &Path, note_path: &str, source: &str) -> AppResult<PathBuf> {
+    let name = source
+        .strip_prefix("assets/")
+        .ok_or_else(|| AppError::InvalidPath(source.to_string()))?;
+    let name = validate_name(name)?;
+    if kind_for_path(Path::new(name)) != FileKind::Image {
+        return Err(AppError::UnsupportedFile(source.to_string()));
+    }
+    let note = existing_entry(root, note_path)?;
+    let parent = note
+        .parent()
+        .ok_or_else(|| AppError::InvalidPath(note_path.to_string()))?;
+    let path = parent.join("assets").join(name);
+    ensure_no_symlinks(root, &path, true)?;
+    Ok(path)
+}
+
+/// Removes an unused image saved by `save_attachment`, and its `assets` folder
+/// once that is empty. Returns false when the image was kept, because its
+/// content changed or another note links to it.
+pub fn discard_attachment(
+    vault_path: &str,
+    note_path: &str,
+    source: &str,
+    data: &[u8],
+    vault_key: Option<&[u8; 32]>,
+) -> AppResult<bool> {
+    let root = canonical_vault(vault_path)?;
+    let path = attachment_path(&root, note_path, source)?;
+    if !path.try_exists()? {
+        return Ok(true);
+    }
+    let note = existing_entry(&root, note_path)?;
+    if other_note_links_to(&root, &note, &path, vault_key)? {
+        return Ok(false);
+    }
+    let _vault_lock = acquire_vault_lock(&root, false)?;
+    if read_plain_file(&path, vault_key)? != data {
+        return Ok(false);
+    }
+    fs::remove_file(&path)?;
+    if let Some(attachments) = path.parent()
+        && let Err(error) = fs::remove_dir(attachments)
+        && !matches!(
+            error.kind(),
+            std::io::ErrorKind::DirectoryNotEmpty | std::io::ErrorKind::NotFound
+        )
+    {
+        eprintln!("Unable to remove an empty assets folder: {error}");
+    }
+    Ok(true)
+}
+
+/// Puts an image removed by `discard_attachment` back under the same name.
+pub fn restore_attachment(
+    vault_path: &str,
+    note_path: &str,
+    source: &str,
+    data: &[u8],
+    vault_key: Option<&[u8; 32]>,
+) -> AppResult<()> {
+    let root = canonical_vault(vault_path)?;
+    let _vault_lock = acquire_vault_lock(&root, false)?;
+    let path = attachment_path(&root, note_path, source)?;
+    if path.try_exists()? {
+        if read_plain_file(&path, vault_key)? == data {
+            return Ok(());
+        }
+        return Err(AppError::InvalidData(format!(
+            "Unable to restore {source} because another file now has that name. Add the image again."
+        )));
+    }
+    if let Some(attachments) = path.parent() {
+        fs::create_dir_all(attachments)?;
+    }
+    atomic_write(&path, &encode_file_at_rest(&root, data, vault_key)?)
+}
+
+/// Whether a note other than `note` mentions `target` by a relative or
+/// vault-absolute path.
+fn other_note_links_to(
+    root: &Path,
+    note: &Path,
+    target: &Path,
+    vault_key: Option<&[u8; 32]>,
+) -> AppResult<bool> {
+    let from_root = relative_internal_string(root, target)?;
+    let walker = WalkDir::new(root)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0 || !HiddenEntries::SkipObsidian.skips(entry.file_name())
+        });
+    for entry in walker {
+        let entry = entry.map_err(std::io::Error::from)?;
+        if !entry.file_type().is_file()
+            || entry.path() == note
+            || kind_for_path(entry.path()) != FileKind::Markdown
+        {
+            continue;
+        }
+        let content = read_plain_file(entry.path(), vault_key)?;
+        let content = String::from_utf8_lossy(&content);
+        let folder = entry
+            .path()
+            .parent()
+            .map(|parent| relative_internal_string(root, parent))
+            .transpose()?
+            .unwrap_or_default();
+        let links = [relative_link(&folder, &from_root), format!("/{from_root}")];
+        if links.iter().any(|link| {
+            content.contains(link.as_str())
+                || content.contains(&link.replace(' ', "%20"))
+                || content.contains(&link.replace('&', "&amp;"))
+        }) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// The link from a vault folder to a vault file, both relative to the root.
+fn relative_link(folder: &str, target: &str) -> String {
+    let folder = folder
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>();
+    let target = target.split('/').collect::<Vec<_>>();
+    let shared = folder
+        .iter()
+        .zip(&target)
+        .take_while(|(left, right)| left == right)
+        .count();
+    let mut parts = vec![".."; folder.len() - shared];
+    parts.extend(&target[shared..]);
+    parts.join("/")
+}
+
 fn snapshot(
     connection: &mut Connection,
     vault_id: i64,
@@ -7356,6 +7495,89 @@ mod tests {
 
         assert!(import_files(&db_path, vault_path.to_str().unwrap(), "", &files, None).is_err());
         assert!(!directory.path().join("escape.png").exists());
+    }
+
+    #[test]
+    fn discards_and_restores_an_attachment_with_its_empty_folder() {
+        let directory = tempdir().expect("temp directory");
+        let root = directory.path().join("vault");
+        fs::create_dir_all(root.join("trips")).expect("vault directory");
+        fs::write(root.join("trips/note.md"), "![](assets/image.png)").expect("note");
+        let vault = root.to_str().unwrap();
+        let first = super::save_attachment(vault, "trips/note.md", "image.png", b"first", None)
+            .expect("first image");
+        let second = super::save_attachment(vault, "trips/note.md", "image.png", b"second", None)
+            .expect("second image");
+        assert_eq!(
+            (first.as_str(), second.as_str()),
+            ("assets/image.png", "assets/image-1.png")
+        );
+
+        assert!(discard_attachment(vault, "trips/note.md", &second, b"second", None).unwrap());
+        assert!(!root.join("trips/assets/image-1.png").exists());
+        assert!(root.join("trips/assets/image.png").exists());
+        assert!(discard_attachment(vault, "trips/note.md", &first, b"first", None).unwrap());
+        assert!(!root.join("trips/assets").exists());
+
+        restore_attachment(vault, "trips/note.md", &first, b"first", None).expect("restore");
+        assert_eq!(
+            fs::read(root.join("trips/assets/image.png")).unwrap(),
+            b"first"
+        );
+        assert!(restore_attachment(vault, "trips/note.md", &first, b"other", None).is_err());
+        assert_eq!(
+            fs::read(root.join("trips/assets/image.png")).unwrap(),
+            b"first"
+        );
+    }
+
+    #[test]
+    fn keeps_an_attachment_that_changed_or_that_another_note_uses() {
+        let directory = tempdir().expect("temp directory");
+        let root = directory.path().join("vault");
+        fs::create_dir_all(root.join("trips")).expect("vault directory");
+        fs::create_dir_all(root.join("other")).expect("other directory");
+        fs::write(root.join("trips/note.md"), "").expect("note");
+        // The same link from another folder is another image.
+        fs::write(root.join("other/note.md"), "![](assets/image.png)").expect("unrelated note");
+        let vault = root.to_str().unwrap();
+        let discard = |data: &[u8]| {
+            discard_attachment(vault, "trips/note.md", "assets/image.png", data, None).unwrap()
+        };
+        super::save_attachment(vault, "trips/note.md", "image.png", b"image", None).unwrap();
+
+        assert!(!discard(b"before an edit"));
+        for (path, link) in [
+            ("trips/second.md", "assets/image.png"),
+            ("other/second.md", "../trips/assets/image.png"),
+            ("second.md", "/trips/assets/image.png"),
+        ] {
+            fs::write(root.join(path), format!("![]({link})")).expect("linking note");
+            assert!(!discard(b"image"), "{path}");
+            fs::remove_file(root.join(path)).unwrap();
+        }
+        assert!(root.join("trips/assets/image.png").exists());
+        assert!(discard(b"image"));
+    }
+
+    #[test]
+    fn only_discards_images_in_the_assets_folder_of_the_note() {
+        let directory = tempdir().expect("temp directory");
+        let root = directory.path().join("vault");
+        fs::create_dir_all(root.join("assets")).expect("vault directory");
+        for path in ["note.md", "photo.png", "assets/list.txt"] {
+            fs::write(root.join(path), "keep").expect("file");
+        }
+        let vault = root.to_str().unwrap();
+        for source in [
+            "photo.png",
+            "assets/../photo.png",
+            "assets/list.txt",
+            "/photo.png",
+        ] {
+            assert!(discard_attachment(vault, "note.md", source, b"keep", None).is_err());
+        }
+        assert!(root.join("photo.png").exists() && root.join("assets/list.txt").exists());
     }
 
     #[cfg(unix)]

@@ -68,7 +68,8 @@ as `<100k`, `<3`, and `<account-slug>` remains literal instead of being parsed a
 JSX. `.mdx` and `.jsx` open as non-executing JSX-highlighted source files.
 
 Press `Command-K` on macOS or `Ctrl-K` on Windows and Linux to create a link.
-Rich mode opens the link dialog and preserves highlighted text as the anchor.
+Rich mode opens the link dialog, preserves highlighted text as the anchor, and
+suggests it as the link title. Clear the title if you do not want one.
 Source mode wraps highlighted text as `[text]()` or inserts `[]()` with the
 caret ready for the label.
 
@@ -281,10 +282,18 @@ Each type has its own color and label. Denote also reads its own shorter form,
 `>![info]`, `>![warning]`, and `>![danger]`, and keeps the form you used. GitHub
 shows the shorter form as an ordinary quote.
 
+**Insert callout** in the toolbar writes GitHub alerts, and the shorter form for
+`info` and `danger`, which GitHub does not have.
+
+In Rich mode, paste Markdown that contains an alert, or type `> [!NOTE]` and
+press Enter, to get the drawn callout. Source mode shows the alert as you wrote it.
+
 ## Images and links
 
 Paste or insert an image to save it beside the note in an `assets` folder.
-Relative image paths stay portable.
+Relative image paths stay portable. Undoing the insertion also removes the saved
+image, and the `assets` folder if that leaves it empty; redo puts them back.
+Denote keeps an image that changed or that another note links to.
 
 Links without a protocol first look inside the vault relative to the current
 note. Existing paths and explicit `/`, `./`, `../`, or `#` targets stay local.
