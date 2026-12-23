@@ -152,9 +152,7 @@ describe.runIf(process.platform === "darwin")("packaged macOS signatures", () =>
     });
     expect(readFileSync(env.GITHUB_ENV, "utf8")).toBe("APPLE_SIGNING_IDENTITY=-\n");
     env.APPLE_SIGNING_IDENTITY = readFileSync(env.GITHUB_ENV, "utf8").trim().split("=")[1];
-    run(process.execPath, [cli, "bundle", "--target", target, "--bundles", "app", "dmg"], {
-      cwd: root, env,
-    });
+    bundle(target, join(output, "bundle"), { cwd: root, env });
 
     const app = join(output, "bundle/macos/Fixture.app");
     verifyMacosBundle(app, target);
@@ -191,7 +189,7 @@ describe.runIf(process.platform === "darwin")("packaged macOS signatures", () =>
 
     writeFileSync(join(app, `Contents/Resources/tools/${target}/integrity.json`), "tampered");
     expect(() => verifyMacosBundle(app, target)).toThrow("codesign");
-  }, 120_000);
+  }, 300_000);
 
   it("rejects helper-only/linker signatures and an over-entitled main app", () => {
     const root = mkdtempSync(join(tmpdir(), "denote-signing-negative-"));
@@ -216,6 +214,21 @@ describe.runIf(process.platform === "darwin")("packaged macOS signatures", () =>
     expect(() => verifyMacosBundle(app, target)).toThrow("speech helper entitlements");
   });
 });
+
+/** macOS can keep a new disk image busy for a moment, which fails its eject. */
+function bundle(target, bundleDirectory, options) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      run(process.execPath, [cli, "bundle", "--target", target, "--bundles", "app", "dmg"], options);
+      return;
+    } catch (error) {
+      const output = `${error.stdout}${error.stderr}`;
+      if (attempt === 3 || !/couldn't eject .* - Resource busy/.test(output)) throw error;
+      console.warn(`The disk image was busy. Bundling again after attempt ${attempt}.`);
+      rmSync(bundleDirectory, { recursive: true, force: true });
+    }
+  }
+}
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, {
