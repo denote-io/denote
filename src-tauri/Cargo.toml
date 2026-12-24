@@ -77,7 +77,9 @@ command-group = "5.0.1"
 tempfile = "3.27.0"
 # Keep legacy v1 ZIP/AppImage extraction disabled: it pulls vulnerable zip 4.
 # Denote uses raw v2 updater artifacts; macOS tarballs remain supported.
-tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+# 2.13.2 or newer: older releases leave Denote.app missing mid-install, so the
+# macOS Dock loses its icon.
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-deep-link = "2"
 notify = "9"
 

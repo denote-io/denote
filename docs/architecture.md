@@ -122,8 +122,11 @@ NSIS/MSI updater; AppImage uses Tauri's replacement and rollback path; supported
 DEB/RPM packages use the matching system package flow. macOS derives
 `Denote.app` only from the running executable, copies the current bundle into
 private recovery storage, and removes `com.apple.quarantine` only inside the
-exact verified replacement before relaunch. A finalization failure restores the
-recovery copy. No update accepts a caller path, arbitrary host, checksum-only
+exact verified replacement before relaunch. On APFS the updater plugin exchanges
+the installed and new bundles in one step, so `Denote.app` always exists at its
+path and the Dock keeps its icon. A finalization failure restores the
+recovery copy. Denote deletes that copy before relaunching and removes any left
+by an earlier update at startup. No update accepts a caller path, arbitrary host, checksum-only
 integrity, or downgrade. The updater plugin excludes Tauri v1 compressed Windows
 and Linux bundles, so those platforms install only the raw signed artifacts
 named by the release contract.

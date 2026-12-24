@@ -133,15 +133,17 @@ test("GitHub alerts are drawn when opened, typed, and pasted, and Source mode sh
   await page.keyboard.type("Typed advice.");
   await expect(page.getByRole("note", { name: "Tip" })).toContainText("Typed advice.");
 
-  await rich.getByText("End", { exact: true }).click();
-  await page.keyboard.press("End");
-  await page.evaluate(async () => {
-    // The editor reads the caret from an event that follows the key.
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    const clipboardData = new DataTransfer();
-    clipboardData.setData("text/plain", "> [!WARNING]  \r\n> Pasted risk.");
-    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
-  });
+  await expect(async () => {
+    await placeRichCaretAtEnd(page, rich.getByText("End", { exact: true }));
+    // The editor ignores a paste until its own selection follows the caret out of the callout.
+    expect(await page.evaluate(() => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", "> [!WARNING]  \r\n> Pasted risk.");
+      const event = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+      document.activeElement!.dispatchEvent(event);
+      return event.defaultPrevented;
+    })).toBe(true);
+  }).toPass({ timeout: 10_000 });
   await expect(page.getByRole("note", { name: "Warning" })).toContainText("Pasted risk.");
   await expect.poll(note).toBe(`${source}\n\n> [!WARNING]\n> Pasted risk.\n\n> [!TIP]\n> Typed advice.`);
 });
