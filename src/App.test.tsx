@@ -3479,6 +3479,24 @@ kanban-plugin: board
       expect(toolbar.getByRole("status")).toHaveTextContent("1 selected");
     });
 
+    it("keeps a selection made as soon as the vault appears", async () => {
+      mockApi.getLastVault.mockResolvedValue(workspaceSnapshot([fileNode("a.md")]));
+      const observer = new MutationObserver(() => {
+        const button = screen.queryByRole("button", { name: "Select every synthetic entry" });
+        if (!button) return;
+        observer.disconnect();
+        button.click();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      try {
+        render(<App />);
+        const toolbar = await screen.findByRole("group", { name: "Selection actions" }, { timeout: 3_000 });
+        expect(within(toolbar).getByRole("status")).toHaveTextContent("1 selected");
+      } finally {
+        observer.disconnect();
+      }
+    });
+
     it("moves them in one batch, releasing each lock before the next move", async () => {
       const held = new Set<string>();
       mockApi.moveEntry.mockImplementation(async (path: string, parent: string) => {

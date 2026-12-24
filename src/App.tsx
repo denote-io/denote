@@ -1563,7 +1563,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     () => selectedEntries(workspace?.tree ?? [], liveTreeSelection),
     [liveTreeSelection, workspace],
   );
-  useEffect(() => setTreeSelection(NO_SELECTION), [workspace?.vaultPath]);
+  // Runs before paint, so it cannot clear a selection made in the vault it opens.
+  useLayoutEffect(() => setTreeSelection(NO_SELECTION), [workspace?.vaultPath]);
   const allFiles = useMemo(
     () => (workspace ? flattenNodes(workspace.tree) : []),
     [workspace],
