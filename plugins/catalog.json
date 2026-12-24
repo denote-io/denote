@@ -58,7 +58,7 @@
       "schemaVersion": 1,
       "id": "denote.git",
       "name": "Git vault versioning",
-      "version": "0.10.4",
+      "version": "0.10.5",
       "description": "Tracks a vault or project with local Git commits in a host-rendered source control view.",
       "publisher": {
         "name": "Denote",
@@ -270,7 +270,7 @@
           "autoCommitIntervalMinutes": {
             "type": "number",
             "title": "Automatic commit interval",
-            "description": "Whole minutes between automatic local commits of tracked changes. Zero disables automatic commits.",
+            "description": "Whole minutes between automatic local commits of your changes. Zero disables automatic commits.",
             "default": 0,
             "minimum": 0,
             "maximum": 1440
@@ -305,13 +305,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-git/releases/download/v0.10.4/denote.git-0.10.4.tgz",
-      "sha256": "31c9d0e41d19935ea4457d5f082b36a19429c94c8ed01a8c0f429520be47ccd7",
-      "sizeBytes": 78285
+      "url": "https://github.com/denote-io/denote-git/releases/download/v0.10.5/denote.git-0.10.5.tgz",
+      "sha256": "c00c99702992e8b86844a5a3d4c3fb9bf125af38049b7c88c8a57b1954260e41",
+      "sizeBytes": 78687
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "5ffac77b2efae5447a757c99bd5142cae87182bf",
+      "sourceCommit": "98e1fc8dc281f67ea3314598ca202608f90f7ad4",
       "trusted": true
     }
   },
