@@ -24,6 +24,8 @@ const MAX_REDIRECTS: usize = 5;
 // The repository is moving to denote-io/denote. Accept both paths so this build
 // keeps updating before and after the GitHub transfer.
 const OFFICIAL_REPOSITORIES: [&str; 2] = ["mbianchidev/denote", "denote-io/denote"];
+#[cfg(any(test, target_os = "macos"))]
+const RECOVERY_DIRECTORY_PREFIX: &str = "denote-update-recovery-";
 const DEVELOPMENT_IDENTIFIER: &str = "dev.mbianchi.denote.development";
 const UPDATE_MANIFEST_NAME: &str = "latest.json";
 // GitHub lists every asset of a release with its uploader, about 75 KiB per
@@ -240,6 +242,9 @@ pub fn install_prepared_update<R: Runtime>(
         };
     }
 
+    // `restart` never returns, so nothing left in scope is dropped.
+    #[cfg(target_os = "macos")]
+    drop(recovery);
     app.restart();
 }
 
@@ -714,7 +719,7 @@ fn prepare_macos_recovery<R: Runtime>(app: &AppHandle<R>) -> AppResult<MacUpdate
         ))
     })?;
     let directory = tempfile::Builder::new()
-        .prefix("denote-update-recovery-")
+        .prefix(RECOVERY_DIRECTORY_PREFIX)
         .tempdir_in(cache)
         .map_err(|error| {
             AppError::Update(format!("Unable to create update recovery storage: {error}"))
@@ -730,6 +735,32 @@ fn prepare_macos_recovery<R: Runtime>(app: &AppHandle<R>) -> AppResult<MacUpdate
         backup_bundle,
         installed_bundle,
     })
+}
+
+/// Removes the app copies left in the cache by an interrupted update, and by every
+/// update installed with Denote 1.1.13 or earlier.
+#[cfg(any(test, target_os = "macos"))]
+pub fn prune_stale_recovery(cache: &Path) -> std::io::Result<()> {
+    let entries = match std::fs::read_dir(cache) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let mut failure = None;
+    for entry in entries {
+        let entry = entry?;
+        let is_recovery = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(RECOVERY_DIRECTORY_PREFIX));
+        if is_recovery
+            && entry.file_type()?.is_dir()
+            && let Err(error) = std::fs::remove_dir_all(entry.path())
+        {
+            failure = Some(error);
+        }
+    }
+    failure.map_or(Ok(()), Err)
 }
 
 #[cfg(target_os = "macos")]
@@ -1047,6 +1078,26 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn stale_recovery_copies_are_pruned_without_touching_other_cache_entries() {
+        let root = tempfile::tempdir().expect("root");
+        let cache = root.path().join("cache");
+        prune_stale_recovery(&cache).expect("missing cache");
+
+        let stale = cache.join("denote-update-recovery-sample/Denote.app/Contents");
+        let other = cache.join("plugin-downloads");
+        let marker = cache.join("denote-update-recovery-file");
+        std::fs::create_dir_all(&stale).expect("stale copy");
+        std::fs::create_dir_all(&other).expect("other entry");
+        std::fs::write(stale.join("Info.plist"), "sample").expect("stale file");
+        std::fs::write(&marker, "sample").expect("plain file");
+
+        prune_stale_recovery(&cache).expect("prune");
+        assert!(!cache.join("denote-update-recovery-sample").exists());
+        assert!(other.is_dir());
+        assert!(marker.is_file());
     }
 
     #[test]

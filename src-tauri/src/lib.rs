@@ -303,6 +303,15 @@ pub fn run() {
             if let Err(error) = vault::prune_stale_clipboard_files(&app_cache_dir) {
                 eprintln!("Unable to prune stale clipboard attachment files: {error}");
             }
+            #[cfg(target_os = "macos")]
+            {
+                let cache = app_cache_dir.clone();
+                std::thread::spawn(move || {
+                    if let Err(error) = updater::prune_stale_recovery(&cache) {
+                        eprintln!("Unable to remove leftover update recovery copies: {error}");
+                    }
+                });
+            }
             app.manage(commands::FileClipboard::new());
             app.manage(commands::DroppedFiles::default());
             app.manage(vault_watcher::VaultWatcher::default());
