@@ -3181,6 +3181,20 @@ pub(crate) fn run_git_command_with_input(
     mutating: bool,
     input: Option<&[u8]>,
 ) -> AppResult<CommandOutcome> {
+    run_git_command_with_index(args, execution, token, deadline, mutating, input, None)
+}
+
+/// Runs one Git command against `index_file` instead of the repository's own
+/// index when one is given.
+pub(crate) fn run_git_command_with_index(
+    args: &[String],
+    execution: &GitExecution<'_>,
+    token: &GitOperationToken,
+    deadline: Instant,
+    mutating: bool,
+    input: Option<&[u8]>,
+    index_file: Option<&Path>,
+) -> AppResult<CommandOutcome> {
     let mut stdout_file = tempfile::tempfile()?;
     let mut stderr_file = tempfile::tempfile()?;
     let mut command = background_command(execution.executable);
@@ -3196,6 +3210,9 @@ pub(crate) fn run_git_command_with_input(
         .stdout(Stdio::from(stdout_file.try_clone()?))
         .stderr(Stdio::from(stderr_file.try_clone()?));
     apply_environment(&mut command, execution);
+    if let Some(index_file) = index_file {
+        command.env("GIT_INDEX_FILE", git_cli_path(index_file));
+    }
     if let Some(program) = args.iter().rev().find_map(|argument| {
         argument
             .strip_prefix("gpg.openpgp.program=")

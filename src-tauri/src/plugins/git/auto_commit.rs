@@ -2,11 +2,12 @@
 //!
 //! This is the only Git work Denote starts without a user action, so the commit
 //! path is deliberately narrow: a fixed sequence of local commands that stages
-//! tracked changes the user's own settings selected and commits them. A
+//! the changes the user's own settings selected and commits them. A
 //! separately approved setting may then push that new commit to the current
 //! branch's existing upstream. It never creates an upstream, force-pushes,
-//! fetches, pulls, checks out, or reaches a sequencer command, and untracked
-//! files are never added.
+//! fetches, pulls, checks out, or reaches a sequencer command. A moved or renamed
+//! file is committed under its new path. Other new files are included only when the user opted in, and never when Git ignores them, they are
+//! hidden, or the system made them.
 //!
 //! A run that does not finish restores the user's index byte for byte, but only
 //! while the index on disk is still the one Denote's own staging produced. Any
@@ -17,6 +18,7 @@
 
 use std::{
     cell::RefCell,
+    collections::HashSet,
     fs::{self, File, OpenOptions},
     io::Read,
     path::{Path, PathBuf},
@@ -36,9 +38,9 @@ use super::transport::{
     RemoteDirection, apply_system_git_settings, assert_repository_config_is_safe,
     detect_operation_state, ensure_encrypted_repository_metadata, plan_git_request,
     push_needs_pull, read_remote_urls, read_request_git_settings, redact, resolve_git_directory,
-    run_git_command, run_git_plan, validate_author_email, validate_author_name,
-    validate_branch_name, validate_commit_message, validate_operation_id, validate_remote_name,
-    validated_path,
+    run_git_command, run_git_command_with_index, run_git_plan, validate_author_email,
+    validate_author_name, validate_branch_name, validate_commit_message, validate_operation_id,
+    validate_remote_name, validated_path,
 };
 
 /// Ceiling for every read of the index: the snapshot taken before staging
@@ -71,6 +73,8 @@ pub struct AutomaticCommitRequest {
     pub author_email: Option<String>,
     #[serde(default)]
     pub push_after_commit: bool,
+    #[serde(default)]
+    pub include_new_files: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -142,7 +146,7 @@ impl AutomaticCommitOutcome {
     fn unchanged() -> Self {
         Self {
             status: AutomaticCommitStatus::Unchanged,
-            message: "No tracked change matched the automatic commit settings.".to_string(),
+            message: "No change matched the automatic commit settings.".to_string(),
             commit_id: None,
             push: None,
         }
@@ -151,7 +155,7 @@ impl AutomaticCommitOutcome {
     fn committed(commit_id: Option<String>) -> Self {
         Self {
             status: AutomaticCommitStatus::Committed,
-            message: "Committed the tracked changes that matched the automatic commit settings."
+            message: "Committed the changes that matched the automatic commit settings."
                 .to_string(),
             commit_id,
             push: None,
@@ -169,6 +173,7 @@ pub(crate) struct ValidatedAutomaticCommit {
     pub(crate) author_name: Option<String>,
     pub(crate) author_email: Option<String>,
     pub(crate) push_after_commit: bool,
+    pub(crate) include_new_files: bool,
 }
 
 pub(crate) fn validate_automatic_commit(
@@ -199,6 +204,7 @@ pub(crate) fn validate_automatic_commit(
         author_name,
         author_email,
         push_after_commit: request.push_after_commit,
+        include_new_files: request.include_new_files,
     })
 }
 
@@ -260,8 +266,7 @@ fn staged_arguments() -> Vec<String> {
     ]
 }
 
-/// Tracked worktree changes only. `git diff` never reports an untracked file,
-/// so an automatic run cannot add one.
+/// Changes to tracked files. `git diff` never reports an untracked file.
 fn changed_arguments() -> Vec<String> {
     vec![
         "diff".into(),
@@ -275,10 +280,53 @@ fn changed_arguments() -> Vec<String> {
     ]
 }
 
-/// `git add -u` updates tracked paths only: it never adds an untracked file,
-/// even when one matches an include prefix.
+/// Untracked files that no ignore rule covers.
+fn new_arguments() -> Vec<String> {
+    vec![
+        "ls-files".into(),
+        "--others".into(),
+        "--exclude-standard".into(),
+        "-z".into(),
+        "--".into(),
+    ]
+}
+
+/// Records that the paths read from standard input exist, without storing their
+/// content. Only ever run against a scratch index.
+fn intend_arguments() -> Vec<String> {
+    vec![
+        "add".into(),
+        "--intent-to-add".into(),
+        "--pathspec-from-file=-".into(),
+        "--pathspec-file-nul".into(),
+    ]
+}
+
+/// Moved files by Git's own rename detection, as status, old path, new path.
+fn moved_arguments() -> Vec<String> {
+    vec![
+        "diff".into(),
+        "--name-status".into(),
+        "-z".into(),
+        "--find-renames".into(),
+        "--diff-filter=R".into(),
+        "--no-ext-diff".into(),
+        "--no-textconv".into(),
+        "--ignore-submodules=all".into(),
+        "HEAD".into(),
+        "--".into(),
+    ]
+}
+
+/// `git add -u` updates tracked paths only, deletions included.
 fn stage_arguments(paths: &[String]) -> Vec<String> {
     let mut args = vec!["add".into(), "-u".into(), "--".into()];
+    args.extend(paths.iter().cloned());
+    args
+}
+
+fn stage_new_arguments(paths: &[String]) -> Vec<String> {
+    let mut args = vec!["add".into(), "--".into()];
     args.extend(paths.iter().cloned());
     args
 }
@@ -323,7 +371,11 @@ pub(crate) fn automatic_commit_argument_templates(
         unmerged_arguments(),
         staged_arguments(),
         changed_arguments(),
+        new_arguments(),
+        intend_arguments(),
+        moved_arguments(),
         stage_arguments(&["notes/synthetic.md".to_string()]),
+        stage_new_arguments(&["notes/new.md".to_string()]),
         commit_arguments(request),
         commit_id_arguments(),
     ]
@@ -343,11 +395,43 @@ fn parse_nul_paths(stdout: &[u8]) -> Vec<String> {
         .collect()
 }
 
+/// One file Git recognizes as moved. `exact` means its content is unchanged.
+struct MovedFile {
+    from: String,
+    to: String,
+    exact: bool,
+}
+
+fn parse_moved_files(stdout: &[u8]) -> Vec<MovedFile> {
+    let fields: Vec<&[u8]> = stdout.split(|byte| *byte == 0).collect();
+    fields
+        .chunks_exact(3)
+        .filter_map(|record| {
+            Some(MovedFile {
+                from: String::from_utf8(record[1].to_vec()).ok()?,
+                to: String::from_utf8(record[2].to_vec()).ok()?,
+                exact: record[0] == b"R100",
+            })
+        })
+        .collect()
+}
+
 pub(crate) fn is_eligible(path: &str, include: &[String], exclude: &[String]) -> bool {
     if exclude.iter().any(|prefix| matches_prefix(path, prefix)) {
         return false;
     }
     include.is_empty() || include.iter().any(|prefix| matches_prefix(path, prefix))
+}
+
+/// Whether an unattended run may add this new file. A hidden file can hold
+/// secrets, such as `.env`, and an automatic push would publish it, so the first
+/// commit of one stays with the user.
+pub(crate) fn is_addable(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    !path.split('/').any(|segment| segment.starts_with('.'))
+        && !["Thumbs.db", "desktop.ini"]
+            .iter()
+            .any(|system| name.eq_ignore_ascii_case(system))
 }
 
 /// Prefixes match whole path segments, so `notes` never matches `notesbook`.
@@ -808,22 +892,122 @@ impl AutomaticCommitRunner<'_> {
                 "Denote could not read the working tree, so it did not commit automatically.",
             )));
         }
-        let paths: Vec<String> = parse_nul_paths(&changed.stdout)
-            .into_iter()
-            .filter(|path| validated_path(path).is_ok())
-            .filter(|path| is_eligible(path, &request.include_patterns, &request.exclude_patterns))
+        let Some(new) = self.run(&new_arguments(), false)? else {
+            return Ok(Eligibility::Cancelled);
+        };
+        if new.exit_code != 0 {
+            return Ok(Eligibility::Refused(AutomaticCommitOutcome::skipped(
+                "Denote could not list new files, so it did not commit automatically.",
+            )));
+        }
+        let selected = |stdout: &[u8]| -> Vec<String> {
+            parse_nul_paths(stdout)
+                .into_iter()
+                .filter(|path| validated_path(path).is_ok())
+                .filter(|path| {
+                    is_eligible(path, &request.include_patterns, &request.exclude_patterns)
+                })
+                .collect()
+        };
+        let paths = selected(&changed.stdout);
+        let mut new_paths = selected(&new.stdout);
+        // A trailing slash marks a nested repository.
+        new_paths.retain(|path| !path.ends_with('/'));
+        let moved = if new_paths.is_empty() || !self.any_deleted(&paths) {
+            Vec::new()
+        } else {
+            match self.moved_files(&new_paths)? {
+                MovedFiles::Found(moved) => moved,
+                MovedFiles::Cancelled => return Ok(Eligibility::Cancelled),
+                MovedFiles::Unreadable => {
+                    return Ok(Eligibility::Refused(AutomaticCommitOutcome::skipped(
+                        "Denote could not check for moved files, so it did not commit automatically.",
+                    )));
+                }
+            }
+        };
+        // The old path has to be part of this commit too. A hidden file only
+        // counts as moved with unchanged content, so a new `.env` that merely
+        // resembles a deleted file is never published.
+        let tracked: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let moved: HashSet<&str> = moved
+            .iter()
+            .filter(|file| tracked.contains(file.from.as_str()))
+            .filter(|file| file.exact || is_addable(&file.to))
+            .map(|file| file.to.as_str())
             .collect();
-        if paths.is_empty() {
+        let only_new = paths.is_empty() && new_paths.iter().any(|path| is_addable(path));
+        new_paths.retain(|path| {
+            moved.contains(path.as_str()) || (request.include_new_files && is_addable(path))
+        });
+        if only_new && !request.include_new_files {
+            return Ok(Eligibility::Refused(AutomaticCommitOutcome::skipped(
+                "Only new files are waiting. Commit them yourself, or turn on Commit new files automatically in the Git plugin's settings.",
+            )));
+        }
+        let count = paths.len() + new_paths.len();
+        if count == 0 {
             return Ok(Eligibility::Refused(AutomaticCommitOutcome::unchanged()));
         }
-        if paths.len() > MAX_ELIGIBLE_PATHS {
+        if count > MAX_ELIGIBLE_PATHS {
             return Ok(Eligibility::Refused(AutomaticCommitOutcome::skipped(
                 format!(
-                    "More than {MAX_ELIGIBLE_PATHS} tracked files changed, so Denote left this commit to you."
+                    "More than {MAX_ELIGIBLE_PATHS} files changed, so Denote left this commit to you."
                 ),
             )));
         }
-        Ok(Eligibility::Ready(EligibleChanges { head_id, paths }))
+        Ok(Eligibility::Ready(EligibleChanges {
+            head_id,
+            paths,
+            new_paths,
+        }))
+    }
+
+    fn any_deleted(&self, paths: &[String]) -> bool {
+        paths.iter().any(|path| {
+            fs::symlink_metadata(self.execution.repository_root.join(path))
+                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        })
+    }
+
+    /// Asks Git which of the untracked `candidates` are moved tracked files. Git
+    /// only compares files its index knows, so they are listed in a scratch copy
+    /// of the index and the user's own index is never written.
+    fn moved_files(&self, candidates: &[String]) -> AppResult<MovedFiles> {
+        let scratch = tempfile::tempdir()?;
+        let index = scratch.path().join("index");
+        if let Some(contents) = read_index(&self.index_path, IndexBytes::Keep)?.contents {
+            fs::write(&index, contents)?;
+        }
+        let run = |args: &[String], mutating, input: Option<&[u8]>| {
+            if self.token.is_cancelled() {
+                return Ok(None);
+            }
+            let outcome = run_git_command_with_index(
+                args,
+                self.execution,
+                self.token,
+                self.deadline,
+                mutating,
+                input,
+                Some(&index),
+            )?;
+            AppResult::Ok((!outcome.cancelled).then_some(outcome))
+        };
+        let listed = candidates.join("\0");
+        let Some(intended) = run(&intend_arguments(), true, Some(listed.as_bytes()))? else {
+            return Ok(MovedFiles::Cancelled);
+        };
+        if intended.exit_code != 0 {
+            return Ok(MovedFiles::Unreadable);
+        }
+        let Some(moved) = run(&moved_arguments(), false, None)? else {
+            return Ok(MovedFiles::Cancelled);
+        };
+        if moved.exit_code != 0 {
+            return Ok(MovedFiles::Unreadable);
+        }
+        Ok(MovedFiles::Found(parse_moved_files(&moved.stdout)))
     }
 
     fn stage_and_commit(
@@ -832,8 +1016,18 @@ impl AutomaticCommitRunner<'_> {
         eligible: &EligibleChanges,
         observer: &dyn AutomaticCommitObserver,
     ) -> AppResult<AutomaticCommitOutcome> {
-        for batch in eligible.paths.chunks(STAGE_BATCH) {
-            let Some(staged) = self.run(&stage_arguments(batch), true)? else {
+        let batches = eligible
+            .paths
+            .chunks(STAGE_BATCH)
+            .map(stage_arguments)
+            .chain(
+                eligible
+                    .new_paths
+                    .chunks(STAGE_BATCH)
+                    .map(stage_new_arguments),
+            );
+        for batch in batches {
+            let Some(staged) = self.run(&batch, true)? else {
                 return Ok(cancelled());
             };
             if staged.exit_code != 0 {
@@ -928,11 +1122,20 @@ enum Eligibility {
     Refused(AutomaticCommitOutcome),
 }
 
-/// The tracked paths one run may commit, and the commit they were selected
-/// against.
+enum MovedFiles {
+    Found(Vec<MovedFile>),
+    Cancelled,
+    Unreadable,
+}
+
+/// The paths one run may commit, and the commit they were selected against.
 struct EligibleChanges {
     head_id: String,
+    /// Tracked files that changed or were deleted.
     paths: Vec<String>,
+    /// Untracked files to add: the new paths of moved files, plus every other
+    /// new file when the user opted in.
+    new_paths: Vec<String>,
 }
 
 fn cancelled() -> AutomaticCommitOutcome {

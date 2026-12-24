@@ -2,8 +2,10 @@
 
 Denote keeps the core editor small. Plugin code is not bundled, downloaded, or
 run by default. Open **Settings → Plugins** to browse the catalog. You can search, filter by
-category or enabled state, inspect permissions, and read each guide before
-enabling anything.
+category or enabled state, and inspect permissions before enabling anything. Each
+plugin brings its own guide, so an installed plugin shows it in Denote, also
+offline. For a plugin that isn't installed, **Read the guide on GitHub** opens it
+in your browser.
 
 Each plugin starts as a compact row showing only its name and current status.
 Sidebar tools have recognizable activity-rail icons: a terminal prompt for
@@ -129,7 +131,7 @@ Approved package settings and enablement are retained; safe mode does not turn
 plugins off permanently. Normal integrity recovery and temporary development
 archive cleanup still apply.
 
-You can inspect guides, disable and remove code, or explicitly clear plugin data
+You can read the guides of installed plugins, disable and remove code, or explicitly clear plugin data
 and credentials. Timer-stop metadata is still recorded when disabling a timer
 plugin. Restart without the flag to restore normally enabled plugins. The flag
 applies only to a new process, not an already-running Denote instance.
@@ -1432,11 +1434,25 @@ practice vault and manual local commits. It never initializes the Welcome vault
 or configures a remote.
 
 Set **Automatic commit interval** above zero to let Denote commit for you on a
-timer. Denote saves your open notes first, then commits only tracked files that
-changed and match your include and exclude prefixes. It never adds a new file
-you have not tracked yourself, and waits for the next interval when work is
-already staged, a merge is unfinished, the vault is locked, or Denote is busy.
-When nothing changed, Denote creates no commit, pushes nothing, and shows no
+timer. Denote saves your open notes first, then commits the edits, moves,
+renames, and deletions that match your include and exclude prefixes.
+
+New files are left for you to commit, and the status bar says when only new files
+are waiting. Turn on **Commit new files automatically** to include them. Denote
+warns you first, because every new file then joins the next commit without a
+review, and automatic push also uploads it. Files that `.gitignore` covers and new
+hidden files such as `.env` are always left out. The option applies right away on
+this device, and **Reset settings** turns it off.
+
+A moved or renamed file does not count as new, even if you edited it a little.
+When Git no longer recognizes it, because you rewrote most of it, or edited it
+between runs in an encrypted vault, the old path is committed as a deletion and
+the new one is treated as a new file. Changing only upper or lower case in a name
+is something Git does not notice on most Macs and Windows PCs.
+
+Denote waits for the next interval when work is already staged, a merge is
+unfinished, the vault is locked, or Denote is busy. When nothing changed, Denote
+creates no commit, pushes nothing, and shows no
 status message.
 Nothing happens the moment you enable it: the first automatic commit is one full
 interval later. Turn on **Push automatic commits** to use that same interval to

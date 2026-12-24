@@ -1,12 +1,16 @@
+import { isUtf8 } from "node:buffer";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { PLUGIN_GUIDE_SECTIONS } from "@denote/plugin-sdk";
 import { entries } from "tar";
 
 export const PLUGIN_ORGANIZATION = "denote-io";
 export const MAX_PLUGIN_PACKAGE_BYTES = 25 * 1024 * 1024;
 
+// The largest guide that the native plugin manager shows.
+const MAX_GUIDE_BYTES = 1024 * 1024;
 const allowedHosts = new Set([
   "github.com",
   "raw.githubusercontent.com",
@@ -144,7 +148,7 @@ export async function readPluginArchive(bytes, pluginId) {
   return files;
 }
 
-/** Confirms an archive ships the catalog's exact manifest, guide, and entrypoints. */
+/** Confirms an archive ships the catalog's exact manifest, a complete guide, and its entrypoints. */
 export function verifyArchiveMetadata(entry, files) {
   const { manifest } = entry;
   const packaged = files.get("plugin.json");
@@ -155,8 +159,16 @@ export function verifyArchiveMetadata(entry, files) {
     throw new Error(`${manifest.id} archive manifest does not match its catalog entry.`);
   }
   const guide = files.get(manifest.documentation);
-  if (!guide || normalizeText(guide.toString("utf8")) !== normalizeText(entry.guide)) {
-    throw new Error(`${manifest.id} archive guide does not match its catalog entry.`);
+  if (!guide) {
+    throw new Error(`${manifest.id} archive is missing its guide ${manifest.documentation}.`);
+  }
+  if (guide.length > MAX_GUIDE_BYTES || !isUtf8(guide)) {
+    throw new Error(`${manifest.id} archive guide must be UTF-8 text of at most 1 MiB.`);
+  }
+  const guideText = guide.toString("utf8").toLowerCase();
+  const missing = PLUGIN_GUIDE_SECTIONS.filter((section) => !guideText.includes(`## ${section}`));
+  if (missing.length) {
+    throw new Error(`${manifest.id} archive guide is missing these sections: ${missing.join(", ")}.`);
   }
   for (const path of [manifest.entrypoint, manifest.diagramRenderer?.entrypoint].filter(Boolean)) {
     if (!files.has(path)) {
@@ -234,10 +246,6 @@ function stableStringify(value) {
       ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, sort(item[key])]))
       : item;
   return JSON.stringify(sort(value));
-}
-
-function normalizeText(value) {
-  return value.replace(/\r\n/g, "\n").trim();
 }
 
 if (

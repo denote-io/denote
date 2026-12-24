@@ -1,6 +1,11 @@
-import { Fragment, useMemo, type ReactNode } from "react";
+import { ExternalLink } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PhrasingContent, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { errorMessage } from "../lib/api";
+import { pluginGuideUrl } from "../lib/pluginCatalog";
+import { systemPathForDisplay } from "../lib/systemPath";
+import type { PluginView } from "../types";
 
 interface GuideSection {
   title: PhrasingContent[];
@@ -10,6 +15,75 @@ interface GuideSection {
 export function PluginMarkdown({ markdown }: { markdown: string }) {
   const blocks = useMemo(() => fromMarkdown(markdown).children, [markdown]);
   return <div className="plugin-guide__content">{blocks.map((block, index) => renderBlock(block, `help-${index}`))}</div>;
+}
+
+interface InstalledPluginGuideProps {
+  plugin: PluginView;
+  onRead: (pluginId: string) => Promise<string | null>;
+  onOpenLink: (url: string) => void;
+}
+
+/** The guide in the plugin's package, or a link to it when no package is on disk. */
+export function InstalledPluginGuide({ plugin, onRead, onOpenLink }: InstalledPluginGuideProps) {
+  const [result, setResult] = useState<
+    { guide: string | null; failure: string | null } | null
+  >(null);
+  const pluginId = plugin.catalog.manifest.id;
+  const packageKey = [
+    plugin.status,
+    plugin.enabled,
+    plugin.runtimeManifest?.version,
+    plugin.catalog.artifact.sha256,
+  ].join(":");
+
+  useEffect(() => {
+    let current = true;
+    onRead(pluginId).then(
+      (guide) => {
+        if (current) setResult({ guide, failure: null });
+      },
+      (error: unknown) => {
+        console.error(`Unable to read the guide of ${pluginId}:`, error);
+        if (current) {
+          setResult({ guide: null, failure: systemPathForDisplay(errorMessage(error)) });
+        }
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [onRead, packageKey, pluginId]);
+
+  if (result?.guide != null) {
+    return <PluginGuide guide={result.guide} />;
+  }
+  const url = pluginGuideUrl(plugin.catalog);
+  return (
+    <section className="plugin-guide">
+      <h6>How to use</h6>
+      {!result ? (
+        <p role="status">Loading guide…</p>
+      ) : result.failure ? (
+        <p className="plugin-card__error" role="alert">
+          The guide can't be shown, but the plugin still works. {result.failure}
+        </p>
+      ) : (
+        <>
+          <p>The guide is included when you install the plugin.</p>
+          {url ? (
+            <button
+              type="button"
+              className="secondary-button plugin-guide__open"
+              onClick={() => onOpenLink(url)}
+            >
+              <ExternalLink aria-hidden="true" size={14} />
+              Read the guide on GitHub
+            </button>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
 }
 
 export function PluginGuide({ guide }: { guide: string }) {

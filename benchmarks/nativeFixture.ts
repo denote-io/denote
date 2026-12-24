@@ -285,6 +285,10 @@ mockIPC((command, payload) => {
         stats,
       };
     }
+    case "read_plugin_guide":
+      return argument(payload, "pluginId") === "denote.reference"
+        ? "## Usage\n\nRun the `reference` command.\n\n> Synthetic [guide](https://example.test)"
+        : null;
     case "set_vault_markdown_view_mode": {
       const mode = argument(payload, "mode");
       if (mode !== "source" && mode !== "rich-text") throw new Error("Invalid synthetic view mode");

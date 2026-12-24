@@ -48,13 +48,15 @@ function entry(archiveBytes, id = "denote.synthetic") {
       sizeBytes: archiveBytes.length,
     },
     provenance: { sourceCommit: "a".repeat(40) },
-    guide: "# Synthetic guide\n",
   };
 }
 
+const guide = `# Synthetic plugin\n${[
+  "Purpose", "Enablement and permissions", "Usage", "Settings", "Disable behavior", "Troubleshooting",
+].map((section) => `\n## ${section}\n\nSynthetic text.\n`).join("")}`;
 const files = {
   "dist/index.js": "export default {};\n",
-  "guide.md": "# Synthetic guide\n",
+  "guide.md": guide,
   "plugin.json": JSON.stringify({
     version: "1.0.0", id: "denote.synthetic", documentation: "guide.md", entrypoint: "dist/index.js",
   }),
@@ -87,9 +89,11 @@ describe("published plugin downloads", () => {
 
   it.each([
     ["manifest", { ...files, "plugin.json": JSON.stringify({ id: "denote.synthetic", version: "2.0.0" }) }],
-    ["guide", { ...files, "guide.md": "# Different guide\n" }],
+    ["guide is missing these sections: troubleshooting", { ...files, "guide.md": guide.replace("## Troubleshooting", "") }],
+    ["guide must be UTF-8 text", { ...files, "guide.md": `${guide}${"a".repeat(1024 * 1024)}` }],
+    ["missing its guide", { "dist/index.js": files["dist/index.js"], "plugin.json": files["plugin.json"] }],
     ["entrypoint", { "guide.md": files["guide.md"], "plugin.json": files["plugin.json"] }],
-  ])("rejects an archive whose %s does not match the catalog", async (part, contents) => {
+  ])("rejects an archive with an unusable part: %s", async (part, contents) => {
     const changed = await archive(contents);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(changed)));
 

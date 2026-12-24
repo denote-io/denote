@@ -403,7 +403,9 @@ Plugin implementations live in their own repositories, `denote-io/denote-<name>`
 for plugin ID `denote.<name>`, separate from the editor and from every other
 plugin. Each repository owns its implementation, manifest, guide, tests,
 releases, and release history. This repository keeps only the shared discovery
-metadata in `plugins/catalog.json` and `plugins/bundles.json`. The public,
+metadata in `plugins/catalog.json` and `plugins/bundles.json`. Guides are not part
+of it: `PluginManager` reads an installed plugin's guide from its package without
+starting the plugin, and the renderer shows it as restricted Markdown. The public,
 versioned contract lives in the
 [plugin SDK](https://github.com/denote-io/denote-plugin-sdk). `src/plugins/usePlugins.ts` is the
 renderer-side orchestrator that drives the lifecycle against that contract;
@@ -562,11 +564,14 @@ executable with the same hardening and encryption preflight as the typed
 transport. It refuses to act when there is no repository or HEAD, when a merge,
 rebase, cherry-pick, revert, sequencer, or conflict is in progress, when anything
 is already staged, when the vault is locked or its encryption sweep fails, and
-when no tracked worktree change matches the configured prefixes. It never adds
-an untracked file: eligible paths come from NUL-safe tracked-change output, are
-filtered by normalized prefixes where excludes win, and are staged with
-`git add -u --` alone. Before staging it snapshots the index bytes and metadata,
-or its safe absence, revalidates HEAD immediately before committing, and
+when no change matches the configured prefixes. Eligible paths come from NUL-safe
+Git output for changed or deleted tracked files, the new paths of moved files,
+and, only when the user opted in through a host-owned option, other untracked
+files that are not ignored. Moves come from Git's rename detection on a scratch
+copy of the index. Paths are filtered by normalized prefixes where excludes win,
+and are staged by name. New hidden files and system files are left for an
+explicit commit unless they are an exact move. Before staging it snapshots the
+index bytes and metadata, or its safe absence, revalidates HEAD immediately before committing, and
 restores that snapshot exactly whenever staging, the commit, or cancellation
 stops the run. Restoring is conditional on ownership: every index state the run
 produces, the snapshot itself and then each staging batch that lands, is

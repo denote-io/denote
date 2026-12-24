@@ -16,7 +16,6 @@ export function syntheticEmojiPluginView(): PluginView {
       },
       artifact: { url: "https://example.test/synthetic.tgz", sha256: "a".repeat(64), sizeBytes: 100 },
       provenance: { publisherId: "test", sourceCommit: "b".repeat(40), trusted: false },
-      guide: "Synthetic guide",
     },
     status: "enabled", enabled: true, error: null,
     approvedPermissions: [{ capability: "emoji-picker" }],

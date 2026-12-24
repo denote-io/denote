@@ -127,7 +127,7 @@ jobs:
 
       - name: Verify and stage published plugin archives
         # Plugins are released from their own denote-io repositories; this
-        # checks every catalog archive's size, digest, manifest, and guide.
+        # checks every catalog archive's size, digest, and manifest, and its guide.
         run: npm run fetch:plugins
 
       - name: Frontend tests

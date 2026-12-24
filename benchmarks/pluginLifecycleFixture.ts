@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { CODE_LANGUAGES, assertValidPluginCatalogEntry, type PluginGitResult } from "@denote/plugin-sdk";
+import { CODE_LANGUAGES, type PluginGitResult } from "@denote/plugin-sdk";
+import { assertValidPluginCatalogEntry } from "../src/lib/pluginCatalog";
 import type { InstalledPlugin, PluginView } from "../src/types";
 import type { api } from "../src/lib/api";
 import type { ToolEnvironment } from "../src/lib/projectTools";
@@ -153,6 +154,10 @@ mockIPC((command, payload) => {
       if (!state.installed.includes(id)) throw new Error("Synthetic package was not installed.");
       state.entrypointReads.push(id);
       return source(plugin, plugin.catalog.manifest.entrypoint);
+    }
+    case "read_plugin_guide": {
+      const id = pluginFor(payload).catalog.manifest.id;
+      return state.installed.includes(id) ? "## Usage\n\nRead this **synthetic** guide." : null;
     }
     case "read_plugin_diagram_renderer": {
       const plugin = pluginFor(payload);

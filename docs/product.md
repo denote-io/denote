@@ -459,9 +459,11 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   assets downloaded only after explicit installation.
 - Each plugin's source, manifest, guide, tests, and releases live in its own
   `denote-io/denote-<name>` repository; Denote's repository keeps only the
-  catalog and bundle metadata. Plugin `.tgz` files are immutable release assets
-  of those repositories and never enter commits, Tauri resources, or
-  installers.
+  catalog and bundle metadata. An installed plugin shows the guide from its own
+  package. Before installation, Denote shows the description and permissions and
+  links to the guide at the pinned release tag. Plugin `.tgz` files are
+  immutable release assets of those repositories and never enter commits, Tauri
+  resources, or installers.
 - Approved plugins may request the additive API version 1 `project-context`
   capability. It exposes only a stable opaque project ID, a vault-relative root,
   and context-change events, never an absolute path or editor implementation.
@@ -786,12 +788,13 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   of a running operation. It
   requests no generic network, process, or workspace-write permission. Setting an
   automatic commit interval above zero also enables timed local commits: Denote
-  saves open notes first, then commits only tracked changes that match the
-  configured include and exclude prefixes, never adds untracked files, never
-  contacts a remote unless **Push automatic commits** is enabled, skips the run
-  when work is already staged or a merge is unfinished, creates no commit and
-  shows no status when nothing changed, and leaves the index
-  exactly as it was whenever a run does not finish. The opt-in push uses the
+  saves open notes first, then commits edits, moves, renames, and deletions
+  that match the configured include and exclude prefixes. New files join only after the user
+  turns on **Commit new files automatically** and confirms its warning; ignored
+  and hidden ones never do. Denote never contacts a remote unless **Push
+  automatic commits** is enabled, skips the run when work is already staged or a
+  merge is unfinished, creates no commit and shows no status when nothing
+  changed, and leaves the index exactly as it was whenever a run does not finish. The opt-in push uses the
   same interval, requires its own approved permission, runs only after a new
   automatic commit, and pushes the current branch to its existing upstream
   without creating one or force-pushing. Its default message is

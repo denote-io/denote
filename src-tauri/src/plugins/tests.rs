@@ -15,6 +15,7 @@ use super::{
     package::validate_plugin_download_url,
     sandbox::{enforce_storage_quota, host_matches},
     settings::{migrate_settings, validate_settings},
+    types::MAX_PLUGIN_GUIDE_BYTES,
     *,
 };
 use flate2::{Compression, write::GzEncoder};
@@ -87,6 +88,10 @@ fn development_archive_is_listed_installed_and_removed_without_network() {
         .expect("development plugin");
     assert!(view.development);
     assert!(!view.catalog.provenance.trusted);
+    assert_eq!(
+        manager.read_guide(&plugin_id).expect("guide"),
+        Some("# Synthetic plugin".to_string())
+    );
 
     let installed = manager
         .prepare(&plugin_id, view.catalog.manifest.permissions.clone())
@@ -109,6 +114,61 @@ fn development_archive_is_listed_installed_and_removed_without_network() {
 
     manager.disable(&plugin_id, false, false).expect("disable");
     assert!(!manager.plugin_root(&plugin_id).exists());
+}
+
+#[test]
+fn guide_comes_from_the_package_on_disk_without_enabling_the_plugin() {
+    let data = TempDir::new().expect("data");
+    let cache = TempDir::new().expect("cache");
+    let mut catalog = catalog();
+    let bytes = package_bytes(&catalog);
+    catalog.artifact.size_bytes = bytes.len() as u64;
+    catalog.artifact.sha256 = hex::encode(Sha256::digest(&bytes));
+    let manager = manager(catalog.clone(), &data, &cache);
+    let id = &catalog.manifest.id;
+    assert_eq!(manager.read_guide(id).expect("no package"), None);
+    assert!(manager.read_guide("denote.unknown").is_err());
+
+    manager.install_package(&catalog, &bytes).expect("package");
+    assert!(manager.read_entrypoint(id).is_err());
+    assert_eq!(
+        manager.read_guide(id).expect("guide"),
+        Some("# Synthetic plugin".to_string())
+    );
+
+    manager.remove_package(id).expect("remove");
+    assert_eq!(manager.read_guide(id).expect("removed package"), None);
+}
+
+#[test]
+fn unusable_guide_is_reported_and_leaves_the_plugin_installed() {
+    let data = TempDir::new().expect("data");
+    let cache = TempDir::new().expect("cache");
+    let mut catalog = catalog();
+    let bytes = package_bytes(&catalog);
+    catalog.artifact.size_bytes = bytes.len() as u64;
+    catalog.artifact.sha256 = hex::encode(Sha256::digest(&bytes));
+    let manager = manager(catalog.clone(), &data, &cache);
+    let id = &catalog.manifest.id;
+    manager.install_package(&catalog, &bytes).expect("package");
+    let installed = manager.install_dir(&catalog);
+    let guide = installed.join(&catalog.manifest.documentation);
+    let error = || manager.read_guide(id).expect_err("guide").to_string();
+
+    fs::write(&guide, vec![b'a'; MAX_PLUGIN_GUIDE_BYTES as usize + 1]).expect("oversized");
+    assert!(error().contains("too large"));
+    fs::write(&guide, [0xff, 0xfe]).expect("binary");
+    assert!(error().contains("UTF-8"));
+    fs::remove_file(&guide).expect("missing");
+    assert!(error().contains("Unable to read the guide"));
+    #[cfg(unix)]
+    {
+        let outside = data.path().join("outside.md");
+        fs::write(&outside, "Private").expect("outside");
+        std::os::unix::fs::symlink(&outside, &guide).expect("link");
+        assert!(error().contains("not a regular file"));
+    }
+    assert!(installed.join(&catalog.manifest.entrypoint).is_file());
 }
 
 #[test]
@@ -611,6 +671,17 @@ fn catalog_version_change_keeps_the_enabled_plugin_until_update() {
             .as_ref()
             .map(|manifest| manifest.version.as_str()),
         Some("0.0.9")
+    );
+    fs::write(
+        manager
+            .install_dir(&installed_catalog)
+            .join(&catalog.manifest.documentation),
+        "# Guide of 0.0.9",
+    )
+    .expect("installed guide");
+    assert_eq!(
+        manager.read_guide(&catalog.manifest.id).expect("guide"),
+        Some("# Guide of 0.0.9".to_string())
     );
     assert_eq!(
         manager

@@ -68,6 +68,8 @@ interface EditorSettingsDialogProps {
   onUpdateAllPlugins: () => Promise<void>;
   pluginAutoUpdateEnabled: boolean;
   onSetPluginAutoUpdateEnabled: (enabled: boolean) => void;
+  gitCommitNewFiles: boolean;
+  onSetGitCommitNewFiles: (enabled: boolean) => void;
   onLoadDevelopmentPlugin?: () => Promise<void>;
   onClearPluginData: (pluginId: string) => Promise<void>;
   onClearPluginCredentials: (pluginId: string) => Promise<void>;
@@ -80,6 +82,8 @@ interface EditorSettingsDialogProps {
     sourceVersion: number,
     settings: Record<string, unknown>,
   ) => Promise<void>;
+  onReadPluginGuide: (pluginId: string) => Promise<string | null>;
+  onOpenLink: (url: string) => void;
   onInspectPluginTools?: (pluginId: string) => Promise<PluginToolStatus[]>;
   gitSigningActions?: GitSigningActions;
   onPickPluginExecutable?: (
@@ -132,11 +136,15 @@ export function EditorSettingsDialog({
   onUpdateAllPlugins,
   pluginAutoUpdateEnabled,
   onSetPluginAutoUpdateEnabled,
+  gitCommitNewFiles,
+  onSetGitCommitNewFiles,
   onLoadDevelopmentPlugin = async () => {},
   onClearPluginData,
   onClearPluginCredentials,
   onUpdatePluginSettings,
   onImportPluginSettings,
+  onReadPluginGuide,
+  onOpenLink,
   onInspectPluginTools,
   gitSigningActions,
   onPickPluginExecutable,
@@ -541,11 +549,15 @@ export function EditorSettingsDialog({
           onUpdateAll={onUpdateAllPlugins}
           autoUpdateEnabled={pluginAutoUpdateEnabled}
           onSetAutoUpdateEnabled={onSetPluginAutoUpdateEnabled}
+          gitCommitNewFiles={gitCommitNewFiles}
+          onSetGitCommitNewFiles={onSetGitCommitNewFiles}
           onLoadDevelopment={onLoadDevelopmentPlugin}
           onClearData={onClearPluginData}
           onClearCredentials={onClearPluginCredentials}
           onUpdateSettings={onUpdatePluginSettings}
           onImportSettings={onImportPluginSettings}
+          onReadGuide={onReadPluginGuide}
+          onOpenLink={onOpenLink}
           onInspectTools={onInspectPluginTools}
           gitSigningActions={gitSigningActions}
           onPickExecutable={onPickPluginExecutable}

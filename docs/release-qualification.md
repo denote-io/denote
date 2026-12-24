@@ -60,9 +60,9 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib \
 | Rollback when the previous package disappeared | `rollback_with_a_missing_previous_package_recovers_without_reviving_code` |
 | Permission-changing updates never apply automatically | `never auto-updates a plugin whose update requests different permissions` |
 
-The installer does not compare a package's guide with the catalog at runtime.
-`npm run check:plugin-downloads` verifies every published archive's manifest
-and guide against its catalog entry before release.
+A plugin's guide ships only in its package. `npm run check:plugin-downloads`
+verifies every published archive's manifest against its catalog entry, and that
+its guide is complete, before release.
 
 A release candidate sorts before its final release. A plugin whose
 `minimumDenoteVersion` is `1.0.0` is therefore incompatible with `1.0.0-rc.1`.

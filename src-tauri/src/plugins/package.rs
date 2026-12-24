@@ -14,7 +14,8 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 
 use super::types::{
-    MAX_PLUGIN_ENTRYPOINT_BYTES, MAX_PLUGIN_PACKAGE_BYTES, PluginCatalogEntry, PluginManifest,
+    MAX_PLUGIN_ENTRYPOINT_BYTES, MAX_PLUGIN_GUIDE_BYTES, MAX_PLUGIN_PACKAGE_BYTES,
+    PluginCatalogEntry, PluginManifest,
 };
 
 const PLUGIN_DOWNLOAD_HOSTS: &[&str] = &[
@@ -281,6 +282,48 @@ pub(crate) fn validate_installed_package(
 pub(crate) fn read_packaged_manifest(package_dir: &Path) -> AppResult<PluginManifest> {
     serde_json::from_slice(&fs::read(package_dir.join("plugin.json"))?)
         .map_err(|error| AppError::Plugin(format!("Invalid packaged plugin manifest: {error}")))
+}
+
+/// Reads the guide that a package ships, without running any of its code.
+pub(crate) fn read_package_guide(
+    manifest: &PluginManifest,
+    package_dir: &Path,
+) -> AppResult<String> {
+    validate_relative_path(&manifest.documentation)?;
+    let path = package_dir.join(&manifest.documentation);
+    let unreadable = |error: std::io::Error| {
+        AppError::Plugin(format!(
+            "Unable to read the guide of plugin {}: {error}",
+            manifest.id
+        ))
+    };
+    let metadata = fs::symlink_metadata(&path).map_err(unreadable)?;
+    let package_root = fs::canonicalize(package_dir).map_err(unreadable)?;
+    let guide = fs::canonicalize(&path).map_err(unreadable)?;
+    if metadata_is_link(&metadata) || !metadata.is_file() || !guide.starts_with(&package_root) {
+        return Err(AppError::Plugin(format!(
+            "The guide of plugin {} is not a regular file in its package",
+            manifest.id
+        )));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(&guide)
+        .map_err(unreadable)?
+        .take(MAX_PLUGIN_GUIDE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(unreadable)?;
+    if bytes.len() as u64 > MAX_PLUGIN_GUIDE_BYTES {
+        return Err(AppError::Plugin(format!(
+            "The guide of plugin {} is too large to show",
+            manifest.id
+        )));
+    }
+    String::from_utf8(bytes).map_err(|error| {
+        AppError::Plugin(format!(
+            "The guide of plugin {} is not valid UTF-8: {error}",
+            manifest.id
+        ))
+    })
 }
 
 pub(crate) fn remove_directory_atomically(path: &Path) -> AppResult<()> {

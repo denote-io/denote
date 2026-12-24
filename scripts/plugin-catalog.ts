@@ -1,11 +1,8 @@
 import { readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-  assertValidPluginBundles,
-  assertValidPluginCatalogEntry,
-  type PluginCatalogEntry,
-} from "@denote/plugin-sdk";
+import { assertValidPluginBundles } from "@denote/plugin-sdk";
+import { assertValidPluginCatalogEntry, type PluginCatalogEntry } from "../src/lib/pluginCatalog";
 import { pluginReleaseUrl, pluginRepository } from "./plugin-downloads.mjs";
 
 export const projectRoot = fileURLToPath(new URL("..", import.meta.url));

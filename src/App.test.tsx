@@ -10,6 +10,9 @@ import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { calendarDates, emptyClockModel, type PluginCalendarRequest, type PluginSourceControlViewModel, type PluginTimeTrackingModel } from "@denote/plugin-sdk";
+import catalogJson from "../plugins/catalog.json";
+import { gitCommitNewFiles } from "./lib/booleanPreference";
+import { assertValidPluginCatalogEntry } from "./lib/pluginCatalog";
 import { CodeIntelligenceHost } from "./plugins/codeHost";
 import type {
   PluginCalendarContribution,
@@ -5000,6 +5003,7 @@ kanban-plugin: board
             authorName: null,
             authorEmail: null,
             pushAfterCommit: false,
+            includeNewFiles: false,
           },
           "/synthetic-vault",
           null,
@@ -5025,6 +5029,47 @@ kanban-plugin: board
           screen.getAllByText("Automatic commit 1111111").length,
         ).toBeGreaterThan(0);
       });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("warns before automatic commits include new files", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const git: unknown = catalogJson.find((entry) => entry.manifest.id === "denote.git");
+      assertValidPluginCatalogEntry(git);
+      mockPluginController.plugins = [{
+        catalog: git, status: "enabled", enabled: true, error: null,
+        approvedPermissions: git.manifest.permissions, settings: {}, hasCredentials: false,
+      }];
+      mockPluginController.automaticLocalCommits = [automaticCommitSchedule()];
+      mockApi.getLastVault.mockResolvedValue(workspaceSnapshot([]));
+      render(<App />);
+      await screen.findByTestId("file-tree-expanded");
+      await user.click(screen.getByRole("button", { name: "Open settings" }));
+      await user.click(screen.getByRole("button", { name: "Plugins" }));
+      const option = screen.getByLabelText(/^Commit new files automatically/);
+      const warning = () => screen.findByRole("dialog", { name: "Commit new files automatically?" });
+
+      await user.click(option);
+      await user.click(within(await warning()).getByText("Cancel"));
+      expect(option).not.toBeChecked();
+
+      await user.click(option);
+      await user.click(within(await warning()).getByRole("button", { name: "Commit new files" }));
+      await waitFor(() => expect(option).toBeChecked());
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect(mockApi.pluginAutomaticCommit).toHaveBeenCalledWith(
+        "denote.synthetic", expect.objectContaining({ includeNewFiles: true }),
+        "/synthetic-vault", null, expect.any(String),
+      ));
+
+      await user.click(option);
+      expect(option).not.toBeChecked();
+      expect(gitCommitNewFiles.get()).toBe(false);
     } finally {
       vi.useRealTimers();
     }

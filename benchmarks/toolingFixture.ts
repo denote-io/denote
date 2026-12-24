@@ -54,7 +54,7 @@ const sources = new Map([
 ]);
 const plugins: PluginView[] = [linterManifest, compilerManifest, terminalManifest].map((manifest) => {
   return { catalog: { manifest, artifact: { url: `https://github.com/mbianchidev/denote/releases/download/v0.13.0/${manifest.id}-${manifest.version}.tgz`,
-    sizeBytes: 100, sha256: "a".repeat(64) }, provenance: { publisherId: "denote", sourceCommit: "a".repeat(40), trusted: true }, guide: "# Synthetic guide" },
+    sizeBytes: 100, sha256: "a".repeat(64) }, provenance: { publisherId: "denote", sourceCommit: "a".repeat(40), trusted: true } },
     enabled: true, status: "enabled", error: null, approvedPermissions: manifest.permissions,
     settings: {}, hasCredentials: false, previouslyApproved: true };
 });

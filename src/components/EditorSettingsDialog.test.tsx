@@ -21,10 +21,14 @@ const pluginProps = {
   onUpdateAllPlugins: vi.fn(),
   pluginAutoUpdateEnabled: false,
   onSetPluginAutoUpdateEnabled: vi.fn(),
+  gitCommitNewFiles: false,
+  onSetGitCommitNewFiles: vi.fn(),
   onClearPluginData: vi.fn(),
   onClearPluginCredentials: vi.fn(),
   onUpdatePluginSettings: vi.fn(),
   onImportPluginSettings: vi.fn(),
+  onReadPluginGuide: vi.fn().mockResolvedValue(null),
+  onOpenLink: vi.fn(),
   onPluginError: vi.fn(),
 };
 

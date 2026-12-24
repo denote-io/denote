@@ -65,8 +65,8 @@ cargo check --manifest-path src-tauri/Cargo.toml
 ```
 
 `fetch:plugins` needs network access. It downloads every catalog archive,
-verifies its size, SHA-256 digest, `plugin.json`, and guide against the catalog,
-and stages it in ignored `.plugin-artifacts/` for tests, benchmarks, and native
+verifies its size, SHA-256 digest, and `plugin.json` against the catalog, checks
+that its guide is complete, and stages it in ignored `.plugin-artifacts/` for tests, benchmarks, and native
 checks that exercise released plugin bundles. Staged archives that still match
 the catalog are reused, and tests or benchmarks that find a released bundle
 missing stage it with the same verification. `check:plugins` type checks
@@ -872,7 +872,7 @@ npm run check:plugin-downloads
 
 `update:plugin` resolves the `v<version>` tag commit in the plugin repository,
 downloads the release asset through the bounded GitHub downloader, reads
-`plugin.json` and the guide from the archive, and atomically rewrites only that
+`plugin.json` from the archive, checks the guide, and atomically rewrites only that
 plugin's catalog entry with the asset URL, size, SHA-256 digest, and tag commit
 as `provenance.sourceCommit`. A new plugin ID is appended. It refuses different
 bytes for a version already in the catalog and never bumps a version. Review
@@ -881,7 +881,7 @@ bytes for a version already in the catalog and never bumps a version. Review
 release does not bump the application version.
 
 `check:plugins` type checks `scripts/*.ts` and validates offline that every
-catalog entry passes the SDK schema, uses the trusted Denote publisher, names
+catalog entry passes the SDK schema and carries no `guide`, uses the trusted Denote publisher, names
 `https://github.com/mbianchidev/denote`, `https://github.com/denote-io/denote`,
 or the plugin's own repository as its manifest repository, points exactly at
 its plugin repository release asset, and records a 40-character source commit.
@@ -890,7 +890,7 @@ It also validates `plugins/bundles.json` and rejects a `src/` import of any
 
 `check:plugin-downloads` downloads every catalog archive over HTTPS from
 approved GitHub hosts and verifies its size, SHA-256 digest, and that its
-`plugin.json` and guide equal the catalog entry. `fetch:plugins` applies the
+`plugin.json` equals the catalog entry and its guide is complete. `fetch:plugins` applies the
 same checks, then stages each archive as
 `.plugin-artifacts/<plugin-id>-<version>.tgz` and its files under
 `.plugin-artifacts/<plugin-id>/`, such as
@@ -1897,7 +1897,7 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-23**.
+Last vendored-library check: **2026-12-24**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
 compatible upstream fix was found.** crates.io still lists notification 2.8.1,
 opener 2.7.3, and single-instance 2.5.5 as the newest stable releases, and they
@@ -1910,7 +1910,7 @@ still open. RustSec still publishes
 [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370),
 [RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371), and
 [RUSTSEC-2026-0372](https://rustsec.org/advisories/RUSTSEC-2026-0372)
-([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/6c06395c4661f1b5e775137d274fe4a5b7bab578/crates)).
+([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/16b8ab8efae40c926b5a94e9412c0475ac6dbd00/crates)).
 The 2026-12-12 check retired the GLib, GLib-macros, GTK3-macros, and URLPattern
 backports with the Tauri 2.13 family; see [Retired backports](#retired-backports).
 
@@ -1929,7 +1929,7 @@ branch, not a pull request; the open
 [opener change](https://github.com/tauri-apps/plugins-workspace/pull/3725)
 keeps zbus 5.9. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
 candidates. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/6c06395c4661f1b5e775137d274fe4a5b7bab578/crates)
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/16b8ab8efae40c926b5a94e9412c0475ac6dbd00/crates)
 still marks standalone `zvariant`
 ([RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370)),
 `zbus_names` ([RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371)),
@@ -2094,7 +2094,7 @@ JavaScript and Rust security audits and macOS, Windows, and Linux validation
 remain mandatory within each run. `npm audit --audit-level=high` covers
 development dependencies such as Vite and jsdom's Undici as well as runtime
 packages. Each platform job runs `npm run fetch:plugins` before `npm test`, then
-`check:plugins`, so every catalog archive's size, digest, manifest, and guide is
+`check:plugins`, so every catalog archive's size, digest, manifest, and guide are
 verified on each run.
 
 The security job caches the pinned `cargo-audit` installation and Cargo

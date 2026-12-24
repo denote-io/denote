@@ -186,7 +186,7 @@ jobs:
           retention-days: 7
 
       - name: Stage published plugin archives
-        # Verifies every catalog archive's size, digest, manifest, and guide.
+        # Verifies every catalog archive's size, digest, and manifest, and its guide.
         run: npm run fetch:plugins
 
       - name: Frontend tests

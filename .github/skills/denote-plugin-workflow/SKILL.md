@@ -84,7 +84,7 @@ gh release view -R denote-io/denote-plugin-sdk --json tagName --jq .tagName
   until `scripts/release.sh` runs. An unreleased minimum makes the plugin
   incompatible in development builds, tests, and the adoption pull request.
 - **Never change a published version's bytes.** The catalog pins each archive's
-  size, SHA-256 digest, manifest, guide, and source commit, and plugin CI checks
+  size, SHA-256 digest, manifest, and source commit, and plugin CI checks
   that the released version still rebuilds byte for byte. Any source,
   dependency, compiler, or SDK pin change needs a new plugin version.
 - **Bump in the pull request that changes the archive.** Plugin CI rebuilds on

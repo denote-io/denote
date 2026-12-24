@@ -84,6 +84,7 @@ import { EncryptionDialog } from "./components/EncryptionDialog";
 import { EditorSettingsDialog } from "./components/EditorSettingsDialog";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { gitCommitNewFiles } from "./lib/booleanPreference";
 import { ExternalLinkDialog } from "./components/ExternalLinkDialog";
 import { FileTree } from "./components/FileTree";
 import {
@@ -1179,6 +1180,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       if (sourceUpdates.current.get(path) === update) sourceUpdates.current.delete(path);
     };
   }, []);
+  const [commitNewFiles, setCommitNewFiles] = useState(gitCommitNewFiles.get);
+  const commitNewFilesRef = useRef(commitNewFiles);
   const [actionDialog, setActionDialog] = useState<ActionDialogState | null>(
     null,
   );
@@ -7000,6 +7003,27 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   );
   clonedVaultHandler.current = openClonedVault;
 
+  const updateCommitNewFiles = useCallback(
+    async (enabled: boolean) => {
+      if (
+        enabled &&
+        !(await requestConfirmation({
+          title: "Commit new files automatically?",
+          message:
+            "Every new file in your vault or project joins the next automatic commit without a review. With Push automatic commits on, it is also uploaded, and anyone who can read the remote can see it. Removing a file later does not remove it from Git history. Ignored, excluded and hidden files are left out.",
+          confirmLabel: "Commit new files",
+          dangerous: true,
+        }))
+      ) {
+        return;
+      }
+      commitNewFilesRef.current = enabled;
+      setCommitNewFiles(enabled);
+      gitCommitNewFiles.save(enabled);
+    },
+    [requestConfirmation],
+  );
+
   const runAutomaticLocalCommit = useCallback(
     async (schedule: PluginAutomaticLocalCommitContribution) => {
       if (!workspace) {
@@ -7025,6 +7049,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
             authorName: schedule.authorName,
             authorEmail: schedule.authorEmail,
             pushAfterCommit: schedule.pushAfterCommit,
+            includeNewFiles: commitNewFilesRef.current,
           },
           vaultPath,
           projectId,
@@ -10924,11 +10949,15 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       onUpdateAllPlugins={pluginController.updateAll}
       pluginAutoUpdateEnabled={pluginController.autoUpdateEnabled}
       onSetPluginAutoUpdateEnabled={pluginController.setAutoUpdateEnabled}
+      gitCommitNewFiles={commitNewFiles}
+      onSetGitCommitNewFiles={(enabled) => void updateCommitNewFiles(enabled)}
       onLoadDevelopmentPlugin={pluginController.loadDevelopmentPlugin}
       onClearPluginData={pluginController.clearData}
       onClearPluginCredentials={pluginController.clearCredentials}
       onUpdatePluginSettings={pluginController.updateSettings}
       onImportPluginSettings={pluginController.importSettings}
+      onReadPluginGuide={api.readPluginGuide}
+      onOpenLink={(url) => void openWebLinksWithPolicy([url], externalDomainPolicy)}
       onInspectPluginTools={api.getPluginToolStatuses}
       gitSigningActions={{
         contextKey: `${workspace?.vaultPath ?? ""}:${activeProject?.id ?? ""}`,

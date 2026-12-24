@@ -1,24 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import catalogJson from "../../plugins/catalog.json";
-import {
-  assertValidPluginCatalogEntry,
-  type PluginCalendarModel,
-  type PluginCalendarView,
-  type PluginKanbanBoardModel,
-  type PluginKanbanEdit,
-  type PluginKanbanEditResult,
-  type PluginKanbanSourceFormat,
-  type PluginGitResult,
-  type PluginEmojiPicker,
-  type PluginNoteGraphModel,
-  type PluginReminderModel,
-  type PluginReminderTargetsModel,
-  type PluginSourceControlViewModel,
-  type PluginStructuredViewModel,
-  type PluginTaskListModel,
-  type PluginTaskListToggleResult,
-  type PluginAuthoringRegistration,
+import type {
+  PluginCalendarModel,
+  PluginCalendarView,
+  PluginKanbanBoardModel,
+  PluginKanbanEdit,
+  PluginKanbanEditResult,
+  PluginKanbanSourceFormat,
+  PluginGitResult,
+  PluginEmojiPicker,
+  PluginNoteGraphModel,
+  PluginReminderModel,
+  PluginReminderTargetsModel,
+  PluginSourceControlViewModel,
+  PluginStructuredViewModel,
+  PluginTaskListModel,
+  PluginTaskListToggleResult,
+  PluginAuthoringRegistration,
 } from "@denote/plugin-sdk";
+import { assertValidPluginCatalogEntry } from "../lib/pluginCatalog";
 import type { PluginView } from "../types";
 import { api } from "../lib/api";
 import { PluginWorkerRuntime } from "./workerRuntime";

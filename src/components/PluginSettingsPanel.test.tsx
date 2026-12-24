@@ -2,11 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import catalogJson from "../../plugins/catalog.json";
-import {
-  assertValidPluginCatalogEntry,
-  type PluginBundle,
-  type PluginCatalogEntry,
-} from "@denote/plugin-sdk";
+import type { PluginBundle } from "@denote/plugin-sdk";
+import { assertValidPluginCatalogEntry, type PluginCatalogEntry } from "../lib/pluginCatalog";
 import type { PluginView } from "../types";
 import { PluginSettingsPanel } from "./PluginSettingsPanel";
 
@@ -41,10 +38,14 @@ function props(overrides: Partial<Parameters<typeof PluginSettingsPanel>[0]> = {
     onUpdateAll: vi.fn().mockResolvedValue(undefined),
     autoUpdateEnabled: false,
     onSetAutoUpdateEnabled: vi.fn(),
+    gitCommitNewFiles: false,
+    onSetGitCommitNewFiles: vi.fn(),
     onClearData: vi.fn().mockResolvedValue(undefined),
     onClearCredentials: vi.fn().mockResolvedValue(undefined),
     onUpdateSettings: vi.fn().mockResolvedValue(undefined),
     onImportSettings: vi.fn().mockResolvedValue(undefined),
+    onReadGuide: vi.fn().mockResolvedValue(null),
+    onOpenLink: vi.fn(),
     onError: vi.fn(),
     ...overrides,
   };
@@ -213,8 +214,12 @@ describe("PluginSettingsPanel", () => {
     await user.type(search, "missing");
     expect(screen.getByText("No plugins match these filters.")).toBeInTheDocument();
     await user.clear(search);
-    await user.type(search, "synthetic value");
-    expect(pluginDisclosure("Reference plugin")).toBeInTheDocument();
+    const { name, description, category } = catalog.manifest;
+    for (const text of [name, description, category]) {
+      await user.clear(search);
+      await user.type(search, text);
+      expect(pluginDisclosure("Reference plugin"), text).toBeInTheDocument();
+    }
   });
 
   it("hides update notices and actions for a disabled viewer", async () => {
@@ -830,40 +835,63 @@ describe("PluginSettingsPanel", () => {
     );
   });
 
-  it("exposes the in-app usage guide before enablement", async () => {
+  it("shows the installed package's guide and reads it again after an update", async () => {
     const user = userEvent.setup();
-    const guideCatalog = {
-      ...catalog,
-      guide: [
-        "# Reference plugin",
-        "",
-        "## Enablement and permissions",
-        "",
-        "The package is **downloaded and verified** before its code loads.",
-        "",
-        "- Run the `reference` command.",
-      ].join("\n"),
-    };
-    render(
-      <PluginSettingsPanel
-        {...props({ plugins: [plugin({ catalog: guideCatalog })] })}
-      />,
-    );
+    const onReadGuide = vi.fn()
+      .mockResolvedValueOnce("## Usage\n\nThe **first** version.\n\n<b>Raw</b> [site](https://example.test)")
+      .mockResolvedValueOnce("## Usage\n\nThe second version.");
+    const options = props({ onReadGuide });
+    const installed = (version: string) => plugin({
+      enabled: true, status: "enabled", runtimeManifest: { ...catalog.manifest, version },
+    });
+    const view = render(<PluginSettingsPanel {...options} plugins={[installed("0.0.9")]} />);
+    expect(onReadGuide).not.toHaveBeenCalled();
 
-    await user.click(
-      screen.getByText("Permissions and guide"),
-    );
+    await user.click(screen.getByText("Permissions and guide"));
 
-    expect(screen.getByText("How to use")).toBeInTheDocument();
-    expect(screen.getByText("Enablement and permissions")).toBeInTheDocument();
-    const guideSection = screen
-      .getByText("Enablement and permissions")
-      .closest(".plugin-guide__section");
-    expect(guideSection).toHaveTextContent(
-      "The package is downloaded and verified before its code loads.",
+    expect((await screen.findByText("first")).tagName).toBe("STRONG");
+    expect(onReadGuide).toHaveBeenCalledWith("denote.reference");
+    expect(view.container.querySelector(".plugin-guide :is(a, b)")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Read the guide on GitHub" })).not.toBeInTheDocument();
+
+    view.rerender(<PluginSettingsPanel {...options} plugins={[installed("0.0.9")]} />);
+    expect(onReadGuide).toHaveBeenCalledOnce();
+    view.rerender(<PluginSettingsPanel {...options} plugins={[installed("0.1.0")]} />);
+    expect(await screen.findByText("The second version.")).toBeInTheDocument();
+  });
+
+  it("links to the pinned guide when no package is on disk", async () => {
+    const user = userEvent.setup();
+    const options = props();
+    render(<PluginSettingsPanel {...options} />);
+
+    await user.click(screen.getByText("Permissions and guide"));
+    await user.click(await screen.findByRole("button", { name: "Read the guide on GitHub" }));
+
+    expect(options.onOpenLink).toHaveBeenCalledWith(
+      `https://github.com/denote-io/denote-reference/blob/v${catalog.manifest.version}/guide.md`,
     );
-    expect(screen.getByText("downloaded and verified").tagName).toBe("STRONG");
-    expect(screen.getByText("reference").tagName).toBe("CODE");
+  });
+
+  it("explains an unreadable guide without marking the plugin as failed", async () => {
+    const user = userEvent.setup();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const options = props({
+        plugins: [plugin({ enabled: true, status: "enabled" })],
+        onReadGuide: vi.fn().mockRejectedValue("The guide of plugin denote.reference is too large to show"),
+      });
+      render(<PluginSettingsPanel {...options} />);
+
+      await user.click(screen.getByText("Permissions and guide"));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("too large to show");
+      expect(options.onError).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: "Disable and remove code" })).toBeEnabled();
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("opens a requested plugin, clears filters that hide it, and scrolls to its settings", async () => {

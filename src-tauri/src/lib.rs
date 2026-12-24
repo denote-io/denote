@@ -473,6 +473,7 @@ pub fn run() {
             plugins::recover_plugin_transactions,
             plugins::disable_plugin,
             plugins::read_plugin_entrypoint,
+            plugins::read_plugin_guide,
             plugins::read_plugin_diagram_renderer,
             plugins::export_diagram_svg,
             plugins::plugin_time_tracking_clock,

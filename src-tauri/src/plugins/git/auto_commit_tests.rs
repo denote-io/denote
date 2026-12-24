@@ -33,6 +33,7 @@ fn request(message: &str) -> AutomaticCommitRequest {
         author_name: None,
         author_email: None,
         push_after_commit: false,
+        include_new_files: false,
     }
 }
 
@@ -191,6 +192,7 @@ fn stays_local_when_automatic_push_is_disabled() {
         author_name: Some("Synthetic Author".to_string()),
         author_email: Some("synthetic@example.invalid".to_string()),
         push_after_commit: false,
+        include_new_files: false,
     })
     .expect("validate");
 
@@ -207,6 +209,10 @@ fn stays_local_when_automatic_push_is_disabled() {
             "ls-files",
             "diff-index",
             "diff",
+            "ls-files",
+            "add",
+            "diff",
+            "add",
             "add",
             "commit",
             "rev-parse"
@@ -238,7 +244,7 @@ fn stays_local_when_automatic_push_is_disabled() {
             );
         }
     }
-    // Only tracked updates are ever staged.
+    // Every staging command names its paths.
     assert!(templates.iter().any(|arguments| arguments
         == &vec![
             "add".to_string(),
@@ -311,6 +317,7 @@ fn refuses_a_half_configured_identity_and_unsafe_prefixes() {
             author_name: None,
             author_email: None,
             push_after_commit: false,
+            include_new_files: false,
         }
     );
 }
@@ -320,7 +327,7 @@ fn refuses_a_half_configured_identity_and_unsafe_prefixes() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn reports_unchanged_when_no_tracked_file_changed() {
+fn reports_unchanged_when_nothing_changed() {
     let Some(fixture) = fixture() else {
         return;
     };
@@ -386,43 +393,253 @@ fn does_not_push_when_no_new_commit_was_created() {
 }
 
 #[test]
-fn commits_tracked_changes_and_never_adds_untracked_files() {
+fn commits_changed_and_new_files_but_leaves_hidden_ignored_and_excluded_ones() {
     let Some(fixture) = fixture() else {
         return;
     };
     initialized(&fixture);
-    fs::write(
-        fixture.vault_root.join("alpha.md"),
-        "first synthetic line\nsecond synthetic line\n",
-    )
-    .expect("note");
-    fs::write(fixture.vault_root.join("beta.md"), "untracked synthetic\n").expect("note");
+    let root = &fixture.vault_root;
+    fs::write(root.join("alpha.md"), "second synthetic line\n").expect("note");
+    for path in [
+        "beta [draft].md",
+        "notes/new.md",
+        "private/note.md",
+        "ignored.md",
+        ".env",
+        "notes/.hidden/note.md",
+        "Thumbs.db",
+    ] {
+        let target = root.join(path);
+        fs::create_dir_all(target.parent().expect("parent")).expect("directory");
+        fs::write(target, "new synthetic\n").expect("file");
+    }
+    fs::write(root.join(".git/info/exclude"), "ignored.md\n").expect("exclude");
+    let mut scheduled = request("Synthetic automatic commit");
+    scheduled.exclude_patterns = vec!["private".to_string()];
+    scheduled.include_new_files = true;
 
-    let outcome = run(&fixture, request("Synthetic automatic commit")).expect("run");
+    let outcome = run(&fixture, scheduled).expect("run");
 
     assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
     assert_eq!(
         outcome.commit_id.as_deref(),
-        Some(git_output(&fixture.vault_root, &["rev-parse", "HEAD"]).as_str())
+        Some(git_output(root, &["rev-parse", "HEAD"]).as_str())
     );
     assert_eq!(
-        git_output(&fixture.vault_root, &["log", "-1", "--format=%s"]),
+        git_output(root, &["log", "-1", "--format=%s"]),
         "Synthetic automatic commit"
     );
     assert_eq!(
-        git_output(
-            &fixture.vault_root,
-            &["show", "--name-only", "--format=", "HEAD"]
-        ),
+        git_output(root, &["show", "--name-only", "--format=", "HEAD"]),
+        "alpha.md\nbeta [draft].md\nnotes/new.md"
+    );
+    assert_eq!(
+        git_output(root, &["status", "--porcelain", "--untracked-files=all"]),
+        "?? .env\n?? Thumbs.db\n?? notes/.hidden/note.md\n?? private/note.md"
+    );
+}
+
+#[test]
+fn leaves_new_files_alone_and_says_so_unless_the_user_opted_in() {
+    let Some(fixture) = fixture() else {
+        return;
+    };
+    initialized(&fixture);
+    let root = &fixture.vault_root;
+    fs::write(root.join("new.md"), "new synthetic\n").expect("note");
+
+    let outcome = run(&fixture, request("Synthetic automatic commit")).expect("run");
+    assert_eq!(outcome.status, AutomaticCommitStatus::Skipped);
+    assert!(outcome.message.contains("Only new files are waiting"));
+
+    fs::write(root.join("alpha.md"), "second synthetic line\n").expect("note");
+    let outcome = run(&fixture, request("Synthetic automatic commit")).expect("run");
+    assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+    assert_eq!(
+        git_output(root, &["show", "--name-only", "--format=", "HEAD"]),
         "alpha.md"
     );
-    // The untracked file is still untracked and still present.
+    assert_eq!(git_output(root, &["status", "--porcelain"]), "?? new.md");
+}
+
+#[test]
+fn commits_deleted_files_and_folders_with_and_without_new_files() {
+    for include_new_files in [false, true] {
+        let Some(fixture) = fixture() else {
+            return;
+        };
+        initialized(&fixture);
+        let root = &fixture.vault_root;
+        fs::create_dir_all(root.join("notes/deep")).expect("directory");
+        for path in ["notes/one.md", "notes/deep/two.md", ".hidden.md"] {
+            fs::write(root.join(path), "synthetic\n").expect("note");
+        }
+        git(root, &["add", "--", "notes", ".hidden.md"]);
+        git(root, &["commit", "--message", "Record notes"]);
+        fs::remove_dir_all(root.join("notes")).expect("delete folder");
+        fs::remove_file(root.join("alpha.md")).expect("delete note");
+        fs::remove_file(root.join(".hidden.md")).expect("delete hidden note");
+        let mut scheduled = request("Synthetic automatic commit");
+        scheduled.include_new_files = include_new_files;
+
+        let outcome = run(&fixture, scheduled).expect("run");
+
+        assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+        assert_eq!(
+            git_output(root, &["show", "--name-status", "--format=", "HEAD"]),
+            "D\t.hidden.md\nD\talpha.md\nD\tnotes/deep/two.md\nD\tnotes/one.md"
+        );
+        assert_eq!(git_output(root, &["status", "--porcelain"]), "");
+    }
+}
+
+/// Several lines, so Git can still recognize the file after a small edit.
+fn synthetic_note(name: &str) -> String {
+    (1..=12)
+        .map(|line| format!("{name} synthetic line {line}\n"))
+        .collect()
+}
+
+#[test]
+fn commits_moved_and_renamed_files_without_adding_other_new_files() {
+    for include_new_files in [false, true] {
+        let Some(fixture) = fixture() else {
+            return;
+        };
+        initialized(&fixture);
+        let root = &fixture.vault_root;
+        fs::create_dir_all(root.join("notes/deep")).expect("directory");
+        for path in ["renamed", "edited", "notes/one", "notes/deep/two", "hide"] {
+            fs::write(root.join(format!("{path}.md")), synthetic_note(path)).expect("note");
+        }
+        git(root, &["add", "--", "."]);
+        git(root, &["commit", "--message", "Record notes"]);
+        fs::create_dir_all(root.join("archive")).expect("directory");
+        fs::rename(root.join("renamed.md"), root.join("renamed [1] é.md")).expect("rename");
+        fs::rename(root.join("notes"), root.join("archive/notes")).expect("move folder");
+        fs::rename(root.join("hide.md"), root.join(".hide.md")).expect("hide");
+        fs::remove_file(root.join("edited.md")).expect("move");
+        fs::write(
+            root.join("archive/edited.md"),
+            synthetic_note("edited") + "added line\n",
+        )
+        .expect("edit");
+        fs::write(root.join("fresh.md"), "unrelated content\n").expect("note");
+        let mut scheduled = request("Synthetic automatic commit");
+        scheduled.include_new_files = include_new_files;
+
+        let outcome = run(&fixture, scheduled).expect("run");
+
+        assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+        let mut moves: Vec<String> = git_output(
+            root,
+            &[
+                "-c",
+                "core.quotePath=false",
+                "show",
+                "-M",
+                "--name-status",
+                "--format=",
+                "HEAD",
+            ],
+        )
+        .lines()
+        .filter(|line| line.starts_with('R'))
+        .map(|line| line.split_once('\t').expect("status").1.to_string())
+        .collect();
+        moves.sort();
+        assert_eq!(
+            moves,
+            [
+                "edited.md\tarchive/edited.md",
+                "hide.md\t.hide.md",
+                "notes/deep/two.md\tarchive/notes/deep/two.md",
+                "notes/one.md\tarchive/notes/one.md",
+                "renamed.md\trenamed [1] é.md",
+            ]
+        );
+        let left = if include_new_files { "" } else { "?? fresh.md" };
+        assert_eq!(git_output(root, &["status", "--porcelain"]), left);
+    }
+}
+
+#[test]
+fn never_mistakes_a_similar_hidden_file_or_an_excluded_path_for_a_move() {
+    let Some(fixture) = fixture() else {
+        return;
+    };
+    initialized(&fixture);
+    let root = &fixture.vault_root;
+    for path in ["env.example", "kept.md", "secret.md"] {
+        fs::write(root.join(path), synthetic_note(path)).expect("note");
+    }
+    git(root, &["add", "--", "."]);
+    git(root, &["commit", "--message", "Record notes"]);
+    fs::create_dir_all(root.join("private")).expect("directory");
+    fs::remove_file(root.join("env.example")).expect("delete");
+    fs::write(
+        root.join(".env"),
+        synthetic_note("env.example") + "SYNTHETIC=1\n",
+    )
+    .expect("hidden file");
+    fs::rename(root.join("secret.md"), root.join("private/secret.md")).expect("move");
+    let mut scheduled = request("Synthetic automatic commit");
+    scheduled.exclude_patterns = vec!["private".to_string()];
+
+    let outcome = run(&fixture, scheduled).expect("run");
+
+    assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
     assert_eq!(
-        git_output(
-            &fixture.vault_root,
-            &["status", "--porcelain", "--untracked-files=all"]
-        ),
-        "?? beta.md"
+        git_output(root, &["show", "--name-status", "--format=", "HEAD"]),
+        "D\tenv.example\nD\tsecret.md"
+    );
+    assert_eq!(
+        git_output(root, &["status", "--porcelain"]),
+        "?? .env\n?? private/"
+    );
+}
+
+#[test]
+fn commits_and_pushes_when_only_new_notes_exist() {
+    let Some(fixture) = fixture() else {
+        return;
+    };
+    initialized(&fixture);
+    let root = &fixture.vault_root;
+    let remote = fixture
+        .vault_root
+        .parent()
+        .expect("parent")
+        .join("new-notes.git");
+    git(
+        root,
+        &["init", "--bare", &git_cli_path(&remote).to_string_lossy()],
+    );
+    git(
+        root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            &git_cli_path(&remote).to_string_lossy(),
+        ],
+    );
+    git(root, &["push", "--set-upstream", "origin", "main"]);
+    fs::write(root.join("new.md"), "new synthetic\n").expect("note");
+    let mut scheduled = request("Synthetic automatic commit");
+    scheduled.push_after_commit = true;
+    scheduled.include_new_files = true;
+
+    let outcome = run_observed(&fixture, scheduled, &()).expect("run");
+
+    assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+    assert_eq!(
+        outcome.push.expect("push").status,
+        AutomaticPushStatus::Pushed
+    );
+    assert_eq!(
+        git_output(&remote, &["show", "--name-only", "--format=", "main"]),
+        "new.md"
     );
 }
 

@@ -194,6 +194,18 @@ test("every catalog worker requires approval, preserves content, exposes accessi
     await expect(card.locator(":scope > summary")).toContainText("Enabled");
     await setCardOpen(page, card, true);
     await expect(card.getByRole("button", { name: "Disable and remove code", exact: true })).toBeVisible();
+    if (manifest.id === "denote.git") {
+      const option = card.getByRole("checkbox", { name: /^Commit new files automatically/ });
+      const warning = page.getByRole("dialog", { name: "Commit new files automatically?", exact: true });
+      await option.click();
+      await expect(warning).toBeVisible();
+      await auditAccessibility(page, info, "New file commit warning", ".app-dialog[open]");
+      await warning.getByText("Cancel", { exact: true }).click();
+      await expect(option).not.toBeChecked();
+      await option.click();
+      await warning.getByRole("button", { name: "Commit new files", exact: true }).click();
+      await expect(option).toBeChecked();
+    }
     await setCardOpen(page, card, false);
   }
   await settings.getByRole("button", { name: "Done", exact: true }).click();

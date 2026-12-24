@@ -40,8 +40,7 @@ fn catalog() -> PluginCatalogEntry {
             "publisherId": "denote",
             "sourceCommit": "b".repeat(40),
             "trusted": true
-        },
-        "guide": "# Synthetic diagram renderer"
+        }
     }))
     .expect("synthetic catalog")
 }

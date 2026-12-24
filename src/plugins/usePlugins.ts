@@ -68,10 +68,7 @@ import {
   type PluginTaskListContribution,
 } from "./workerRuntime";
 import { emojiPreferenceSettings } from "./emojiPickers";
-import {
-  getPluginAutoUpdateEnabled,
-  savePluginAutoUpdateEnabled,
-} from "../lib/pluginAutoUpdate";
+import { pluginAutoUpdate } from "../lib/booleanPreference";
 
 const MAX_CRASH_RESTARTS = 3;
 const CRASH_WINDOW_MS = 60_000;
@@ -440,11 +437,11 @@ export function usePlugins(
   const developmentLoadRef = useRef<Promise<void> | null>(null);
   const [busyPluginIds, setBusyPluginIds] = useState<Set<string>>(new Set());
   const [autoUpdateEnabled, setAutoUpdateEnabledState] = useState(
-    getPluginAutoUpdateEnabled,
+    pluginAutoUpdate.get,
   );
   const autoUpdateAttemptedRef = useRef(new Set<string>());
   const setAutoUpdateEnabled = useCallback((enabled: boolean) => {
-    savePluginAutoUpdateEnabled(enabled);
+    pluginAutoUpdate.save(enabled);
     setAutoUpdateEnabledState(enabled);
   }, []);
   const runtimeRef = useRef<PluginWorkerRuntime | null>(null);
