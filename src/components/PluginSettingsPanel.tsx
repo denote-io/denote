@@ -1170,7 +1170,7 @@ const COMMIT_NEW_FILES_SETTING: PluginSettingDefinition = {
   type: "boolean",
   title: "Commit new files automatically",
   description:
-    "Add new files to automatic commits, and to the push when that is on. Edits and deletions are always included. Applies right away.",
+    "Add new files to automatic commits, and to the push when that is on. Edits, moves and deletions are always included. Applies right away.",
   default: false,
 };
 

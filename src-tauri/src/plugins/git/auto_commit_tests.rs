@@ -211,6 +211,8 @@ fn stays_local_when_automatic_push_is_disabled() {
             "diff",
             "ls-files",
             "add",
+            "diff",
+            "add",
             "add",
             "commit",
             "rev-parse"
@@ -489,6 +491,112 @@ fn commits_deleted_files_and_folders_with_and_without_new_files() {
         );
         assert_eq!(git_output(root, &["status", "--porcelain"]), "");
     }
+}
+
+/// Several lines, so Git can still recognize the file after a small edit.
+fn synthetic_note(name: &str) -> String {
+    (1..=12)
+        .map(|line| format!("{name} synthetic line {line}\n"))
+        .collect()
+}
+
+#[test]
+fn commits_moved_and_renamed_files_without_adding_other_new_files() {
+    for include_new_files in [false, true] {
+        let Some(fixture) = fixture() else {
+            return;
+        };
+        initialized(&fixture);
+        let root = &fixture.vault_root;
+        fs::create_dir_all(root.join("notes/deep")).expect("directory");
+        for path in ["renamed", "edited", "notes/one", "notes/deep/two", "hide"] {
+            fs::write(root.join(format!("{path}.md")), synthetic_note(path)).expect("note");
+        }
+        git(root, &["add", "--", "."]);
+        git(root, &["commit", "--message", "Record notes"]);
+        fs::create_dir_all(root.join("archive")).expect("directory");
+        fs::rename(root.join("renamed.md"), root.join("renamed [1] é.md")).expect("rename");
+        fs::rename(root.join("notes"), root.join("archive/notes")).expect("move folder");
+        fs::rename(root.join("hide.md"), root.join(".hide.md")).expect("hide");
+        fs::remove_file(root.join("edited.md")).expect("move");
+        fs::write(
+            root.join("archive/edited.md"),
+            synthetic_note("edited") + "added line\n",
+        )
+        .expect("edit");
+        fs::write(root.join("fresh.md"), "unrelated content\n").expect("note");
+        let mut scheduled = request("Synthetic automatic commit");
+        scheduled.include_new_files = include_new_files;
+
+        let outcome = run(&fixture, scheduled).expect("run");
+
+        assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+        let mut moves: Vec<String> = git_output(
+            root,
+            &[
+                "-c",
+                "core.quotePath=false",
+                "show",
+                "-M",
+                "--name-status",
+                "--format=",
+                "HEAD",
+            ],
+        )
+        .lines()
+        .filter(|line| line.starts_with('R'))
+        .map(|line| line.split_once('\t').expect("status").1.to_string())
+        .collect();
+        moves.sort();
+        assert_eq!(
+            moves,
+            [
+                "edited.md\tarchive/edited.md",
+                "hide.md\t.hide.md",
+                "notes/deep/two.md\tarchive/notes/deep/two.md",
+                "notes/one.md\tarchive/notes/one.md",
+                "renamed.md\trenamed [1] é.md",
+            ]
+        );
+        let left = if include_new_files { "" } else { "?? fresh.md" };
+        assert_eq!(git_output(root, &["status", "--porcelain"]), left);
+    }
+}
+
+#[test]
+fn never_mistakes_a_similar_hidden_file_or_an_excluded_path_for_a_move() {
+    let Some(fixture) = fixture() else {
+        return;
+    };
+    initialized(&fixture);
+    let root = &fixture.vault_root;
+    for path in ["env.example", "kept.md", "secret.md"] {
+        fs::write(root.join(path), synthetic_note(path)).expect("note");
+    }
+    git(root, &["add", "--", "."]);
+    git(root, &["commit", "--message", "Record notes"]);
+    fs::create_dir_all(root.join("private")).expect("directory");
+    fs::remove_file(root.join("env.example")).expect("delete");
+    fs::write(
+        root.join(".env"),
+        synthetic_note("env.example") + "SYNTHETIC=1\n",
+    )
+    .expect("hidden file");
+    fs::rename(root.join("secret.md"), root.join("private/secret.md")).expect("move");
+    let mut scheduled = request("Synthetic automatic commit");
+    scheduled.exclude_patterns = vec!["private".to_string()];
+
+    let outcome = run(&fixture, scheduled).expect("run");
+
+    assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+    assert_eq!(
+        git_output(root, &["show", "--name-status", "--format=", "HEAD"]),
+        "D\tenv.example\nD\tsecret.md"
+    );
+    assert_eq!(
+        git_output(root, &["status", "--porcelain"]),
+        "?? .env\n?? private/"
+    );
 }
 
 #[test]

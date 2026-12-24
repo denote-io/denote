@@ -1434,16 +1434,21 @@ practice vault and manual local commits. It never initializes the Welcome vault
 or configures a remote.
 
 Set **Automatic commit interval** above zero to let Denote commit for you on a
-timer. Denote saves your open notes first, then commits the edits and deletions
-that match your include and exclude prefixes.
+timer. Denote saves your open notes first, then commits the edits, moves,
+renames, and deletions that match your include and exclude prefixes.
 
 New files are left for you to commit, and the status bar says when only new files
 are waiting. Turn on **Commit new files automatically** to include them. Denote
 warns you first, because every new file then joins the next commit without a
 review, and automatic push also uploads it. Files that `.gitignore` covers and new
 hidden files such as `.env` are always left out. The option applies right away on
-this device, and **Reset settings** turns it off. While it is off, a note you
-rename or move is committed as a deletion until you commit its new name.
+this device, and **Reset settings** turns it off.
+
+A moved or renamed file does not count as new, even if you edited it a little.
+When Git no longer recognizes it, because you rewrote most of it, or edited it
+between runs in an encrypted vault, the old path is committed as a deletion and
+the new one is treated as a new file. Changing only upper or lower case in a name
+is something Git does not notice on most Macs and Windows PCs.
 
 Denote waits for the next interval when work is already staged, a merge is
 unfinished, the vault is locked, or Denote is busy. When nothing changed, Denote

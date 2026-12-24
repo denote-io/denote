@@ -788,8 +788,8 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   of a running operation. It
   requests no generic network, process, or workspace-write permission. Setting an
   automatic commit interval above zero also enables timed local commits: Denote
-  saves open notes first, then commits edits and deletions that match the
-  configured include and exclude prefixes. New files join only after the user
+  saves open notes first, then commits edits, moves, renames, and deletions
+  that match the configured include and exclude prefixes. New files join only after the user
   turns on **Commit new files automatically** and confirms its warning; ignored
   and hidden ones never do. Denote never contacts a remote unless **Push
   automatic commits** is enabled, skips the run when work is already staged or a

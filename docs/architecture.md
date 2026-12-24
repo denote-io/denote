@@ -565,11 +565,13 @@ transport. It refuses to act when there is no repository or HEAD, when a merge,
 rebase, cherry-pick, revert, sequencer, or conflict is in progress, when anything
 is already staged, when the vault is locked or its encryption sweep fails, and
 when no change matches the configured prefixes. Eligible paths come from NUL-safe
-Git output for changed or deleted tracked files and, only when the user opted in
-through a host-owned option, untracked files that are not ignored. They are
-filtered by normalized prefixes where excludes win, and are staged by name.
-New hidden files and system files are left for an explicit commit. Before staging it snapshots the index bytes and metadata,
-or its safe absence, revalidates HEAD immediately before committing, and
+Git output for changed or deleted tracked files, the new paths of moved files,
+and, only when the user opted in through a host-owned option, other untracked
+files that are not ignored. Moves come from Git's rename detection on a scratch
+copy of the index. Paths are filtered by normalized prefixes where excludes win,
+and are staged by name. New hidden files and system files are left for an
+explicit commit unless they are an exact move. Before staging it snapshots the
+index bytes and metadata, or its safe absence, revalidates HEAD immediately before committing, and
 restores that snapshot exactly whenever staging, the commit, or cancellation
 stops the run. Restoring is conditional on ownership: every index state the run
 produces, the snapshot itself and then each staging batch that lands, is

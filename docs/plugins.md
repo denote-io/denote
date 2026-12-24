@@ -1425,16 +1425,21 @@ during a merge, rebase, cherry-pick, revert, or sequencer, with an unresolved
 conflict, with anything already staged, and when the vault is locked or its
 sweep cannot verify a file. Eligible paths come from NUL-safe Git output for
 changed or deleted tracked files, and for untracked files that no ignore rule
-covers. New files are committed only when the request sets `includeNewFiles`,
-which comes from the host-owned, device-local **Commit new files automatically**
+covers. A moved or renamed file is committed under its new path. Git's own rename
+detection finds it, run against a scratch copy of the index, and the old path must
+be eligible in the same run. Every other new file is committed only when the
+request sets `includeNewFiles`, which comes from the host-owned, device-local **Commit new files automatically**
 option. It is off by default, a plugin cannot set it, and turning it on needs a
 confirmation that explains the publishing risk. With it off, a run that finds
-only new files reports `skipped` and says so. Paths are filtered by normalized prefixes where an empty include list means everything
-and excludes always win. Changes are staged with `git add -u --`, and new files
-by name with `git add --`. A new hidden file or folder, a nested repository,
-`Thumbs.db`, and `desktop.ini` are never added, because an unattended push could
-publish something like `.env`; the user commits those once by hand. The index is snapshotted, bytes and
-metadata or its safe absence, before staging and restored exactly when staging,
+only new files reports `skipped` and says so. Paths are filtered by normalized
+prefixes where an empty include list means everything and excludes always win.
+Changes are staged with `git add -u --`, and new files by name with
+`git add --`. A nested repository is never added. A new hidden file or folder,
+`Thumbs.db`, and `desktop.ini` are added only as an exact, unedited move, because
+an unattended push could publish something like `.env`; the user commits those once
+by hand. In an encrypted vault only an unedited move is recognized, since Git
+cannot compare ciphertext. The index is snapshotted, bytes and metadata or its
+safe absence, before staging and restored exactly when staging,
 the commit, or cancellation stops the run, but only while the index on disk is
 still the one Denote's own staging produced. Each index state Denote writes is
 fingerprinted by digest, size, filesystem identity, and timestamp through a
