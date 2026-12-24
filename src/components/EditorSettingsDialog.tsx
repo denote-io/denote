@@ -80,6 +80,8 @@ interface EditorSettingsDialogProps {
     sourceVersion: number,
     settings: Record<string, unknown>,
   ) => Promise<void>;
+  onReadPluginGuide: (pluginId: string) => Promise<string | null>;
+  onOpenLink: (url: string) => void;
   onInspectPluginTools?: (pluginId: string) => Promise<PluginToolStatus[]>;
   gitSigningActions?: GitSigningActions;
   onPickPluginExecutable?: (
@@ -137,6 +139,8 @@ export function EditorSettingsDialog({
   onClearPluginCredentials,
   onUpdatePluginSettings,
   onImportPluginSettings,
+  onReadPluginGuide,
+  onOpenLink,
   onInspectPluginTools,
   gitSigningActions,
   onPickPluginExecutable,
@@ -546,6 +550,8 @@ export function EditorSettingsDialog({
           onClearCredentials={onClearPluginCredentials}
           onUpdateSettings={onUpdatePluginSettings}
           onImportSettings={onImportPluginSettings}
+          onReadGuide={onReadPluginGuide}
+          onOpenLink={onOpenLink}
           onInspectTools={onInspectPluginTools}
           gitSigningActions={gitSigningActions}
           onPickExecutable={onPickPluginExecutable}

@@ -10929,6 +10929,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       onClearPluginCredentials={pluginController.clearCredentials}
       onUpdatePluginSettings={pluginController.updateSettings}
       onImportPluginSettings={pluginController.importSettings}
+      onReadPluginGuide={api.readPluginGuide}
+      onOpenLink={(url) => void openWebLinksWithPolicy([url], externalDomainPolicy)}
       onInspectPluginTools={api.getPluginToolStatuses}
       gitSigningActions={{
         contextKey: `${workspace?.vaultPath ?? ""}:${activeProject?.id ?? ""}`,

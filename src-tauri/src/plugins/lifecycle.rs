@@ -15,8 +15,9 @@ use super::{
     catalog::{catalog_fingerprint, compatibility_error},
     package::{
         download_artifact, ensure_managed_directory, extract_archive, is_removal_backup_name,
-        metadata_is_link, read_packaged_manifest, reject_symlink, remove_directory_atomically,
-        sha256_file, validate_extracted_package, validate_installed_package, verify_artifact,
+        metadata_is_link, read_package_guide, read_packaged_manifest, reject_symlink,
+        remove_directory_atomically, sha256_file, validate_extracted_package,
+        validate_installed_package, verify_artifact,
     },
     settings::{default_settings, migrate_settings, settings_schema_version},
     types::{
@@ -423,6 +424,27 @@ impl PluginManager {
                 "Plugin entrypoint is not valid UTF-8 for {plugin_id}: {error}"
             ))
         })
+    }
+
+    /// The guide of the installed version, or `None` when no package is on disk.
+    /// It needs no running or enabled plugin, so it also works in safe mode.
+    pub(crate) fn read_guide(&self, plugin_id: &str) -> AppResult<Option<String>> {
+        let catalog = self.catalog_entry(plugin_id)?;
+        #[cfg(debug_assertions)]
+        if let Some(development) = self.development_plugins()?.get(plugin_id) {
+            return Ok(Some(development.guide.clone()));
+        }
+        // An update that is being prepared does not change the installed version.
+        let installed = self.state()?.installed_manifests.get(plugin_id).cloned();
+        let manifest = installed.unwrap_or(catalog.manifest);
+        let install_dir = self.install_dir_for_manifest(&manifest);
+        if !path_entry_exists(&install_dir)? {
+            return Ok(None);
+        }
+        reject_symlink(&self.plugin_root(plugin_id))?;
+        reject_symlink(&install_dir)?;
+        validate_installed_package(&manifest, &install_dir)?;
+        read_package_guide(&manifest, &install_dir).map(Some)
     }
 
     pub(crate) fn read_diagram_renderer(&self, plugin_id: &str) -> AppResult<String> {

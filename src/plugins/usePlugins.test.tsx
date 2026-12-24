@@ -1,11 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import catalogJson from "../../plugins/catalog.json";
-import {
-  assertValidPluginCatalogEntry,
-  type PluginProjectContext,
-  type PluginEmojiPreferences,
-} from "@denote/plugin-sdk";
+import type { PluginProjectContext, PluginEmojiPreferences } from "@denote/plugin-sdk";
+import { assertValidPluginCatalogEntry } from "../lib/pluginCatalog";
 import type { PluginEmojiPickerContribution } from "./emojiPickers";
 import type {
   PluginCalendarContribution,

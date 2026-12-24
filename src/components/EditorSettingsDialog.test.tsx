@@ -25,6 +25,8 @@ const pluginProps = {
   onClearPluginCredentials: vi.fn(),
   onUpdatePluginSettings: vi.fn(),
   onImportPluginSettings: vi.fn(),
+  onReadPluginGuide: vi.fn().mockResolvedValue(null),
+  onOpenLink: vi.fn(),
   onPluginError: vi.fn(),
 };
 

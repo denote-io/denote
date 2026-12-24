@@ -89,7 +89,7 @@ const plugins: PluginView[] = [stylingManifest, commentsManifest, slidesManifest
     catalog: { manifest, artifact: {
       url: `https://github.com/mbianchidev/denote/releases/download/v0.11.0/${manifest.id}-${manifest.version}.tgz`,
       sha256: "a".repeat(64), sizeBytes: 100,
-    }, provenance: { publisherId: "denote", sourceCommit: "a".repeat(40), trusted: true }, guide: "# Synthetic guide" },
+    }, provenance: { publisherId: "denote", sourceCommit: "a".repeat(40), trusted: true } },
     enabled: true, status: "enabled", error: null, approvedPermissions: manifest.permissions,
     settings: {}, hasCredentials: false, previouslyApproved: true,
   };

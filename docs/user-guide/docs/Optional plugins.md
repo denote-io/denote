@@ -2,8 +2,10 @@
 
 Denote keeps the core editor small. Plugin code is not bundled, downloaded, or
 run by default. Open **Settings → Plugins** to browse the catalog. You can search, filter by
-category or enabled state, inspect permissions, and read each guide before
-enabling anything.
+category or enabled state, and inspect permissions before enabling anything. Each
+plugin brings its own guide, so an installed plugin shows it in Denote, also
+offline. For a plugin that isn't installed, **Read the guide on GitHub** opens it
+in your browser.
 
 Each plugin starts as a compact row showing only its name and current status.
 Sidebar tools have recognizable activity-rail icons: a terminal prompt for
@@ -129,7 +131,7 @@ Approved package settings and enablement are retained; safe mode does not turn
 plugins off permanently. Normal integrity recovery and temporary development
 archive cleanup still apply.
 
-You can inspect guides, disable and remove code, or explicitly clear plugin data
+You can read the guides of installed plugins, disable and remove code, or explicitly clear plugin data
 and credentials. Timer-stop metadata is still recorded when disabling a timer
 plugin. Restart without the flag to restore normally enabled plugins. The flag
 applies only to a new process, not an already-running Denote instance.

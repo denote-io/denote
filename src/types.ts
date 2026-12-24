@@ -1,10 +1,10 @@
 import type { FindQuery } from "./lib/replace";
 import type { MarkdownViewMode } from "./lib/markdownView";
 import type { PdfViewState } from "./lib/pdf";
+import type { PluginCatalogEntry } from "./lib/pluginCatalog";
 import type { SourceLanguageOverride } from "./lib/syntaxLanguages";
 import type {
   PluginBundle,
-  PluginCatalogEntry,
   PluginSourceControlDiffFile,
   PluginSourceControlDiffSource,
   PluginGitCloneVaultResult,

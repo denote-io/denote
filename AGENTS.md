@@ -120,7 +120,7 @@ npm run check:plugins
 npm run check:plugin-downloads
 ```
 
-`update:plugin` downloads the release asset, reads its manifest and guide,
+`update:plugin` downloads the release asset, reads its manifest, checks its guide,
 records its URL, size, SHA-256, and tag commit, and atomically rewrites only
 that catalog entry. It refuses different bytes for a version already in the
 catalog. Review `plugins/bundles.json` before committing. `check:plugins` type

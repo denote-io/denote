@@ -59,8 +59,7 @@ fn catalog() -> PluginCatalogEntry {
             "sha256": "a".repeat(64),
             "sizeBytes": 1
         },
-        "provenance": { "publisherId": "denote", "sourceCommit": "b".repeat(40), "trusted": true },
-        "guide": "# Synthetic emoji picker"
+        "provenance": { "publisherId": "denote", "sourceCommit": "b".repeat(40), "trusted": true }
     }))
     .expect("synthetic catalog")
 }

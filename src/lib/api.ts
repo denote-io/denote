@@ -515,6 +515,9 @@ export const api = {
     }),
   readPluginEntrypoint: (pluginId: string) =>
     invoke<string>("read_plugin_entrypoint", { pluginId }),
+  /** The installed package's guide, or null when no package is on disk. */
+  readPluginGuide: (pluginId: string) =>
+    invoke<string | null>("read_plugin_guide", { pluginId }),
   readPluginDiagramRenderer: (pluginId: string) =>
     invoke<string>("read_plugin_diagram_renderer", { pluginId }),
   exportDiagramSvg: (suggestedName: string, svg: string) =>

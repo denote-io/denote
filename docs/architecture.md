@@ -403,7 +403,9 @@ Plugin implementations live in their own repositories, `denote-io/denote-<name>`
 for plugin ID `denote.<name>`, separate from the editor and from every other
 plugin. Each repository owns its implementation, manifest, guide, tests,
 releases, and release history. This repository keeps only the shared discovery
-metadata in `plugins/catalog.json` and `plugins/bundles.json`. The public,
+metadata in `plugins/catalog.json` and `plugins/bundles.json`. Guides are not part
+of it: `PluginManager` reads an installed plugin's guide from its package without
+starting the plugin, and the renderer shows it as restricted Markdown. The public,
 versioned contract lives in the
 [plugin SDK](https://github.com/denote-io/denote-plugin-sdk). `src/plugins/usePlugins.ts` is the
 renderer-side orchestrator that drives the lifecycle against that contract;

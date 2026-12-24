@@ -459,9 +459,11 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   assets downloaded only after explicit installation.
 - Each plugin's source, manifest, guide, tests, and releases live in its own
   `denote-io/denote-<name>` repository; Denote's repository keeps only the
-  catalog and bundle metadata. Plugin `.tgz` files are immutable release assets
-  of those repositories and never enter commits, Tauri resources, or
-  installers.
+  catalog and bundle metadata. An installed plugin shows the guide from its own
+  package. Before installation, Denote shows the description and permissions and
+  links to the guide at the pinned release tag. Plugin `.tgz` files are
+  immutable release assets of those repositories and never enter commits, Tauri
+  resources, or installers.
 - Approved plugins may request the additive API version 1 `project-context`
   capability. It exposes only a stable opaque project ID, a vault-relative root,
   and context-change events, never an absolute path or editor implementation.

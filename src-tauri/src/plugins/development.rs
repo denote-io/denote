@@ -9,13 +9,11 @@ use super::{
     DevelopmentPluginPackage, PluginManager,
     catalog::validate_development_catalog_entry,
     package::{
-        ensure_managed_directory, extract_archive, metadata_is_link, read_packaged_manifest,
-        validate_extracted_package, validate_relative_path,
+        ensure_managed_directory, extract_archive, metadata_is_link, read_package_guide,
+        read_packaged_manifest, validate_extracted_package, validate_relative_path,
     },
     types::{MAX_PLUGIN_PACKAGE_BYTES, PluginArtifact, PluginCatalogEntry, PluginProvenance},
 };
-
-const MAX_DEVELOPMENT_GUIDE_BYTES: u64 = 1024 * 1024;
 
 impl PluginManager {
     pub(crate) fn load_development_archive(&self, archive_path: &Path) -> AppResult<String> {
@@ -58,11 +56,7 @@ impl PluginManager {
             validate_relative_path(&manifest.entrypoint)?;
             validate_relative_path(&manifest.documentation)?;
             validate_relative_path(&manifest.icon)?;
-            let guide = read_package_text(
-                &staging.join(&manifest.documentation),
-                MAX_DEVELOPMENT_GUIDE_BYTES,
-                "guide",
-            )?;
+            let guide = read_package_guide(&manifest, &staging)?;
             require_regular_package_file(&staging.join(&manifest.icon), "icon")?;
             let digest = hex::encode(Sha256::digest(&bytes));
             let catalog = PluginCatalogEntry {
@@ -80,7 +74,6 @@ impl PluginManager {
                     trusted: false,
                 },
                 revoked: None,
-                guide,
                 manifest,
             };
             validate_development_catalog_entry(&catalog)?;
@@ -111,7 +104,11 @@ impl PluginManager {
             })?;
             self.development_plugins()?.insert(
                 plugin_id.clone(),
-                DevelopmentPluginPackage { catalog, bytes },
+                DevelopmentPluginPackage {
+                    catalog,
+                    bytes,
+                    guide,
+                },
             );
             Ok(plugin_id)
         })();
@@ -128,24 +125,6 @@ impl PluginManager {
         }
         result
     }
-}
-
-fn read_package_text(path: &Path, limit: u64, label: &str) -> AppResult<String> {
-    let metadata = fs::symlink_metadata(path)?;
-    if metadata_is_link(&metadata) || !metadata.is_file() || metadata.len() > limit {
-        return Err(AppError::Plugin(format!(
-            "Development plugin {label} is missing, unsafe, or too large"
-        )));
-    }
-    let mut bytes = Vec::with_capacity(metadata.len() as usize);
-    fs::File::open(path)?
-        .take(limit + 1)
-        .read_to_end(&mut bytes)?;
-    String::from_utf8(bytes).map_err(|error| {
-        AppError::Plugin(format!(
-            "Development plugin {label} is not valid UTF-8: {error}"
-        ))
-    })
 }
 
 fn require_regular_package_file(path: &Path, label: &str) -> AppResult<()> {

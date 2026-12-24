@@ -90,6 +90,7 @@ struct PluginManagerInner {
 struct DevelopmentPluginPackage {
     catalog: PluginCatalogEntry,
     bytes: Vec<u8>,
+    guide: String,
 }
 
 impl Drop for PluginManagerInner {

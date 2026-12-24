@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
-import { assertValidPluginCatalogEntry } from "@denote/plugin-sdk";
+import { assertValidPluginCatalogEntry } from "../src/lib/pluginCatalog";
 import catalogJson from "../plugins/catalog.json" with { type: "json" };
 import type { PluginView } from "../src/types";
 import { THEME_STORAGE_KEY } from "../src/lib/theme";

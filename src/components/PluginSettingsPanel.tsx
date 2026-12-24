@@ -25,7 +25,7 @@ import type {
 } from "../types";
 import { systemPathForDisplay } from "../lib/systemPath";
 import { GitSigningSettings, type GitSigningActions } from "./GitSigningSettings";
-import { PluginGuide } from "./PluginGuide";
+import { InstalledPluginGuide } from "./PluginGuide";
 
 const CATEGORY_LABELS: Record<PluginCategory, string> = {
   code: "Code",
@@ -111,6 +111,9 @@ interface PluginSettingsPanelProps {
     sourceVersion: number,
     settings: Record<string, unknown>,
   ) => Promise<void>;
+  /** Reads the guide of the package on disk, or null when there is none. */
+  onReadGuide: (pluginId: string) => Promise<string | null>;
+  onOpenLink: (url: string) => void;
   onInspectTools?: (pluginId: string) => Promise<PluginToolStatus[]>;
   onPickExecutable?: (tool: "git" | "github-cli") => Promise<string | null>;
   gitSigningActions?: GitSigningActions;
@@ -138,6 +141,8 @@ export function PluginSettingsPanel({
   onClearCredentials,
   onUpdateSettings,
   onImportSettings,
+  onReadGuide,
+  onOpenLink,
   onInspectTools = async () => [],
   onPickExecutable = async () => null,
   gitSigningActions,
@@ -162,6 +167,9 @@ export function PluginSettingsPanel({
     new Set(),
   );
   const [settingsJson, setSettingsJson] = useState<Record<string, string>>({});
+  const [openGuideIds, setOpenGuideIds] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
   const [toolStatuses, setToolStatuses] = useState<
     Record<string, PluginToolStatus[]>
   >({});
@@ -258,7 +266,7 @@ export function PluginSettingsPanel({
           manifest.description,
           manifest.id,
           manifest.publisher.name,
-          plugin.catalog.guide,
+          CATEGORY_LABELS[pluginCategory],
         ]
           .join(" ")
           .toLocaleLowerCase()
@@ -600,6 +608,13 @@ export function PluginSettingsPanel({
                         <details
                           className="plugin-card__details"
                           open={Boolean(plugin.error) ? true : undefined}
+                          onToggle={(event) => {
+                            if (event.currentTarget.open) {
+                              setOpenGuideIds((current) =>
+                                new Set(current).add(pluginId),
+                              );
+                            }
+                          }}
                         >
                           <summary>Permissions and guide</summary>
                           <div className="plugin-card__details-body">
@@ -622,7 +637,13 @@ export function PluginSettingsPanel({
                                 <p>No additional permissions.</p>
                               )}
                             </section>
-                            <PluginGuide guide={plugin.catalog.guide} />
+                            {openGuideIds.has(pluginId) ? (
+                              <InstalledPluginGuide
+                                plugin={plugin}
+                                onRead={onReadGuide}
+                                onOpenLink={onOpenLink}
+                              />
+                            ) : null}
                           </div>
                         </details>
 

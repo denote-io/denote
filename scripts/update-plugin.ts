@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parsePluginManifest, type PluginCatalogEntry } from "@denote/plugin-sdk";
+import { parsePluginManifest } from "@denote/plugin-sdk";
+import type { PluginCatalogEntry } from "../src/lib/pluginCatalog";
 import { readCatalog, writeCatalog } from "./plugin-catalog";
 import {
   downloadArtifact, pluginReleaseUrl, pluginRepository, readPluginArchive, verifyArchiveMetadata,
@@ -27,7 +28,7 @@ export function releaseCommit(pluginId: string, version: string): string {
 
 /**
  * Builds the catalog entry for a published plugin release: the archive's own
- * manifest and guide, its exact size and SHA-256 digest, and the tagged commit.
+ * manifest, its exact size and SHA-256 digest, and the tagged commit.
  */
 export async function releaseCatalogEntry(
   pluginId: string, version: string, sourceCommit = releaseCommit(pluginId, version),
@@ -41,13 +42,10 @@ export async function releaseCatalogEntry(
   if (manifest.id !== pluginId || manifest.version !== version) {
     throw new Error(`The v${version} archive declares ${manifest.id}@${manifest.version}.`);
   }
-  const guide = files.get(manifest.documentation)?.toString("utf8").replace(/\r\n/g, "\n");
-  if (guide === undefined) throw new Error(`${pluginId} ${version} archive is missing ${manifest.documentation}.`);
   const entry: PluginCatalogEntry = {
     manifest,
     artifact: { url, sha256: createHash("sha256").update(bytes).digest("hex"), sizeBytes: bytes.length },
     provenance: { publisherId: "denote", sourceCommit, trusted: true },
-    guide,
   };
   verifyArchiveMetadata(entry, files);
   return entry;

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { assertValidPluginCatalogEntry, checkPluginCompatibility } from "@denote/plugin-sdk";
+import { checkPluginCompatibility } from "@denote/plugin-sdk";
+import { assertValidPluginCatalogEntry } from "../src/lib/pluginCatalog";
 import catalogJson from "../plugins/catalog.json";
 
 // Catalog plugins with a minimum Denote version after 1.0.0. Every other plugin

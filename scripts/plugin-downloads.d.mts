@@ -1,4 +1,4 @@
-import type { PluginCatalogEntry } from "@denote/plugin-sdk";
+import type { PluginCatalogEntry } from "../src/lib/pluginCatalog";
 
 export const PLUGIN_ORGANIZATION: string;
 export const MAX_PLUGIN_PACKAGE_BYTES: number;

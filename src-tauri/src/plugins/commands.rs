@@ -167,6 +167,15 @@ pub async fn read_plugin_entrypoint(
 }
 
 #[tauri::command]
+pub async fn read_plugin_guide(
+    state: State<'_, PluginManager>,
+    plugin_id: String,
+) -> AppResult<Option<String>> {
+    let manager = state.inner().clone();
+    run_blocking(move || manager.read_guide(&plugin_id)).await
+}
+
+#[tauri::command]
 pub async fn read_plugin_diagram_renderer(
     state: State<'_, PluginManager>,
     plugin_id: String,

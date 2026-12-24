@@ -7997,6 +7997,10 @@ kbd {
   gap: 8px;
 }
 
+.plugin-guide__open {
+  justify-self: start;
+}
+
 .plugin-guide__section {
   display: grid;
   gap: 4px;

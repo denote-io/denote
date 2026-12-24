@@ -132,12 +132,26 @@ permissions automatically.
 The Settings dialog contains the searchable, category-grouped plugin manager.
 It shows catalog metadata, requested permissions, status, in-app guides,
 declarative settings, enable/disable controls, and explicit data or credential
-cleanup. Each catalog entry is a native disclosure, collapsed by default to its
+cleanup. Search matches a plugin's name, description, ID, publisher, and
+category. Each catalog entry is a native disclosure, collapsed by default to its
 name and current status; opening it reveals the remaining information and
 actions, while entries with errors open automatically. Permissions must be
 approved before download. Structured permission objects are persisted and
 compared with the current manifest, so any permission change requires approval
 again.
+
+A guide belongs to its plugin's package, and the catalog holds no copy of it.
+Opening **Permissions and guide** calls the native `read_plugin_guide` command,
+which reads the manifest's `documentation` file from the package on disk. That is
+always the installed version's guide, also offline, in safe mode, and while an
+update is available. It never starts the plugin. A local development archive shows
+its own guide before it is enabled. A guide that is missing, larger than 1 MiB,
+not UTF-8, or a link shows an error in its place, and the plugin keeps working.
+Without a package on disk, which includes disabled plugins, the panel offers
+**Read the guide on GitHub** instead: the guide in the plugin's repository at the
+release tag that the catalog pins, opened through the external-link review.
+Denote itself makes no request for it.
+
 Guides are parsed as data into a fixed host-rendered Markdown subset. Headings,
 paragraphs, lists, emphasis, inline/fenced code, quotes, and separators are
 supported; raw HTML is shown as code and links are non-navigating labels.
@@ -1494,7 +1508,7 @@ The initial catalog is first-party only. A plugin artifact is publishable when:
   repository's **Release** workflow and published as `<plugin-id>-<version>.tgz`
   under its `v<version>` release, with no archive committed to Git;
 - its catalog entry records that release URL, the archive's byte size, SHA-256
-  digest, manifest, and guide, and the source commit;
+  digest, and manifest, and the source commit;
 - requested permissions are minimal and accurately explained in the guide;
 - accessibility, privacy, failure, disablement, and data-cleanup behavior are
   reviewed by a Denote maintainer.
@@ -1626,7 +1640,7 @@ repository's `releases.json` keeps the history of versions published from
 To publish a version, bump `plugin.json` and `package.json` in the plugin
 repository, merge with CI passing, and run its **Release** workflow. Then run
 `npm run update:plugin -- <plugin-id> <version>` in Denote. It resolves the
-release tag commit, downloads the asset, reads its manifest and guide, and
+release tag commit, downloads the asset, reads its manifest, checks its guide, and
 atomically rewrites only that plugin's catalog entry with the URL, size,
 SHA-256 digest, and tag commit. It refuses different bytes for a version
 already in the catalog. Updating `denote.git` cannot rewrite `denote.reference`
@@ -1634,13 +1648,15 @@ or another plugin. Review `plugins/bundles.json`, then run `check:plugins` and
 `check:plugin-downloads`.
 
 `check:plugins` type checks Denote's `scripts/*.ts` and validates the catalog
-offline: the SDK schema, the trusted Denote publisher, a manifest repository of
+offline: the SDK schema without its `guide` field, the trusted Denote publisher,
+a manifest repository of
 `https://github.com/mbianchidev/denote`, `https://github.com/denote-io/denote`,
 or the plugin's own repository, the exact plugin repository release URL, and a
 40-character source commit. It also validates `plugins/bundles.json` and
 rejects a `src/` import of any `@denote/plugin-*` package other than the SDK.
 `check:plugin-downloads` downloads every catalog archive and verifies its size,
-SHA-256 digest, manifest, and guide against the catalog. `fetch:plugins`
+SHA-256 digest, and manifest against the catalog, and that its guide is complete:
+UTF-8, at most 1 MiB, and with every required section. `fetch:plugins`
 applies the same verification and stages each archive as
 `.plugin-artifacts/<plugin-id>-<version>.tgz`, with its files under
 `.plugin-artifacts/<plugin-id>/`, for tests, benchmarks, and the staged native

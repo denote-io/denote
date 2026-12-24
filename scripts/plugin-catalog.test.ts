@@ -5,12 +5,14 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { create } from "tar";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PluginCatalogEntry } from "@denote/plugin-sdk";
+import type { PluginCatalogEntry } from "../src/lib/pluginCatalog";
+import { PLUGIN_GUIDE_SECTIONS } from "@denote/plugin-sdk";
 import catalogJson from "../plugins/catalog.json";
 import { catalogErrors, editorImportErrors } from "./plugin-catalog";
 import { applyCatalogEntry, releaseCatalogEntry } from "./update-plugin";
 
 const catalog = catalogJson as PluginCatalogEntry[];
+const GUIDE = PLUGIN_GUIDE_SECTIONS.map((section) => `## ${section}\n\nSynthetic text.\n`).join("\n");
 const temporary: string[] = [];
 
 afterEach(() => {
@@ -25,6 +27,10 @@ function clone(): PluginCatalogEntry {
 describe("plugin catalog", () => {
   it("accepts the embedded catalog", () => {
     expect(catalogErrors(catalog)).toEqual([]);
+  });
+
+  it("keeps guide text out of the catalog", () => {
+    expect(catalogErrors([{ ...clone(), guide: GUIDE }]).join()).toContain("guide belongs in the plugin package");
   });
 
   it("requires each plugin's own repository release asset", () => {
@@ -75,7 +81,7 @@ describe("plugin catalog updates", () => {
     temporary.push(root);
     const files: Record<string, string> = {
       [entry.manifest.entrypoint]: "export default {};\n",
-      [entry.manifest.documentation]: entry.guide,
+      [entry.manifest.documentation]: GUIDE,
       "plugin.json": JSON.stringify(entry.manifest),
     };
     for (const [path, content] of Object.entries(files)) {
@@ -86,7 +92,7 @@ describe("plugin catalog updates", () => {
     return readFileSync(join(root, "release.tgz"));
   }
 
-  it("records a release archive's manifest, guide, digest, and tag commit", async () => {
+  it("records a release archive's manifest, digest, and tag commit", async () => {
     const current = clone();
     const next = structuredClone(current);
     next.manifest.version = "9.0.0";
@@ -109,7 +115,6 @@ describe("plugin catalog updates", () => {
         sizeBytes: bytes.length,
       },
       provenance: { publisherId: "denote", sourceCommit: "c".repeat(40), trusted: true },
-      guide: next.guide,
     });
     const updated = applyCatalogEntry(catalog, entry);
     expect(updated.map((item) => item.manifest.id)).toEqual(catalog.map((item) => item.manifest.id));

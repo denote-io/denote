@@ -7,10 +7,10 @@ import type {
   PluginActivationContext,
   PluginCapabilities,
   PluginCapability,
-  PluginCatalogEntry,
   PluginDisposable,
   PluginManifest,
 } from "@denote/plugin-sdk";
+import type { PluginCatalogEntry } from "../lib/pluginCatalog";
 import { verifyPluginDownloads } from "../../scripts/plugin-downloads.mjs";
 
 // jsdom replaces the global URL, so resolve from the module path instead.
