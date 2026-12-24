@@ -33,6 +33,7 @@ fn request(message: &str) -> AutomaticCommitRequest {
         author_name: None,
         author_email: None,
         push_after_commit: false,
+        include_new_files: false,
     }
 }
 
@@ -191,6 +192,7 @@ fn stays_local_when_automatic_push_is_disabled() {
         author_name: Some("Synthetic Author".to_string()),
         author_email: Some("synthetic@example.invalid".to_string()),
         push_after_commit: false,
+        include_new_files: false,
     })
     .expect("validate");
 
@@ -313,6 +315,7 @@ fn refuses_a_half_configured_identity_and_unsafe_prefixes() {
             author_name: None,
             author_email: None,
             push_after_commit: false,
+            include_new_files: false,
         }
     );
 }
@@ -411,6 +414,7 @@ fn commits_changed_and_new_files_but_leaves_hidden_ignored_and_excluded_ones() {
     fs::write(root.join(".git/info/exclude"), "ignored.md\n").expect("exclude");
     let mut scheduled = request("Synthetic automatic commit");
     scheduled.exclude_patterns = vec!["private".to_string()];
+    scheduled.include_new_files = true;
 
     let outcome = run(&fixture, scheduled).expect("run");
 
@@ -431,6 +435,60 @@ fn commits_changed_and_new_files_but_leaves_hidden_ignored_and_excluded_ones() {
         git_output(root, &["status", "--porcelain", "--untracked-files=all"]),
         "?? .env\n?? Thumbs.db\n?? notes/.hidden/note.md\n?? private/note.md"
     );
+}
+
+#[test]
+fn leaves_new_files_alone_and_says_so_unless_the_user_opted_in() {
+    let Some(fixture) = fixture() else {
+        return;
+    };
+    initialized(&fixture);
+    let root = &fixture.vault_root;
+    fs::write(root.join("new.md"), "new synthetic\n").expect("note");
+
+    let outcome = run(&fixture, request("Synthetic automatic commit")).expect("run");
+    assert_eq!(outcome.status, AutomaticCommitStatus::Skipped);
+    assert!(outcome.message.contains("Only new files are waiting"));
+
+    fs::write(root.join("alpha.md"), "second synthetic line\n").expect("note");
+    let outcome = run(&fixture, request("Synthetic automatic commit")).expect("run");
+    assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+    assert_eq!(
+        git_output(root, &["show", "--name-only", "--format=", "HEAD"]),
+        "alpha.md"
+    );
+    assert_eq!(git_output(root, &["status", "--porcelain"]), "?? new.md");
+}
+
+#[test]
+fn commits_deleted_files_and_folders_with_and_without_new_files() {
+    for include_new_files in [false, true] {
+        let Some(fixture) = fixture() else {
+            return;
+        };
+        initialized(&fixture);
+        let root = &fixture.vault_root;
+        fs::create_dir_all(root.join("notes/deep")).expect("directory");
+        for path in ["notes/one.md", "notes/deep/two.md", ".hidden.md"] {
+            fs::write(root.join(path), "synthetic\n").expect("note");
+        }
+        git(root, &["add", "--", "notes", ".hidden.md"]);
+        git(root, &["commit", "--message", "Record notes"]);
+        fs::remove_dir_all(root.join("notes")).expect("delete folder");
+        fs::remove_file(root.join("alpha.md")).expect("delete note");
+        fs::remove_file(root.join(".hidden.md")).expect("delete hidden note");
+        let mut scheduled = request("Synthetic automatic commit");
+        scheduled.include_new_files = include_new_files;
+
+        let outcome = run(&fixture, scheduled).expect("run");
+
+        assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+        assert_eq!(
+            git_output(root, &["show", "--name-status", "--format=", "HEAD"]),
+            "D\t.hidden.md\nD\talpha.md\nD\tnotes/deep/two.md\nD\tnotes/one.md"
+        );
+        assert_eq!(git_output(root, &["status", "--porcelain"]), "");
+    }
 }
 
 #[test]
@@ -462,6 +520,7 @@ fn commits_and_pushes_when_only_new_notes_exist() {
     fs::write(root.join("new.md"), "new synthetic\n").expect("note");
     let mut scheduled = request("Synthetic automatic commit");
     scheduled.push_after_commit = true;
+    scheduled.include_new_files = true;
 
     let outcome = run_observed(&fixture, scheduled, &()).expect("run");
 

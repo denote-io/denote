@@ -38,6 +38,8 @@ function props(overrides: Partial<Parameters<typeof PluginSettingsPanel>[0]> = {
     onUpdateAll: vi.fn().mockResolvedValue(undefined),
     autoUpdateEnabled: false,
     onSetAutoUpdateEnabled: vi.fn(),
+    gitCommitNewFiles: false,
+    onSetGitCommitNewFiles: vi.fn(),
     onClearData: vi.fn().mockResolvedValue(undefined),
     onClearCredentials: vi.fn().mockResolvedValue(undefined),
     onUpdateSettings: vi.fn().mockResolvedValue(undefined),

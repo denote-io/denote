@@ -368,6 +368,7 @@ export interface PluginAutomaticCommitRequest {
   authorName: string | null;
   authorEmail: string | null;
   pushAfterCommit: boolean;
+  includeNewFiles: boolean;
 }
 
 export type PluginAutomaticCommitStatus =

@@ -68,6 +68,8 @@ interface EditorSettingsDialogProps {
   onUpdateAllPlugins: () => Promise<void>;
   pluginAutoUpdateEnabled: boolean;
   onSetPluginAutoUpdateEnabled: (enabled: boolean) => void;
+  gitCommitNewFiles: boolean;
+  onSetGitCommitNewFiles: (enabled: boolean) => void;
   onLoadDevelopmentPlugin?: () => Promise<void>;
   onClearPluginData: (pluginId: string) => Promise<void>;
   onClearPluginCredentials: (pluginId: string) => Promise<void>;
@@ -134,6 +136,8 @@ export function EditorSettingsDialog({
   onUpdateAllPlugins,
   pluginAutoUpdateEnabled,
   onSetPluginAutoUpdateEnabled,
+  gitCommitNewFiles,
+  onSetGitCommitNewFiles,
   onLoadDevelopmentPlugin = async () => {},
   onClearPluginData,
   onClearPluginCredentials,
@@ -545,6 +549,8 @@ export function EditorSettingsDialog({
           onUpdateAll={onUpdateAllPlugins}
           autoUpdateEnabled={pluginAutoUpdateEnabled}
           onSetAutoUpdateEnabled={onSetPluginAutoUpdateEnabled}
+          gitCommitNewFiles={gitCommitNewFiles}
+          onSetGitCommitNewFiles={onSetGitCommitNewFiles}
           onLoadDevelopment={onLoadDevelopmentPlugin}
           onClearData={onClearPluginData}
           onClearCredentials={onClearPluginCredentials}

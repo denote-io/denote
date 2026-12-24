@@ -99,6 +99,9 @@ interface PluginSettingsPanelProps {
   onUpdateAll: () => Promise<void>;
   autoUpdateEnabled: boolean;
   onSetAutoUpdateEnabled: (enabled: boolean) => void;
+  /** Host-owned Git option, so it applies at once instead of on Save settings. */
+  gitCommitNewFiles: boolean;
+  onSetGitCommitNewFiles: (enabled: boolean) => void;
   onLoadDevelopment?: () => Promise<void>;
   onClearData: (pluginId: string) => Promise<void>;
   onClearCredentials: (pluginId: string) => Promise<void>;
@@ -136,6 +139,8 @@ export function PluginSettingsPanel({
   onUpdateAll,
   autoUpdateEnabled,
   onSetAutoUpdateEnabled,
+  gitCommitNewFiles,
+  onSetGitCommitNewFiles,
   onLoadDevelopment = async () => {},
   onClearData,
   onClearCredentials,
@@ -688,6 +693,16 @@ export function PluginSettingsPanel({
                               ) : null,
                           )}
                           {pluginId === "denote.git" ? (
+                            <PluginSetting
+                              id="denote.git-commit-new-files"
+                              definition={COMMIT_NEW_FILES_SETTING}
+                              value={gitCommitNewFiles}
+                              onChange={(value) =>
+                                onSetGitCommitNewFiles(value === true)
+                              }
+                            />
+                          ) : null}
+                          {pluginId === "denote.git" ? (
                             <ExecutableSettings
                               definitions={settingDefinitions}
                               draft={draft}
@@ -739,6 +754,9 @@ export function PluginSettingsPanel({
                                 const defaults = settingDefaults(settingDefinitions);
                                 void onUpdateSettings(pluginId, defaults)
                                   .then(() => {
+                                    if (pluginId === "denote.git") {
+                                      onSetGitCommitNewFiles(false);
+                                    }
                                     setDrafts((current) => ({
                                       ...current,
                                       [pluginId]: defaults,
@@ -1147,6 +1165,14 @@ function CodeToolingRecommendations({
     </section>
   );
 }
+
+const COMMIT_NEW_FILES_SETTING: PluginSettingDefinition = {
+  type: "boolean",
+  title: "Commit new files automatically",
+  description:
+    "Add new files to automatic commits, and to the push when that is on. Edits and deletions are always included. Applies right away.",
+  default: false,
+};
 
 const EXECUTABLE_SETTING_KEYS = new Set([
   "gitExecutableMode",

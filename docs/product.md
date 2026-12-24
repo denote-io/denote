@@ -788,13 +788,13 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   of a running operation. It
   requests no generic network, process, or workspace-write permission. Setting an
   automatic commit interval above zero also enables timed local commits: Denote
-  saves open notes first, then commits changed and new files that match the
-  configured include and exclude prefixes, leaves out ignored files and new
-  hidden files, never contacts a remote unless **Push automatic commits** is
-  enabled, skips the run when work is already staged or a merge is unfinished,
-  creates no commit and
-  shows no status when nothing changed, and leaves the index
-  exactly as it was whenever a run does not finish. The opt-in push uses the
+  saves open notes first, then commits edits and deletions that match the
+  configured include and exclude prefixes. New files join only after the user
+  turns on **Commit new files automatically** and confirms its warning; ignored
+  and hidden ones never do. Denote never contacts a remote unless **Push
+  automatic commits** is enabled, skips the run when work is already staged or a
+  merge is unfinished, creates no commit and shows no status when nothing
+  changed, and leaves the index exactly as it was whenever a run does not finish. The opt-in push uses the
   same interval, requires its own approved permission, runs only after a new
   automatic commit, and pushes the current branch to its existing upstream
   without creating one or force-pushing. Its default message is

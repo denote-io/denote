@@ -1424,8 +1424,12 @@ It refuses to act without a repository or a commit on `HEAD`,
 during a merge, rebase, cherry-pick, revert, or sequencer, with an unresolved
 conflict, with anything already staged, and when the vault is locked or its
 sweep cannot verify a file. Eligible paths come from NUL-safe Git output for
-changed tracked files and for untracked files that no ignore rule covers. They
-are filtered by normalized prefixes where an empty include list means everything
+changed or deleted tracked files, and for untracked files that no ignore rule
+covers. New files are committed only when the request sets `includeNewFiles`,
+which comes from the host-owned, device-local **Commit new files automatically**
+option. It is off by default, a plugin cannot set it, and turning it on needs a
+confirmation that explains the publishing risk. With it off, a run that finds
+only new files reports `skipped` and says so. Paths are filtered by normalized prefixes where an empty include list means everything
 and excludes always win. Changes are staged with `git add -u --`, and new files
 by name with `git add --`. A new hidden file or folder, a nested repository,
 `Thumbs.db`, and `desktop.ini` are never added, because an unattended push could
@@ -1466,7 +1470,7 @@ and, when its interval setting is above zero, one automatic local commit
 schedule. It supports refresh,
 initialize, stage, unstage, commit of staged changes, remote operations,
 cloning, branch work, staging by hunk, paged commit history with its commit
-diffs, working-tree and index diffs, scheduled local commits of changed and new files,
+diffs, working-tree and index diffs, scheduled local commits of changed, deleted and opted-in new files,
 reviewed merge, rebase, cherry-pick and revert, detection and resumption of an
 interrupted operation, and three-way conflict resolution. The plugin merges the
 three recorded sides itself with a deterministic bounded line-based merge, so no

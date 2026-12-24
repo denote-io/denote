@@ -6,7 +6,8 @@
 //! separately approved setting may then push that new commit to the current
 //! branch's existing upstream. It never creates an upstream, force-pushes,
 //! fetches, pulls, checks out, or reaches a sequencer command. New files are
-//! included unless Git ignores them, they are hidden, or the system made them.
+//! included only when the user opted in, and never when Git ignores them, they are
+//! hidden, or the system made them.
 //!
 //! A run that does not finish restores the user's index byte for byte, but only
 //! while the index on disk is still the one Denote's own staging produced. Any
@@ -71,6 +72,8 @@ pub struct AutomaticCommitRequest {
     pub author_email: Option<String>,
     #[serde(default)]
     pub push_after_commit: bool,
+    #[serde(default)]
+    pub include_new_files: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -169,6 +172,7 @@ pub(crate) struct ValidatedAutomaticCommit {
     pub(crate) author_name: Option<String>,
     pub(crate) author_email: Option<String>,
     pub(crate) push_after_commit: bool,
+    pub(crate) include_new_files: bool,
 }
 
 pub(crate) fn validate_automatic_commit(
@@ -199,6 +203,7 @@ pub(crate) fn validate_automatic_commit(
         author_name,
         author_email,
         push_after_commit: request.push_after_commit,
+        include_new_files: request.include_new_files,
     })
 }
 
@@ -857,6 +862,14 @@ impl AutomaticCommitRunner<'_> {
         let paths = selected(&changed.stdout);
         let mut new_paths = selected(&new.stdout);
         new_paths.retain(|path| is_addable(path));
+        if !request.include_new_files {
+            if paths.is_empty() && !new_paths.is_empty() {
+                return Ok(Eligibility::Refused(AutomaticCommitOutcome::skipped(
+                    "Only new files are waiting. Commit them yourself, or turn on Commit new files automatically in the Git plugin's settings.",
+                )));
+            }
+            new_paths.clear();
+        }
         let count = paths.len() + new_paths.len();
         if count == 0 {
             return Ok(Eligibility::Refused(AutomaticCommitOutcome::unchanged()));
