@@ -341,6 +341,9 @@ view into **Organize plugins**, including hidden entries; names, keyboard
 controls and focus remain authoritative. Icons use current-color 19px strokes
 at the rail and never render downloaded SVG or executable plugin UI.
 Plugin-group toggles retain a 24px minimum target with every tool visible.
+When the window is too short for every icon, the views and plugins scroll and a
+one-pixel line marks the edge that hides more. **Organize plugins**, **Lock
+app**, **About Denote** and the theme action stay fixed below them.
 Source-control repository and branch controls include their visible labels and
 state in their accessible names.
 File rows, tabs, and outline entries share compact hover and selected states.

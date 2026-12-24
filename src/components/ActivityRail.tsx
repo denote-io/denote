@@ -576,107 +576,107 @@ function ActivityRailComponent({
             </div>
           );
         })}
-        {items.length > 0 ? (
-          <details className="activity-rail__plugin-manager">
-            <summary
-              className="icon-button activity-rail__button"
-              aria-label="Organize plugins"
-              title="Organize plugins"
-            >
-              <FolderTree aria-hidden="true" size={18} />
-            </summary>
-            <div className="activity-rail__plugin-manager-panel">
-              <h2>Organize plugins</h2>
-              <ul>
-                {visibleItems.map(({ icon: Icon, ...item }, index) => (
-                  <li key={item.key}>
-                    <GripVertical aria-hidden="true" size={14} />
-                    <span className="activity-rail__plugin-label">
-                      <Icon aria-hidden="true" size={14} strokeWidth={1.8} />
-                      <span>{item.title}</span>
-                    </span>
-                    <input
-                      aria-label={`Group for ${item.title}`}
-                      value={preferences.groups[item.key] ?? ""}
-                      placeholder={DEFAULT_GROUP}
-                      onChange={(event) => {
-                        const group = event.currentTarget.value;
-                        setPreferences((current) => ({
-                          ...current,
-                          groups: { ...current.groups, [item.key]: group },
-                        }));
-                      }}
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Move ${item.title} up`}
-                      disabled={index === 0}
-                      onClick={() =>
-                        updateOrder(item.key, visibleItems[index - 1]?.key ?? item.key)
-                      }
-                    >
-                      <ArrowUp aria-hidden="true" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Move ${item.title} down`}
-                      disabled={index === visibleItems.length - 1}
-                      onClick={() =>
-                        updateOrder(item.key, visibleItems[index + 1]?.key ?? item.key)
-                      }
-                    >
-                      <ArrowDown aria-hidden="true" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Hide ${item.title}`}
-                      onClick={() =>
-                        setPreferences((current) => ({
-                          ...current,
-                          hidden: [...new Set([...current.hidden, item.key])],
-                        }))
-                      }
-                    >
-                      <EyeOff aria-hidden="true" size={14} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <details>
-                <summary>Hidden plugins ({hiddenItems.length})</summary>
-                {hiddenItems.length > 0 ? (
-                  <ul>
-                    {hiddenItems.map(({ icon: Icon, ...item }) => (
-                      <li key={item.key}>
-                        <span className="activity-rail__plugin-label">
-                          <Icon aria-hidden="true" size={14} strokeWidth={1.8} />
-                          <span>{item.title}</span>
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`Show ${item.title}`}
-                          onClick={() =>
-                            setPreferences((current) => ({
-                              ...current,
-                              hidden: current.hidden.filter(
-                                (key) => key !== item.key,
-                              ),
-                            }))
-                          }
-                        >
-                          <Eye aria-hidden="true" size={14} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>No hidden plugins.</p>
-                )}
-              </details>
-            </div>
-          </details>
-        ) : null}
       </div>
+      {items.length > 0 ? (
+        <details className="activity-rail__plugin-manager">
+          <summary
+            className="icon-button activity-rail__button"
+            aria-label="Organize plugins"
+            title="Organize plugins"
+          >
+            <FolderTree aria-hidden="true" size={18} />
+          </summary>
+          <div className="activity-rail__plugin-manager-panel">
+            <h2>Organize plugins</h2>
+            <ul>
+              {visibleItems.map(({ icon: Icon, ...item }, index) => (
+                <li key={item.key}>
+                  <GripVertical aria-hidden="true" size={14} />
+                  <span className="activity-rail__plugin-label">
+                    <Icon aria-hidden="true" size={14} strokeWidth={1.8} />
+                    <span>{item.title}</span>
+                  </span>
+                  <input
+                    aria-label={`Group for ${item.title}`}
+                    value={preferences.groups[item.key] ?? ""}
+                    placeholder={DEFAULT_GROUP}
+                    onChange={(event) => {
+                      const group = event.currentTarget.value;
+                      setPreferences((current) => ({
+                        ...current,
+                        groups: { ...current.groups, [item.key]: group },
+                      }));
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Move ${item.title} up`}
+                    disabled={index === 0}
+                    onClick={() =>
+                      updateOrder(item.key, visibleItems[index - 1]?.key ?? item.key)
+                    }
+                  >
+                    <ArrowUp aria-hidden="true" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Move ${item.title} down`}
+                    disabled={index === visibleItems.length - 1}
+                    onClick={() =>
+                      updateOrder(item.key, visibleItems[index + 1]?.key ?? item.key)
+                    }
+                  >
+                    <ArrowDown aria-hidden="true" size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Hide ${item.title}`}
+                    onClick={() =>
+                      setPreferences((current) => ({
+                        ...current,
+                        hidden: [...new Set([...current.hidden, item.key])],
+                      }))
+                    }
+                  >
+                    <EyeOff aria-hidden="true" size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <details>
+              <summary>Hidden plugins ({hiddenItems.length})</summary>
+              {hiddenItems.length > 0 ? (
+                <ul>
+                  {hiddenItems.map(({ icon: Icon, ...item }) => (
+                    <li key={item.key}>
+                      <span className="activity-rail__plugin-label">
+                        <Icon aria-hidden="true" size={14} strokeWidth={1.8} />
+                        <span>{item.title}</span>
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={`Show ${item.title}`}
+                        onClick={() =>
+                          setPreferences((current) => ({
+                            ...current,
+                            hidden: current.hidden.filter(
+                              (key) => key !== item.key,
+                            ),
+                          }))
+                        }
+                      >
+                        <Eye aria-hidden="true" size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No hidden plugins.</p>
+              )}
+            </details>
+          </div>
+        </details>
+      ) : null}
       {onLockApp ? (
         <button type="button" className="icon-button activity-rail__button" aria-label="Lock app"
           title="Lock app" disabled={lockAppDisabled} onClick={onLockApp}>
