@@ -1423,10 +1423,13 @@ executable, the hardening, and the encryption preflight of the typed transport.
 It refuses to act without a repository or a commit on `HEAD`,
 during a merge, rebase, cherry-pick, revert, or sequencer, with an unresolved
 conflict, with anything already staged, and when the vault is locked or its
-sweep cannot verify a file. Eligible paths come from NUL-safe tracked-change
-output, are filtered by normalized prefixes where an empty include list means
-everything and excludes always win, and are staged with `git add -u --` alone,
-so an untracked file is never added. The index is snapshotted, bytes and
+sweep cannot verify a file. Eligible paths come from NUL-safe Git output for
+changed tracked files and for untracked files that no ignore rule covers. They
+are filtered by normalized prefixes where an empty include list means everything
+and excludes always win. Changes are staged with `git add -u --`, and new files
+by name with `git add --`. A new hidden file or folder, a nested repository,
+`Thumbs.db`, and `desktop.ini` are never added, because an unattended push could
+publish something like `.env`; the user commits those once by hand. The index is snapshotted, bytes and
 metadata or its safe absence, before staging and restored exactly when staging,
 the commit, or cancellation stops the run, but only while the index on disk is
 still the one Denote's own staging produced. Each index state Denote writes is
@@ -1463,7 +1466,7 @@ and, when its interval setting is above zero, one automatic local commit
 schedule. It supports refresh,
 initialize, stage, unstage, commit of staged changes, remote operations,
 cloning, branch work, staging by hunk, paged commit history with its commit
-diffs, working-tree and index diffs, scheduled local commits of tracked changes,
+diffs, working-tree and index diffs, scheduled local commits of changed and new files,
 reviewed merge, rebase, cherry-pick and revert, detection and resumption of an
 interrupted operation, and three-way conflict resolution. The plugin merges the
 three recorded sides itself with a deterministic bounded line-based merge, so no

@@ -564,10 +564,10 @@ executable with the same hardening and encryption preflight as the typed
 transport. It refuses to act when there is no repository or HEAD, when a merge,
 rebase, cherry-pick, revert, sequencer, or conflict is in progress, when anything
 is already staged, when the vault is locked or its encryption sweep fails, and
-when no tracked worktree change matches the configured prefixes. It never adds
-an untracked file: eligible paths come from NUL-safe tracked-change output, are
-filtered by normalized prefixes where excludes win, and are staged with
-`git add -u --` alone. Before staging it snapshots the index bytes and metadata,
+when no change matches the configured prefixes. Eligible paths come from NUL-safe
+Git output for changed tracked files and untracked files that are not ignored,
+are filtered by normalized prefixes where excludes win, and are staged by name.
+New hidden files and system files are left for an explicit commit. Before staging it snapshots the index bytes and metadata,
 or its safe absence, revalidates HEAD immediately before committing, and
 restores that snapshot exactly whenever staging, the commit, or cancellation
 stops the run. Restoring is conditional on ownership: every index state the run

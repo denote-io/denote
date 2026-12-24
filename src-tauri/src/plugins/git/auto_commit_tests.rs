@@ -207,6 +207,8 @@ fn stays_local_when_automatic_push_is_disabled() {
             "ls-files",
             "diff-index",
             "diff",
+            "ls-files",
+            "add",
             "add",
             "commit",
             "rev-parse"
@@ -238,7 +240,7 @@ fn stays_local_when_automatic_push_is_disabled() {
             );
         }
     }
-    // Only tracked updates are ever staged.
+    // Every staging command names its paths.
     assert!(templates.iter().any(|arguments| arguments
         == &vec![
             "add".to_string(),
@@ -320,7 +322,7 @@ fn refuses_a_half_configured_identity_and_unsafe_prefixes() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn reports_unchanged_when_no_tracked_file_changed() {
+fn reports_unchanged_when_nothing_changed() {
     let Some(fixture) = fixture() else {
         return;
     };
@@ -386,43 +388,91 @@ fn does_not_push_when_no_new_commit_was_created() {
 }
 
 #[test]
-fn commits_tracked_changes_and_never_adds_untracked_files() {
+fn commits_changed_and_new_files_but_leaves_hidden_ignored_and_excluded_ones() {
     let Some(fixture) = fixture() else {
         return;
     };
     initialized(&fixture);
-    fs::write(
-        fixture.vault_root.join("alpha.md"),
-        "first synthetic line\nsecond synthetic line\n",
-    )
-    .expect("note");
-    fs::write(fixture.vault_root.join("beta.md"), "untracked synthetic\n").expect("note");
+    let root = &fixture.vault_root;
+    fs::write(root.join("alpha.md"), "second synthetic line\n").expect("note");
+    for path in [
+        "beta [draft].md",
+        "notes/new.md",
+        "private/note.md",
+        "ignored.md",
+        ".env",
+        "notes/.hidden/note.md",
+        "Thumbs.db",
+    ] {
+        let target = root.join(path);
+        fs::create_dir_all(target.parent().expect("parent")).expect("directory");
+        fs::write(target, "new synthetic\n").expect("file");
+    }
+    fs::write(root.join(".git/info/exclude"), "ignored.md\n").expect("exclude");
+    let mut scheduled = request("Synthetic automatic commit");
+    scheduled.exclude_patterns = vec!["private".to_string()];
 
-    let outcome = run(&fixture, request("Synthetic automatic commit")).expect("run");
+    let outcome = run(&fixture, scheduled).expect("run");
 
     assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
     assert_eq!(
         outcome.commit_id.as_deref(),
-        Some(git_output(&fixture.vault_root, &["rev-parse", "HEAD"]).as_str())
+        Some(git_output(root, &["rev-parse", "HEAD"]).as_str())
     );
     assert_eq!(
-        git_output(&fixture.vault_root, &["log", "-1", "--format=%s"]),
+        git_output(root, &["log", "-1", "--format=%s"]),
         "Synthetic automatic commit"
     );
     assert_eq!(
-        git_output(
-            &fixture.vault_root,
-            &["show", "--name-only", "--format=", "HEAD"]
-        ),
-        "alpha.md"
+        git_output(root, &["show", "--name-only", "--format=", "HEAD"]),
+        "alpha.md\nbeta [draft].md\nnotes/new.md"
     );
-    // The untracked file is still untracked and still present.
     assert_eq!(
-        git_output(
-            &fixture.vault_root,
-            &["status", "--porcelain", "--untracked-files=all"]
-        ),
-        "?? beta.md"
+        git_output(root, &["status", "--porcelain", "--untracked-files=all"]),
+        "?? .env\n?? Thumbs.db\n?? notes/.hidden/note.md\n?? private/note.md"
+    );
+}
+
+#[test]
+fn commits_and_pushes_when_only_new_notes_exist() {
+    let Some(fixture) = fixture() else {
+        return;
+    };
+    initialized(&fixture);
+    let root = &fixture.vault_root;
+    let remote = fixture
+        .vault_root
+        .parent()
+        .expect("parent")
+        .join("new-notes.git");
+    git(
+        root,
+        &["init", "--bare", &git_cli_path(&remote).to_string_lossy()],
+    );
+    git(
+        root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            &git_cli_path(&remote).to_string_lossy(),
+        ],
+    );
+    git(root, &["push", "--set-upstream", "origin", "main"]);
+    fs::write(root.join("new.md"), "new synthetic\n").expect("note");
+    let mut scheduled = request("Synthetic automatic commit");
+    scheduled.push_after_commit = true;
+
+    let outcome = run_observed(&fixture, scheduled, &()).expect("run");
+
+    assert_eq!(outcome.status, AutomaticCommitStatus::Committed);
+    assert_eq!(
+        outcome.push.expect("push").status,
+        AutomaticPushStatus::Pushed
+    );
+    assert_eq!(
+        git_output(&remote, &["show", "--name-only", "--format=", "main"]),
+        "new.md"
     );
 }
 

@@ -1434,10 +1434,11 @@ practice vault and manual local commits. It never initializes the Welcome vault
 or configures a remote.
 
 Set **Automatic commit interval** above zero to let Denote commit for you on a
-timer. Denote saves your open notes first, then commits only tracked files that
-changed and match your include and exclude prefixes. It never adds a new file
-you have not tracked yourself, and waits for the next interval when work is
-already staged, a merge is unfinished, the vault is locked, or Denote is busy.
+timer. Denote saves your open notes first, then commits changed and new files
+that match your include and exclude prefixes. It leaves out files that
+`.gitignore` covers and new hidden files such as `.env`, which you can commit
+yourself. It waits for the next interval when work is already staged, a merge is
+unfinished, the vault is locked, or Denote is busy.
 When nothing changed, Denote creates no commit, pushes nothing, and shows no
 status message.
 Nothing happens the moment you enable it: the first automatic commit is one full
