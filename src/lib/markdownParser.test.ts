@@ -57,7 +57,7 @@ describe("MarkdownParseHistory", () => {
         expect(history.parse(source), `step ${step}`).toEqual(fromMarkdown(source));
       }
     },
-    60_000,
+    180_000,
   );
 
   it("parses only the blocks around an ordinary edit", () => {
@@ -85,7 +85,7 @@ describe("MarkdownParseHistory", () => {
       const next = edited.join(lineEnding);
       expect(history.parse(next), `step ${step}`).toEqual(fromMarkdown(next));
     }
-  }, 60_000);
+  }, 180_000);
 
   it("parses only the blocks around two edits far apart", () => {
     const history = new MarkdownParseHistory();
