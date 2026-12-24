@@ -174,6 +174,7 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   min-width: 0;
+  min-height: 0;
   padding: 10px 0 8px;
   background: var(--rail-bg);
   border-right: 1px solid var(--border);
@@ -199,7 +200,23 @@ button:disabled {
   flex-direction: column;
   gap: 3px;
   width: 100%;
+  min-height: 0;
   margin-top: 20px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  /* The first two layers scroll with the icons and cover the edge lines at either
+     end, so a line shows only where more icons are hidden. */
+  background:
+    linear-gradient(var(--rail-bg), var(--rail-bg)) top / 100% 2px no-repeat local,
+    linear-gradient(var(--rail-bg), var(--rail-bg)) bottom / 100% 2px no-repeat local,
+    linear-gradient(var(--border-strong), var(--border-strong)) top / 100% 1px no-repeat scroll,
+    linear-gradient(var(--border-strong), var(--border-strong)) bottom / 100% 1px no-repeat scroll;
+}
+
+.activity-rail__views > *,
+.activity-rail > :not(.activity-rail__views) {
+  flex-shrink: 0;
 }
 
 .icon-button {
@@ -236,6 +253,11 @@ button:disabled {
   width: 100%;
   height: 38px;
   border-radius: 0;
+}
+
+.activity-rail__button:focus-visible,
+.activity-rail__group-toggle:focus-visible {
+  outline-offset: -2px;
 }
 
 .activity-rail__button[aria-pressed="true"]::before {
@@ -295,6 +317,7 @@ button:disabled {
 
 .activity-rail__plugin-manager {
   position: relative;
+  width: 100%;
 }
 
 .activity-rail__plugin-manager > summary {
@@ -309,11 +332,11 @@ button:disabled {
 .activity-rail__plugin-manager-panel {
   position: absolute;
   z-index: 70;
-  top: 0;
+  bottom: 0;
   left: 50px;
   display: grid;
   width: min(430px, calc(100vw - 80px));
-  max-height: min(560px, calc(100vh - 80px));
+  max-height: min(560px, calc(100vh - 200px));
   gap: 10px;
   padding: 12px;
   overflow: auto;

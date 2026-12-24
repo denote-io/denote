@@ -12,7 +12,8 @@ Sidebar tools have recognizable activity-rail icons: a terminal prompt for
 Ghostty terminal, a document and magnifying glass for Linter, a circuit board for
 Build and compiler, braces for Code intelligence, and circular arrows for Sync.
 **Organize plugins** uses
-the same icons when you reorder, group or hide those views.
+the same icons when you reorder, group or hide those views. If the window is too
+short to show every icon, scroll the rail; the buttons at the bottom stay in place.
 Open the row to see its description, version, publisher, permissions, guide,
 settings, and enable, update, disable, or cleanup actions. Entries with an error
 open automatically so the failure stays visible.

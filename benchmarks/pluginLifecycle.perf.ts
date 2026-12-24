@@ -224,6 +224,27 @@ test("every catalog worker requires approval, preserves content, exposes accessi
     audio: window.__DENOTE_AUTHORING__.audio,
   }))).toEqual(original);
 
+  const rail = page.locator(".activity-rail");
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Expected a fixed viewport.");
+  await page.setViewportSize({ width: 920, height: 640 });
+  const views = rail.locator(".activity-rail__views");
+  expect(await views.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+  for (const name of ["About Denote", "Switch to light mode"]) {
+    await expect(rail.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  }
+  const lastView = views.getByRole("button").last();
+  await expect(lastView).not.toBeInViewport();
+  await views.hover();
+  await page.mouse.wheel(0, 5_000);
+  await expect(lastView).toBeInViewport({ ratio: 1 });
+  await rail.getByLabel("Organize plugins", { exact: true }).click();
+  await expect(rail.locator(".activity-rail__plugin-manager-panel")).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: info.outputPath("compact-activity-rail.png") });
+  await auditAccessibility(page, info, "Compact activity rail");
+  await rail.getByLabel("Organize plugins", { exact: true }).click();
+  await page.setViewportSize(viewport);
+
   const core = new Set(["Files", "Search", "Bookmarks", "Recent files", "Trash"]);
   for (const theme of ["dark", "light"]) {
     if (theme === "light") {
