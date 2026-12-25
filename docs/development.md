@@ -1636,9 +1636,10 @@ the macOS DMG handoff as usual.
 ## Rust dependency audits and Linux backports
 
 Run `node scripts/audit-rust-dependencies.mjs`. Releases pin one coordinated
-runtime family: Tauri 2.13.0, tauri-build/codegen/macros 2.8.0, runtime and
-runtime-wry 2.13.0, `tauri-utils` 2.11.0, Tao 0.38.0, Wry 0.58.2, and WebView2
-0.39.1. The npm Tauri API and CLI are 2.13.0, the matching minor. Tauri 2.12,
+runtime family: Tauri 2.13.1, tauri-build/codegen/macros 2.8.1, runtime 2.13.1,
+runtime-wry 2.14.0, `tauri-utils` 2.11.1, Tao 0.38.0, Wry 0.58.2, and WebView2
+0.39.1. The npm Tauri CLI is 2.13.1 and the API 2.13.0, its newest stable
+release and the matching minor. Tauri 2.12,
 including `tauri-utils` 2.10, opened a blank Windows webview and left the
 process alive after its last window closed. Do not float this runtime family:
 every change to it must pass the packaged Windows renderer smoke gate. Desktop
@@ -1715,15 +1716,11 @@ or add an unrelated ZIP dependency to mask its audit findings.
 every `chrono` release unmaintained. Denote uses `jiff` and the standard
 library instead, and `trash` 5.4.0 replaces its own `chrono` dependency with
 `jiff`. Stored RFC 3339 timestamps keep the existing `+00:00` suffix and 0-,
-3-, 6-, or 9-digit fractions because SQL orders them as text. `chrono` still
-appears in both lockfiles only because `serde_with`, required by the pinned
-`tauri-utils`, names it through disabled weak features; Cargo locks such
-optional dependencies
-([rust-lang/cargo#10801](https://github.com/rust-lang/cargo/issues/10801)).
-The audit ignores that one advisory only after `cargo tree --workspace
---all-features --target all --edges all --invert chrono` proves neither
-workspace compiles `chrono`, and it prints the exception. If anything compiles
-`chrono` again, the advisory stays denied.
+3-, 6-, or 9-digit fractions because SQL orders them as text. `tauri-utils`
+2.11.1 turned off the default `serde_with` features that used to lock `chrono`
+without compiling it, so neither lockfile names the crate and the audit no
+longer needs an exception for it. If anything pulls `chrono` in again, the
+audit fails.
 
 Three source packages in `src-tauri/vendor/` carry narrowly scoped compatibility
 backports through `[patch.crates-io]`; their original package names and versions
@@ -1762,7 +1759,7 @@ registry identity.
 
 Keep the vendored manifests on their reviewed dependency API lines. In
 particular, the opener build script uses `schemars` 0.8 because `tauri-plugin`
-2.8.0 accepts its `RootSchema`, not the incompatible `Schema` returned by
+2.8.1 accepts its `RootSchema`, not the incompatible `Schema` returned by
 `schemars` 1. Updating these dependencies independently of their vendored
 source is not a compatibility backport.
 
@@ -1848,8 +1845,8 @@ remain clean.
 appears in any pass. The resolved GLib is the registry 0.22.11 release, which
 contains the [upstream iterator fix](https://github.com/gtk-rs/gtk-rs-core/pull/1343);
 the advisory was never ignored, renamed, or hidden. CI rejects any
-unmaintained-crate or yanked-version warning in every scan, apart from the
-guarded lockfile-only `chrono` exception above.
+unmaintained-crate or yanked-version warning in every scan, with no
+exceptions.
 
 Run the backport checks with:
 
@@ -1897,49 +1894,39 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-24**.
+Last vendored-library check: **2026-12-25**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
-compatible upstream fix was found.** crates.io still lists notification 2.8.1,
-opener 2.7.3, and single-instance 2.5.5 as the newest stable releases, and they
-still require zbus `^5`, `^5.9`, and `^5.9`. Pull requests
-[#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759),
-[#3792](https://github.com/tauri-apps/plugins-workspace/pull/3792), and
-[#3725](https://github.com/tauri-apps/plugins-workspace/pull/3725) and
-[issue #3716](https://github.com/tauri-apps/plugins-workspace/issues/3716) are
-still open. RustSec still publishes
-[RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370),
-[RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371), and
-[RUSTSEC-2026-0372](https://rustsec.org/advisories/RUSTSEC-2026-0372)
-([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/16b8ab8efae40c926b5a94e9412c0475ac6dbd00/crates)).
-The 2026-12-12 check retired the GLib, GLib-macros, GTK3-macros, and URLPattern
-backports with the Tauri 2.13 family; see [Retired backports](#retired-backports).
-
-The three D-Bus plugin backports remain. The same records list notification
-2.8.1, opener 2.7.3, single-instance 2.5.5, notify-rust 4.19.1, and zbus 6.8.0.
-The stable plugins still depend on zbus 5 directly (`^5.9`, notification `^5`),
-and the `v2` branch of
+compatible upstream fix was found.** crates.io lists notification 2.8.1, opener
+2.7.3, and single-instance 2.5.5 as the newest stable releases. They still
+require zbus `^5`, `^5.9`, and `^5.9`, and the `v2` branch of
 [plugins-workspace](https://github.com/tauri-apps/plugins-workspace/blob/v2/Cargo.toml)
-still sets `zbus = "5.9"`. The
-[single-instance](https://github.com/tauri-apps/plugins-workspace/pull/3759) and
-[notification](https://github.com/tauri-apps/plugins-workspace/pull/3792)
-zbus 6 migrations and the
-[shared issue](https://github.com/tauri-apps/plugins-workspace/issues/3716) are
-open and unreleased. The opener zbus 6 port exists only as a contributor
-branch, not a pull request; the open
-[opener change](https://github.com/tauri-apps/plugins-workspace/pull/3725)
-keeps zbus 5.9. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
+still sets `zbus = "5.9"`.
+
+- Notification: [#3792](https://github.com/tauri-apps/plugins-workspace/pull/3792)
+  moves it to zbus 6. It is approved but not merged or released.
+  [notify-rust 4.19.1](https://github.com/hoodie/notify-rust/releases/tag/v4.19.1)
+  already uses zbus 6 and satisfies notification 2.4.0's `^4.11` requirement,
+  but upstream notification 2.8.1 still names zbus 5 itself, so the libdbus
+  backend stays selected locally.
+- Single-instance: [#3759](https://github.com/tauri-apps/plugins-workspace/pull/3759)
+  moves it to zbus 6 and is still open. A maintainer agreed on 2026-11-27 to
+  release it and look at a dbus-rs version later.
+- Opener: the zbus 6 port exists only as a contributor branch, waiting for one
+  of the two pull requests above to land. The open
+  [#3725](https://github.com/tauri-apps/plugins-workspace/pull/3725) keeps
+  zbus 5.9.
+
+The [shared issue #3716](https://github.com/tauri-apps/plugins-workspace/issues/3716)
+is open. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
 candidates. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/16b8ab8efae40c926b5a94e9412c0475ac6dbd00/crates)
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/bc59f0e1a3b483937cc168f612e1fee83e0216ec/crates)
 still marks standalone `zvariant`
 ([RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370)),
 `zbus_names` ([RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371)),
 and `zvariant_derive`
 ([RUSTSEC-2026-0372](https://rustsec.org/advisories/RUSTSEC-2026-0372))
 unmaintained, so adopting the published plugins would bring those advisories
-back. [notify-rust 4.19.1](https://github.com/hoodie/notify-rust/releases/tag/v4.19.1)
-uses zbus 6 and satisfies notification 2.4.0's `^4.11` requirement, but
-upstream notification 2.8.1 still names zbus 5 itself; the libdbus backend
-stays selected locally.
+back.
 
 What retires each remaining backport:
 
@@ -1965,27 +1952,39 @@ behaviors, and Denote stayed on it until the 2.13 family passed the gate below.
 Changing only Wry, only `tauri-utils`, or only the top-level Tauri crate is not a
 supported upgrade.
 
-Last upstream check: **2026-12-12**.
+Last upstream check: **2026-12-25**.
 
 The pinned family is
-[Tauri 2.13.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.0),
+[Tauri 2.13.1](https://github.com/tauri-apps/tauri/releases/tag/tauri-v2.13.1),
+[tauri-runtime-wry 2.14.0](https://github.com/tauri-apps/tauri/releases/tag/tauri-runtime-wry-v2.14.0),
 [Wry 0.58.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.58.2), and
 [Tao 0.38.0](https://github.com/tauri-apps/tao/releases/tag/tao-v0.38.0), with
-`tauri-utils` 2.11.0, tauri-build/codegen/macros 2.8.0, WebView2 0.39.1, and
-npm API and CLI 2.13.0. No upstream release note names a fix for both Denote
-regressions together.
-[Tauri issue #14846](https://github.com/tauri-apps/tauri/issues/14846) and
-[issue #16232](https://github.com/tauri-apps/tauri/issues/16232) are still open.
-The Windows changes published since the 2.12 family are narrower: Wry
-[0.57.2](https://github.com/tauri-apps/wry/releases/tag/wry-v0.57.2) through
-[0.57.4](https://github.com/tauri-apps/wry/releases/tag/wry-v0.57.4) fix
-subclass detaching, window-class registration, and drop-target teardown, and
-Tao 0.38.0 fixes an event-loop freeze and a `WM_PAINT` re-entrancy panic. The
-evidence for this family is therefore Denote's own gate: the packaged Windows
-renderer smoke in
+runtime 2.13.1, `tauri-utils` 2.11.1, tauri-build/codegen/macros 2.8.1,
+WebView2 0.39.1, npm CLI 2.13.1, and npm API 2.13.0. Upstream published no API
+2.13.1. No upstream release note names a fix for both Denote regressions
+together. [Tauri issue #14846](https://github.com/tauri-apps/tauri/issues/14846)
+and [issue #16232](https://github.com/tauri-apps/tauri/issues/16232) are still
+open. The evidence for a family is therefore Denote's own gate, the packaged
+Windows renderer smoke, which must render the Denote UI, close the last window,
+and see the process exit. The 2.13.0 family passed it in
 [CI run 48896572870](https://github.com/denote-io/denote/actions/runs/48896572870/job/150376512907)
-of [pull request #188](https://github.com/denote-io/denote/pull/188) rendered
-the Denote UI, closed the last window, and saw the process exit.
+of [pull request #188](https://github.com/denote-io/denote/pull/188).
+
+Tauri 2.13.1 keeps Tao, Wry, and WebView2 unchanged. What matters to Denote:
+
+- The CLI embeds the GStreamer plugin instead of downloading it at bundle time
+  ([#16711](https://github.com/tauri-apps/tauri/pull/16711)). See
+  [Packaged GStreamer plugin](#packaged-gstreamer-plugin).
+- Command wrappers are no longer inlined into `generate_handler!`, which fixes
+  release-build stack overflows on Windows in apps with many commands
+  ([#16692](https://github.com/tauri-apps/tauri/pull/16692)).
+- runtime-wry 2.14.0 dispatches webview and application operations through
+  main-thread closures
+  ([#16767](https://github.com/tauri-apps/tauri/pull/16767)). Its public message
+  types changed; Denote does not use them.
+- The MSI installer writes its per-machine registry values under
+  `HKEY_LOCAL_MACHINE` instead of `HKEY_CURRENT_USER`
+  ([#16448](https://github.com/tauri-apps/tauri/pull/16448)).
 
 Tauri 2.13.0 also changes behavior Denote relies on only indirectly:
 
@@ -1996,14 +1995,8 @@ Tauri 2.13.0 also changes behavior Denote relies on only indirectly:
   items through GTK and WebKitGTK instead of `libxdo`. Denote does not enable
   `linux-libxdo`.
 - The minimum Rust version is 1.92.
-- The Tauri CLI bundler downloads a prebuilt GStreamer plugin,
-  `libgsttauriasset.so` from
-  [gst-plugin-tauri 0.0.2](https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/tag/gst-plugin-tauri-v0.0.2),
-  into every DEB and RPM at `usr/lib/Denote/gstreamer-1.0/`. The bundler pins
-  its SHA-256 and has no setting to leave it out. Denote never loads it,
-  because Tauri only adds that directory to `GST_PLUGIN_PATH` when the `tauri`
-  crate has the `protocol-asset` feature. See
-  [Packaged GStreamer plugin](#packaged-gstreamer-plugin).
+- The Tauri CLI bundler adds a prebuilt GStreamer plugin to every DEB and RPM.
+  See [Packaged GStreamer plugin](#packaged-gstreamer-plugin).
 
 Any agent or contributor considering an upgrade must:
 
@@ -2035,9 +2028,11 @@ this dependency boundary.
 
 Since Tauri CLI 2.13.0 the bundler adds one prebuilt third-party file to every
 DEB and RPM: `usr/lib/Denote/gstreamer-1.0/libgsttauriasset.so`, the plugin
-WebKitGTK needs to play media over `asset://`. The bundler downloads it at
-bundle time from the `tauri-apps/tauri-gstreamer-plugin` release it hardcodes,
-checks the SHA-256 it hardcodes, and offers no opt-out for those two formats.
+WebKitGTK needs to play media over `asset://`. CLI 2.13.0 downloaded it at
+bundle time. Since 2.13.1 the CLI embeds the same bytes, so a release build no
+longer fetches the file separately. Upstream closed the opt-out request
+([#16686](https://github.com/tauri-apps/tauri/issues/16686)) with that change,
+so there is still no setting that leaves the file out of those two formats.
 The AppImage gets it only with `bundleMediaFramework`, which Denote does not
 set. Denote builds `tauri` without `protocol-asset`, so the runtime never puts
 the directory on `GST_PLUGIN_PATH` and the file stays unused.
@@ -2063,9 +2058,10 @@ Denote tracks the file instead of trusting the bundler silently:
 
 When that test fails after a Tauri CLI bump:
 
-1. Read `crates/tauri-bundler/src/bundle/linux/gst_plugin.rs` at the new
-   `tauri-cli-v<version>` tag for the release URL, file name, and hashes, and
-   `debian.rs` and `rpm.rs` for the installed path.
+1. At the new `tauri-cli-v<version>` tag, read
+   `crates/tauri-bundler/src/bundle/linux/gst-plugin/README.md` for the plugin
+   release, hash the embedded `libgsttauriasset-<arch>.so` files beside it, and
+   check `gst_plugin.rs`, `debian.rs`, and `rpm.rs` for the installed path.
 2. Update the pin in `scripts/linux-gstreamer-plugin.mjs`, including
    `tauriCliVersion`, and resolve the source tag to its commit.
 3. Update the notice, and rename and update the SBOM, to match.

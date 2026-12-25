@@ -5,7 +5,6 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  lockfileOnlyIgnores,
   projectVendoredSources,
   runCargoAudit,
   verifyBackportTestWorkspace,
@@ -64,14 +63,14 @@ const registry = "registry+https://github.com/rust-lang/crates.io-index";
 function testMetadata() {
   const input = metadata();
   input.packages = input.packages.filter((entry) => entry.name in versions);
-  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.13.0", source: registry });
+  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.13.1", source: registry });
   input.workspace_members = input.packages.filter((entry) => entry.source === null).map((entry) => entry.id);
   return input;
 }
 
 function shippedMetadata() {
   const input = metadata();
-  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.13.0", source: registry });
+  input.packages.push({ id: "synthetic-tauri", name: "tauri", version: "2.13.1", source: registry });
   return input;
 }
 
@@ -145,35 +144,6 @@ describe("Rust source-backport audit", () => {
     });
   });
 
-  describe("lockfile-only advisories", () => {
-    beforeEach(() => {
-      vi.spyOn(console, "log").mockImplementation(() => {});
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-    });
-
-    const chrono = '[[package]]\nname = "chrono"\nversion = "0.4.45"\n';
-
-    it("ignores the chrono advisory only while no workspace compiles chrono", () => {
-      const isCompiled = vi.fn(() => false);
-      expect(lockfileOnlyIgnores(lockfile() + chrono, isCompiled)).toEqual(["RUSTSEC-2026-0543"]);
-      expect(isCompiled).toHaveBeenCalledWith("chrono");
-      expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/Ignoring RUSTSEC-2026-0543/));
-    });
-
-    it("keeps the advisory denied once chrono is compiled", () => {
-      expect(lockfileOnlyIgnores(lockfile() + chrono, () => true)).toEqual([]);
-    });
-
-    it("does not add an exception for a lockfile without chrono", () => {
-      const isCompiled = vi.fn();
-      expect(lockfileOnlyIgnores(lockfile(), isCompiled)).toEqual([]);
-      expect(isCompiled).not.toHaveBeenCalled();
-    });
-  });
-
   describe("required Rust registry checks", () => {
     beforeEach(() => {
       vi.mocked(spawnSync).mockReset();
@@ -205,14 +175,6 @@ describe("Rust source-backport audit", () => {
         "audit", "--file", "-", "--color", "never",
         "--deny", "unmaintained", "--deny", "yanked",
       ], expect.objectContaining({ input: projected, encoding: "utf8" }));
-    });
-
-    it("passes only the requested lockfile-only exceptions to cargo-audit", () => {
-      vi.mocked(spawnSync).mockReturnValue(result());
-
-      runCargoAudit("synthetic.lock", undefined, ["RUSTSEC-2026-0543"]);
-
-      expect(spawnSync.mock.calls[0][1].slice(-2)).toEqual(["--ignore", "RUSTSEC-2026-0543"]);
     });
 
     it("keeps an allowed informational warning visible without ignoring its advisory", () => {

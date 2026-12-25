@@ -3,11 +3,10 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The Tauri bundler downloads this prebuilt plugin into every DEB and RPM. Its
-// release and hashes are hardcoded in the bundler, so they change only with
-// the Tauri CLI version recorded here.
+// The Tauri CLI embeds this prebuilt plugin and copies it into every DEB and
+// RPM, so its bytes change only with the Tauri CLI version recorded here.
 export const gstreamerPlugin = Object.freeze({
-  tauriCliVersion: "2.13.0",
+  tauriCliVersion: "2.13.1",
   name: "gst-plugin-tauri",
   version: "0.0.2",
   license: "MIT OR Apache-2.0",
