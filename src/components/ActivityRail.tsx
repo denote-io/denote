@@ -25,6 +25,7 @@ import {
   Moon,
   Network,
   RefreshCw,
+  Sparkles,
   Search,
   Settings2,
   KeyRound,
@@ -325,7 +326,8 @@ function ActivityRailComponent({
         title: tool.title,
         selected: activePluginView === tool.id,
         kind: "view" as const,
-        icon: tool.feature === "speech" ? Mic : tool.feature === "sync" ? RefreshCw : KeyRound,
+        icon: tool.feature === "speech" ? Mic : tool.feature === "sync" ? RefreshCw :
+          tool.feature === "assistant" ? Sparkles : KeyRound,
         onSelect: () => onPluginViewChange(tool.id),
       })),
       ...sourceItems,

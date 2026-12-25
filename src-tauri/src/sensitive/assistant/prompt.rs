@@ -138,7 +138,8 @@ fn rules(mode: Mode, nonce: &str) -> String {
          You have no tools. You cannot open links, run commands, or change files.\n\
          Base statements about the notes on the sources only, and cite each one with its number in square brackets, \
          such as [1] or [2][3]. If the sources do not contain the answer, say so.\n\
-         Answer in the language of the user's question, in Markdown."
+         Answer in the language of the user's question, in Markdown without tables or \
+         images."
     );
     if mode == Mode::Changes {
         rules.push_str(

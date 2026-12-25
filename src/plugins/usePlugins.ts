@@ -127,6 +127,7 @@ function permissionRequestEqual(
     case "speech":
     case "credential-store":
     case "sync":
+    case "assistant":
     case "note-graph":
     case "calendar":
     case "reminders":
@@ -737,7 +738,7 @@ export function usePlugins(
         try {
           const retainsWorkspaceContent = plugin.approvedPermissions.some(
             (permission) =>
-              ["note-graph", "calendar", "task-list", "time-tracking", "text-styling", "note-comments", "presentation", "speech", "credential-store"].includes(
+              ["note-graph", "calendar", "task-list", "time-tracking", "text-styling", "note-comments", "presentation", "speech", "credential-store", "assistant"].includes(
                 permission.capability,
               ),
           );
@@ -1663,7 +1664,7 @@ function permissionsRequireContent(permissions: readonly PluginPermissionRequest
   const hasClocks = permissions.some((permission) => permission.capability === "clocks");
   return permissions.some((permission) =>
     (permission.capability === "time-tracking" && !hasClocks) ||
-    ["structured-viewer", "kanban-board", "task-list", "note-graph", "calendar", "diagram-renderer", "code-intelligence", "tooling", "terminal", "text-styling", "note-comments", "presentation", "speech", "credential-store"].includes(
+    ["structured-viewer", "kanban-board", "task-list", "note-graph", "calendar", "diagram-renderer", "code-intelligence", "tooling", "terminal", "text-styling", "note-comments", "presentation", "speech", "credential-store", "assistant"].includes(
       permission.capability,
     ),
   );
