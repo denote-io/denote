@@ -196,12 +196,12 @@ fn validate_catalog_entry(entry: &PluginCatalogEntry) -> AppResult<()> {
     if entry.manifest.permissions.iter().any(|permission| {
         matches!(
             permission.capability.as_str(),
-            "speech" | "credential-store" | "sync"
+            "speech" | "credential-store" | "sync" | "assistant"
         )
     }) && entry.manifest.permissions.len() != 1
     {
         return Err(AppError::Plugin(
-            "Sensitive tools require one isolated speech, credential-store, or sync permission"
+            "Sensitive tools require one isolated speech, credential-store, sync, or assistant permission"
                 .into(),
         ));
     }
@@ -226,6 +226,7 @@ fn validate_catalog_entry(entry: &PluginCatalogEntry) -> AppResult<()> {
             | "speech"
             | "credential-store"
             | "sync"
+            | "assistant"
             | "note-graph"
             | "calendar"
             | "reminders"

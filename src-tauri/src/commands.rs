@@ -345,7 +345,9 @@ pub fn delete_known_vault(
         let path = safe_vault_trash_path(&app, path)?;
         trash::delete(&path).map_err(|error| AppError::Trash(error.to_string()))?;
     }
-    db::delete_known_vault(&mut connection, vault_id, &vault.path)
+    let scope = db::plugin_scope_id(&connection, vault_id)?;
+    db::delete_known_vault(&mut connection, vault_id, &vault.path)?;
+    crate::sensitive::assistant::forget_vault(&state.db_path, &scope)
 }
 
 fn safe_vault_trash_path(app: &AppHandle, stored_path: &Path) -> AppResult<PathBuf> {
@@ -462,11 +464,13 @@ fn finish_pending_encryption(
     match manifest.phase {
         EncryptionPhase::Encrypting => {
             vault::encrypt_vault_contents(&state.db_path, &root.to_string_lossy(), key)?;
+            crate::sensitive::assistant::seal_vault(state, root, key)?;
             manifest.phase = EncryptionPhase::Encrypted;
             crypto::save_manifest(root, manifest)?;
         }
         EncryptionPhase::Decrypting => {
             vault::decrypt_vault_contents(&state.db_path, &root.to_string_lossy(), key)?;
+            crate::sensitive::assistant::unseal_vault(state, root, key);
             crypto::remove_manifest(root)?;
             state.clear_vault_key()?;
         }
@@ -638,6 +642,7 @@ pub fn disable_vault_encryption(state: State<'_, AppState>) -> AppResult<Workspa
     crypto::save_manifest(&root, &manifest)?;
     drop(control_lock);
     vault::decrypt_vault_contents(&state.db_path, &root.to_string_lossy(), &key)?;
+    crate::sensitive::assistant::unseal_vault(&state, &root, &key);
     crypto::remove_manifest(&root)?;
     state.clear_vault_key()?;
     refreshed_snapshot(&state)

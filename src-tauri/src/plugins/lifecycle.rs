@@ -322,20 +322,22 @@ impl PluginManager {
         crate::sensitive::revoke_plugin(plugin_id)?;
         let _operation = self.begin_operation(plugin_id)?;
         let catalog = self.catalog_entry(plugin_id)?;
-        let speech = catalog
-            .manifest
-            .permissions
-            .iter()
-            .any(|permission| permission.capability == "speech")
-            || self
-                .state()?
-                .approved_permissions
-                .get(plugin_id)
-                .is_some_and(|permissions| {
-                    permissions
-                        .iter()
-                        .any(|permission| permission.capability == "speech")
-                });
+        let approved = self
+            .state()?
+            .approved_permissions
+            .get(plugin_id)
+            .cloned()
+            .unwrap_or_default();
+        let uses = |capability: &str| {
+            catalog
+                .manifest
+                .permissions
+                .iter()
+                .chain(&approved)
+                .any(|permission| permission.capability == capability)
+        };
+        let speech = uses("speech");
+        let assistant = uses(crate::sensitive::assistant::CAPABILITY);
         self.cancel_git_operations(plugin_id);
         self.inner.code_sessions.stop_plugin(Some(plugin_id))?;
         self.inner.tool_sessions.stop_plugin(Some(plugin_id))?;
@@ -364,6 +366,13 @@ impl PluginManager {
             }
             Ok(())
         })?;
+        if assistant {
+            crate::sensitive::assistant::cleanup_disabled(
+                plugin_id,
+                &self.inner.app_data_dir,
+                clear_data,
+            )?;
+        }
         if speech {
             let enabled = {
                 let state = self.state()?;

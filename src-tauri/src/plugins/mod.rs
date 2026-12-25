@@ -151,6 +151,24 @@ impl PluginManager {
     }
 
     #[cfg(test)]
+    pub(crate) fn enable_for_test(&self, plugin_id: &str, capability: &str) {
+        self.update_state(|state| {
+            state.enabled.insert(plugin_id.into());
+            state.approved_permissions.insert(
+                plugin_id.into(),
+                std::iter::once(PluginPermission {
+                    capability: capability.into(),
+                    hosts: Vec::new(),
+                    executables: Default::default(),
+                })
+                .collect(),
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[cfg(test)]
     pub fn new(app_data_dir: PathBuf, app_cache_dir: PathBuf) -> Self {
         Self::with_resource_dir(
             app_data_dir,
