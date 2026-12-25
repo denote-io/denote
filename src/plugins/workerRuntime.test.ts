@@ -1669,6 +1669,36 @@ describe("PluginWorkerRuntime", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("binds the isolated assistant tool to its vault and stops native work on an orderly stop", async () => {
+    await bridgeRealPluginWorker();
+    const source = plugin();
+    source.approvedPermissions = [{ capability: "assistant" }];
+    source.catalog = { ...source.catalog, manifest: { ...source.catalog.manifest, permissions: source.approvedPermissions } };
+    vi.mocked(api.readPluginEntrypoint).mockResolvedValue(`export default {
+      manifest: ${JSON.stringify(source.catalog.manifest)},
+      activate(context) {
+        const granted = Object.keys(context.capabilities).filter((key) => context.capabilities[key]);
+        if (granted.join() !== "sensitiveTools") throw Error("Unexpected privilege: " + granted.join());
+        context.subscriptions.add(context.capabilities.sensitiveTools.register({
+          id: "denote.reference.assistant", title: "Assistant", feature: "assistant",
+        }));
+      }
+    };`);
+    const tools = vi.fn();
+    const handlers = Array.from({ length: 17 }, () => undefined);
+    const onError = vi.fn();
+    const runtime = new PluginWorkerRuntime(vi.fn(), onError, ...handlers, vi.fn(), tools);
+    runtime.setWorkspaceIdentity(VAULT_ALPHA);
+    await runtime.start(source);
+    const tool = { pluginId: "denote.reference", id: "denote.reference.assistant", title: "Assistant", feature: "assistant" };
+    await vi.waitFor(() => expect(tools).toHaveBeenLastCalledWith([tool]));
+    vi.mocked(api.stopSensitiveTools).mockClear();
+    await runtime.stop("denote.reference");
+    expect(api.stopSensitiveTools).toHaveBeenCalledWith("denote.reference");
+    expect(tools).toHaveBeenLastCalledWith([]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("runs time tracking in the real isolated worker and expires its vault scope", async () => {
     await bridgeRealPluginWorker();
     const source = plugin();

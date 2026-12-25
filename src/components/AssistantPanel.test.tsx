@@ -189,6 +189,16 @@ describe("assistant panel", () => {
     expect(native.assistantSaveSettings.mock.calls[0][2]).toMatchObject({ model: "synthetic-model", excluded: ["Private"], embedding: null });
   });
 
+  it("offers only servers on this computer for search by meaning", async () => {
+    const hosted = { ...remote, id: "hosted", kind: "openai-compatible" as const, name: "Hosted server", baseUrl: "https://models.invalid" };
+    native.assistantState.mockResolvedValue({ ...stateWith(local), providers: [local, hosted, remote] });
+    const { user } = open();
+    await screen.findByText(/synthetic-model by/);
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const choices = within(screen.getByRole("combobox", { name: "Search by meaning" })).getAllByRole("option");
+    expect(choices.map((choice) => choice.textContent)).toEqual(["Off, search by words only", "Ollama (on this computer)"]);
+  });
+
   it("opens and deletes saved chats", async () => {
     native.assistantChats.mockResolvedValueOnce([{ id: "saved", title: "Trip dates", updatedAt: "2026-01-01T00:00:00Z" }]).mockResolvedValue([]);
     native.assistantLoadChat.mockResolvedValue({ id: "saved", title: "Trip dates", updatedAt: "2026-01-01T00:00:00Z",

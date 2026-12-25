@@ -63,6 +63,7 @@ describe("ActivityRail", () => {
       { pluginId: "denote.speech", id: "denote.speech.local", title: "Speech", feature: "speech" as const },
       { pluginId: "denote.credential-store", id: "denote.credential-store.entries", title: "Credential store", feature: "credential-store" as const },
       { pluginId: "denote.sync", id: "denote.sync.tool", title: "Sync", feature: "sync" as const },
+      { pluginId: "denote.ai-assistant", id: "denote.ai-assistant.tool", title: "Assistant", feature: "assistant" as const },
     ];
     const view = render(<ActivityRail calendars={[]} activeCalendar={null} onCalendarChange={vi.fn()}
       activeView="files" activePluginView={tools[1].id} activeSourceControlProvider={null}
@@ -81,6 +82,7 @@ describe("ActivityRail", () => {
     sync.focus();
     await user.keyboard("{Enter}");
     expect(onPluginViewChange).toHaveBeenLastCalledWith(tools[2].id);
+    expect(screen.getByRole("button", { name: "Assistant" }).querySelector(".lucide-sparkles")).not.toBeNull();
     view.unmount();
   });
 

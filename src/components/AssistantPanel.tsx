@@ -42,6 +42,8 @@ const SETTINGS_FAILURES: readonly AssistantFailureCode[] = [
   "no-provider", "unreachable", "model-missing", "sign-in-required", "context-too-large", "no-content",
 ];
 const MAX_CHOICES = 40;
+/** Closer to the end than this, the view follows a growing answer. */
+const FOLLOW_DISTANCE = 160;
 
 function Sources({ sources, onOpen }: { sources: readonly AssistantSource[]; onOpen: (source: AssistantSource) => void }) {
   if (!sources.length) return null;
@@ -133,9 +135,11 @@ export function AssistantPanel(props: AssistantPanelProps) {
   }, [request, readSelection]);
 
   useEffect(() => {
-    const element = log.current;
-    if (element) element.scrollTop = element.scrollHeight;
-  }, [messages.length, run?.text, pending, failure, view]);
+    const body = log.current?.closest<HTMLElement>(".sensitive-tool-panel__body");
+    if (!body) return;
+    const following = body.scrollHeight - body.scrollTop - body.clientHeight < FOLLOW_DISTANCE;
+    if (following || (messages[messages.length - 1]?.role === "user" && !run?.text)) body.scrollTop = body.scrollHeight;
+  }, [messages, run?.text, pending, failure, view]);
 
   const provider = state?.providers.find((candidate) => candidate.id === state.settings.providerId) ?? null;
   const ready = Boolean(provider && state?.settings.model);

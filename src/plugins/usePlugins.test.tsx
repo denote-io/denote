@@ -763,8 +763,11 @@ describe("usePlugins", () => {
     const credentials: PluginSensitiveToolContribution = {
       pluginId: "denote.credential-store", id: "denote.credential-store.tool", title: "Credential store", feature: "credential-store",
     };
-    act(() => runtime.onSensitiveToolsChanged?.([sync, credentials]));
-    expect(rendered.result.current.sensitiveTools).toEqual([sync, credentials]);
+    const assistant: PluginSensitiveToolContribution = {
+      pluginId: "denote.ai-assistant", id: "denote.ai-assistant.tool", title: "Assistant", feature: "assistant",
+    };
+    act(() => runtime.onSensitiveToolsChanged?.([sync, credentials, assistant]));
+    expect(rendered.result.current.sensitiveTools).toEqual([sync, credentials, assistant]);
 
     rendered.rerender({ currentProjectContext: null, currentWorkspaceIdentity: "/synthetic/vault-alpha", currentContentAvailable: false });
     expect(rendered.result.current.sensitiveTools).toEqual([sync]);

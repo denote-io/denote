@@ -20,6 +20,7 @@ import type {
   PluginAutomaticLocalCommitContribution,
   PluginDiagramRendererContribution,
   PluginKanbanBoardContribution,
+  PluginSensitiveToolContribution,
   PluginNoteGraphContribution,
   PluginReminderContribution,
   PluginSourceControlContribution,
@@ -36,6 +37,7 @@ import type {
   VaultChangedEvent,
   WorkspaceSnapshot,
 } from "./types";
+import type { AssistantChange } from "./lib/assistant";
 import { $getRoot, $getSelection, $isRangeSelection, KEY_DOWN_COMMAND, type LexicalEditor } from "lexical";
 import { syntheticEmojiPicker, syntheticEmojiPluginView } from "./lib/emoji.testFixtures";
 import type { RegisterSourceUpdate } from "./lib/sourceChange";
@@ -83,6 +85,12 @@ const mockApi = vi.hoisted(() => ({
   recordEdit: vi.fn(),
   saveNote: vi.fn(),
   saveTabSession: vi.fn(),
+  assistantState: vi.fn(),
+  assistantAsk: vi.fn(),
+  assistantCancel: vi.fn(),
+  assistantSaveChat: vi.fn(),
+  assistantReviewChanges: vi.fn(),
+  assistantApplyChange: vi.fn(),
   createEntry: vi.fn(),
   renameEntry: vi.fn(),
   moveEntry: vi.fn(),
@@ -114,6 +122,7 @@ const mockPluginController = vi.hoisted(() => ({
   emojiPickers: [] as PluginEmojiPickerContribution[],
   structuredViewers: [] as PluginStructuredViewerContribution[],
   kanbanBoards: [] as PluginKanbanBoardContribution[],
+  sensitiveTools: [] as PluginSensitiveToolContribution[],
   noteGraphs: [] as PluginNoteGraphContribution[],
   reminders: [] as PluginReminderContribution[],
   timeTrackers: [] as PluginTimeTrackingContribution[],
@@ -571,6 +580,7 @@ function resetApp() {
   mockPluginController.emojiPickers = [];
   mockPluginController.structuredViewers = [];
   mockPluginController.kanbanBoards = [];
+  mockPluginController.sensitiveTools = [];
   mockPluginController.noteGraphs = [];
   mockPluginController.taskLists = [];
   mockPluginController.indexTaskList.mockReset().mockResolvedValue(undefined);
@@ -5471,6 +5481,86 @@ kanban-plugin: board
     expect(mockApi.saveNote.mock.invocationCallOrder[0]).toBeLessThan(
       mockPluginController.runSourceControlAction.mock.invocationCallOrder[0],
     );
+  });
+  describe("assistant", () => {
+    const tool: PluginSensitiveToolContribution = {
+      pluginId: "test.assistant", id: "test.assistant.tool", title: "Assistant", feature: "assistant",
+    };
+    const destination = { remote: false, providerName: "Synthetic", endpoint: "http://127.0.0.1:1" };
+    const source = { path: "Trip.md", title: "Trip", heading: "", startLine: 1, endLine: 1 };
+
+    async function askAboutTrip(command: string, reviewed: AssistantChange[]) {
+      const plugin = syntheticEmojiPluginView();
+      mockPluginController.plugins = [{
+        ...plugin, catalog: { ...plugin.catalog, manifest: { ...plugin.catalog.manifest, id: tool.pluginId } },
+      }];
+      mockPluginController.sensitiveTools = [tool];
+      const snapshot = workspaceSnapshot([fileNode("Trip.md")]);
+      mockApi.getLastVault.mockResolvedValue(snapshot);
+      mockApi.refreshVault.mockResolvedValue(snapshot);
+      mockApi.assistantState.mockResolvedValue({
+        providers: [{ id: "local", kind: "ollama", name: "Synthetic", baseUrl: destination.endpoint, contextTokens: 8192,
+          inputPrice: null, outputPrice: null, hasKey: false, consented: true, destination }],
+        settings: { providerId: "local", model: "synthetic-model", folders: [], excluded: [], embedding: null },
+        encrypted: false,
+      });
+      mockApi.assistantCancel.mockResolvedValue(undefined);
+      mockApi.assistantSaveChat.mockResolvedValue({ id: "chat", title: "Chat", updatedAt: "2026-01-01T00:00:00Z" });
+      mockApi.assistantReviewChanges.mockResolvedValue(reviewed);
+      mockApi.assistantAsk.mockReset().mockResolvedValue({ status: "done", value: {
+        text: "Done.\n=== EDIT Trip.md", sources: [source], usage: { inputTokens: null, outputTokens: null, cost: null },
+        model: "synthetic-model", destination, truncated: false, partial: false, notice: null,
+      } });
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "Open Trip.md" }));
+      await screen.findByRole("textbox", { name: "editable markdown" });
+      fireEvent.keyDown(window, { key: "p", code: "KeyP", ctrlKey: true });
+      const palette = await screen.findByRole("dialog", { name: "Command palette" });
+      fireEvent.change(within(palette).getByRole("combobox"), { target: { value: command } });
+      fireEvent.keyDown(within(palette).getByRole("combobox"), { key: "Enter" });
+      const panel = await screen.findByRole("region", { name: "Assistant" });
+      await within(panel).findByText(/synthetic-model by/);
+      fireEvent.change(within(panel).getByRole("combobox", { name: "Result" }), { target: { value: "changes" } });
+      fireEvent.change(within(panel).getByRole("textbox", { name: "What should change?" }), { target: { value: "Shorten" } });
+      fireEvent.click(within(panel).getByRole("button", { name: "Ask" }));
+      return within(panel);
+    }
+
+    it("asks about the open note and shows an accepted edit in its tab", async () => {
+      const panel = await askAboutTrip("Ask about this note", [
+        { type: "edit", path: "Trip.md", before: "Trip.md content", after: "Shorter trip", baseHash: "Trip.md-hash" },
+      ]);
+      const accept = await panel.findByRole("button", { name: "Accept change to Trip.md" });
+      expect(mockApi.assistantAsk.mock.calls[0][3].scope).toEqual({ type: "note", path: "Trip.md" });
+      expect(mockApi.assistantApplyChange).not.toHaveBeenCalled();
+      mockApi.assistantApplyChange.mockImplementation(async () => {
+        mockApi.readNote.mockResolvedValue({ path: "Trip.md", content: "Shorter trip", contentHash: "new-hash",
+          encoding: "utf8", lineEnding: "lf", stats: noteStats() });
+        mockApi.inspectVaultPaths.mockResolvedValue([{ ...diskStatus("Trip.md"), contentHash: "new-hash" }]);
+        return "Trip.md";
+      });
+      fireEvent.click(accept);
+      await panel.findByText("Trip.md saved.");
+      expect(mockApi.assistantApplyChange.mock.calls[0].slice(2)).toEqual([
+        { type: "edit", path: "Trip.md", after: "Shorter trip", baseHash: "Trip.md-hash" },
+      ]);
+      await waitFor(() => expect(document.querySelector(".denote-editor-content")).toHaveTextContent("Shorter trip"));
+    });
+
+    it("moves a note through the normal move and rename so links follow", async () => {
+      const panel = await askAboutTrip("Ask the vault", [{ type: "move", path: "Trip.md", to: "Plans/Summer.md" }]);
+      mockApi.createEntry.mockResolvedValue(folderNode("Plans", []));
+      mockApi.moveEntry.mockResolvedValue({ path: "Plans/Trip.md", rewriteToken: "move" });
+      mockApi.renameEntry.mockResolvedValue({ path: "Plans/Summer.md", rewriteToken: "rename" });
+      fireEvent.click(await panel.findByRole("button", { name: "Accept change to Trip.md" }));
+      await panel.findByText("Moved to Plans/Summer.md.");
+      expect(mockApi.assistantAsk.mock.calls[0][3].scope).toEqual({ type: "vault" });
+      expect(mockApi.createEntry).toHaveBeenCalledWith("", "Plans", true);
+      expect(mockApi.moveEntry).toHaveBeenCalledExactlyOnceWith("Trip.md", "Plans");
+      expect(mockApi.renameEntry).toHaveBeenCalledExactlyOnceWith("Plans/Trip.md", "Summer.md");
+      expect(mockApi.finishLinkRewrite).toHaveBeenCalledTimes(2);
+      expect(mockApi.assistantApplyChange).not.toHaveBeenCalled();
+    });
   });
 
 });

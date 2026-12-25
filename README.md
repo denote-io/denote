@@ -137,6 +137,9 @@ approval; it is not included in the desktop installer or enabled by default.
 - **[Encrypted credential store](docs/user-guide/docs/Optional%20plugins.md#encrypted-credential-store):**
   independently encrypted entries, masked secrets, expiring clipboard copies,
   and separately authenticated plaintext exports.
+- **[AI assistant](docs/user-guide/docs/Optional%20plugins.md#ai-assistant):**
+  questions about your notes with linked sources, and suggested changes you
+  review first. Works offline with a local model, or with your own provider.
 - **[Whole-app sync](docs/user-guide/docs/Sync.md):** two-way sync of enrolled
   vaults, preferences, revision history, and plugin data between your devices,
   end-to-end encrypted. Pair an Android phone by scanning a QR code and sync
@@ -221,6 +224,7 @@ records their provenance, retirement conditions, and required checks.
 - [Data, backups, and removal](docs/user-guide/docs/Data,%20backups,%20and%20removal.md)
 - [Sync between devices](docs/user-guide/docs/Sync.md) and the
   [sync protocol reference](docs/sync.md)
+- [AI assistant reference](docs/assistant.md)
 - [Troubleshooting](docs/user-guide/docs/Troubleshooting.md)
 - [Product and design documentation](docs/index.md)
 - [Development setup and validation](docs/development.md)

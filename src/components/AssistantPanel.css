@@ -15,6 +15,10 @@
 .assistant-citation { min-width: 18px; margin-inline: 2px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: 5px; background: none; color: var(--accent-strong); font: inherit; font-size: 11px; cursor: pointer; }
 .assistant-consent { padding: 10px; border: 1px solid var(--warning); border-radius: 5px; }
 .assistant-composer { padding-top: 12px; border-top: 1px solid var(--border); }
+.assistant-panel > [role="status"]:empty { margin-bottom: -16px; }
+@media (min-height: 640px) {
+  .assistant-composer { position: sticky; bottom: -16px; padding-bottom: 16px; background: var(--sidebar-bg); }
+}
 .assistant-composer textarea { resize: vertical; }
 .assistant-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
 .assistant-picker { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }

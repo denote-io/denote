@@ -197,7 +197,7 @@ export function AssistantSettings({ pluginId, workspaceScope, state, onState }: 
     });
   };
 
-  const embeddingProviders = state.providers.filter((provider) => hasEditableAddress(provider.kind));
+  const embeddingProviders = state.providers.filter((provider) => !provider.destination.remote);
   const allowed = state.providers.filter((provider) => provider.consented && provider.destination.remote);
 
   return <>
@@ -261,7 +261,7 @@ export function AssistantSettings({ pluginId, workspaceScope, state, onState }: 
           <select value={embeddingId} onChange={(event) => setEmbeddingId(event.target.value)}>
             <option value="">Off, search by words only</option>
             {embeddingProviders.map((provider) => <option key={provider.id} value={provider.id}>
-              {provider.name} ({provider.destination.remote ? "remote, receives every indexed note" : "on this computer"})
+              {provider.name} (on this computer)
             </option>)}
           </select>
         </label>

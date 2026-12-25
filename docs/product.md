@@ -603,6 +603,13 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   Its sidebar table provides service/username/secret copy, add/edit/delete,
   and one-time reviewed HTTP(S) service links without persisting their addresses.
   Accessible eye buttons reveal/hide secrets without cramped text controls.
+- The optional **AI assistant** answers questions about the open note, a
+  selection, chosen files, or the whole vault, with citations that open the
+  source. It works offline with a local model, or with an API key or an existing
+  Claude or ChatGPT subscription. A remote provider receives nothing until the
+  user allows it for that vault. Suggested edits, new notes, and moves are shown
+  as a diff and written only when accepted. It has no background or autonomous
+  mode. Details are in [assistant.md](assistant.md).
 - Sensitive workers register declarative tools only and never receive text,
   audio, entries, passwords, keys, or clipboard contents. Removing code preserves
   notes, decks, audio, accepted transcripts, comments, and encrypted credentials.

@@ -1358,6 +1358,8 @@ npm run fetch:plugins
 npm exec --no -- playwright test benchmarks/authoring.perf.ts benchmarks/sensitive.perf.ts
 ```
 
+The assistant has its own [reference and checks](assistant.md#checks).
+
 The browser journey uses the released workers staged by `fetch:plugins`, editor
 transactions, keyboard navigation, and the real capture worklet with Chromium's synthetic microphone
 and muted output. Only native IPC is mocked. It verifies portable WAV links,
@@ -1897,7 +1899,7 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-24**.
+Last vendored-library check: **2026-12-25**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
 compatible upstream fix was found.** crates.io still lists notification 2.8.1,
 opener 2.7.3, and single-instance 2.5.5 as the newest stable releases, and they
@@ -1910,7 +1912,7 @@ still open. RustSec still publishes
 [RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370),
 [RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371), and
 [RUSTSEC-2026-0372](https://rustsec.org/advisories/RUSTSEC-2026-0372)
-([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/16b8ab8efae40c926b5a94e9412c0475ac6dbd00/crates)).
+([advisory-db snapshot](https://github.com/RustSec/advisory-db/tree/bc59f0e1a3b483937cc168f612e1fee83e0216ec/crates)).
 The 2026-12-12 check retired the GLib, GLib-macros, GTK3-macros, and URLPattern
 backports with the Tauri 2.13 family; see [Retired backports](#retired-backports).
 

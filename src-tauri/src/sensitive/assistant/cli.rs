@@ -786,6 +786,27 @@ echo '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":0.2
         assert!(!read("environment").contains("ANTHROPIC_API_KEY"));
     }
 
+    /// Uses the signed-in account of the person who runs it.
+    #[test]
+    #[ignore = "needs an installed and signed-in Claude Code"]
+    fn installed_claude_code_answers_without_tools() {
+        let mut prompt = prompt();
+        prompt.system = "Answer with one word.".into();
+        prompt.turns[0].text = "Which color is a ripe synthetic banana?".into();
+        let text = tauri::async_runtime::block_on(async {
+            health(ProviderKind::ClaudeCode).await.unwrap();
+            let mut events = start(ProviderKind::ClaudeCode, "haiku", &prompt).unwrap();
+            let mut text = String::new();
+            loop {
+                match events.next().await.unwrap() {
+                    Event::Text(part) => text.push_str(&part),
+                    Event::Done { .. } => return text,
+                }
+            }
+        });
+        assert!(text.to_lowercase().contains("yellow"), "{text}");
+    }
+
     #[test]
     fn claude_code_is_stopped_when_it_reports_tools() {
         let (_directory, launch) = fake(

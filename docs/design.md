@@ -1026,6 +1026,16 @@ Reveal/hide uses the shared icon-button treatment with eye/eye-off glyphs,
 exact accessible action names, tooltips, and pressed state instead of wrapping
 Show/Hide text.
 
+The assistant uses the same sidebar with three views: Chat, History, and
+Settings. A text badge says **Remote** or **On this computer** next to every
+provider and answer; the amber border only supports it. The question form stays
+at the bottom while the conversation scrolls. Citations are small numbered
+buttons whose accessible name gives the note and lines. The consent prompt names
+the provider, address, and notes before its primary action. Suggested changes
+show added and removed lines with `+` and `-` marks, not only color, and each has
+its own **Accept** and **Dismiss**. Progress uses one status line; the growing
+answer itself is not announced.
+
 ### Optional formulas
 
 A formula in a note takes the size and the color of its text and has no frame. One
