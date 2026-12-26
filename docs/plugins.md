@@ -368,11 +368,12 @@ handle or turn bounded `process.run` into a persistent shell.
 
 ### AI assistant
 
-The optional `denote.ai-assistant` plugin declares only the isolated `assistant`
-permission and registers one tool with `feature: "assistant"`. The trusted host
-owns the panel, retrieval, providers, keys, and every write. The
-[assistant reference](assistant.md) describes the providers, consent, storage,
-and security boundaries.
+The optional `denote.ai-assistant` plugin from
+[denote-io/denote-ai-assistant](https://github.com/denote-io/denote-ai-assistant)
+declares only the isolated `assistant` permission and registers one tool with
+`feature: "assistant"`. The trusted host owns the panel, retrieval, providers,
+keys, and every write. The [assistant reference](assistant.md) describes the
+providers, consent, storage, and security boundaries.
 
 ### Whole-app sync
 

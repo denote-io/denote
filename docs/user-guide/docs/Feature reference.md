@@ -340,6 +340,9 @@ more detail and examples.
   Pandoc, and cleans up Notion exports.
 - The optional Proofreading plugin checks style and grammar on the device, with an
   opt-in LanguageTool check.
+- The optional [AI assistant](<Optional plugins.md#ai-assistant>) plugin answers
+  questions about notes with linked sources and suggests changes that you review
+  first, with a local model or your own provider.
 - The optional Math plugin shows TeX math in Rich view as formulas, keeps exact
   source, and works without network access.
 - The Welcome vault includes a Mermaid note, deterministic synthetic PDF,

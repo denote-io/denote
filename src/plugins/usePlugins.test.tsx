@@ -705,6 +705,7 @@ describe("usePlugins", () => {
     "denote.templates": "keeps running",
     "denote.import-export": "keeps running",
     "denote.proofreading": "keeps running",
+    "denote.ai-assistant": "stops while locked",
     "denote.sync": "keeps running",
   };
 

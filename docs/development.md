@@ -921,7 +921,9 @@ cargo test --manifest-path src-tauri/Cargo.toml plugins::download_tests::staged_
 The published check requires network access and exercises the production native
 downloader and integrity boundaries. The staged check loads the archives from
 `fetch:plugins` through the debug-only local adapter. Neither activates renderer
-workers.
+workers. For a plugin whose `minimumDenoteVersion` is newer than this checkout,
+both only check that Denote refuses it; the version bump of that release then
+runs the full cycle.
 
 ### Emoji plugin development
 
