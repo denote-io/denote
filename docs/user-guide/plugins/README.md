@@ -26,6 +26,9 @@ trying its view. Opening an example never installs or enables a plugin.
 | Markdown presentation slides | [Presentation deck](<Presentation.md>) | Edit Source beside preview, reorder slides, and present with keyboard playback |
 | Speech, voice notes, and transcription | [Speech practice](<Speech.md>) | Read synthetic text aloud, explicitly record a voice note, and review a local transcript |
 | Encrypted credential store | [Credential store practice](<Credential store.md>) | Store invented entries behind an independent master password and try authenticated export |
+| Templates | [Lantern club templates](Templates.md) | Insert a template with dates and expand a text snippet |
+| Import and export | [Garden plan](<Import and export.md>) | Copy a note as HTML and clean up a page in Notion's export format |
+| Proofreading | [Kite club report](Proofreading.md) | Check a note with deliberate mistakes and fix the mechanical ones |
 | Whole-app sync | [Sync practice](<Sync.md>) | Set up end-to-end encrypted sync to a throwaway folder and see that only opaque objects reach storage |
 
 Disable a plugin at any time; the files remain. Time tracking asks for

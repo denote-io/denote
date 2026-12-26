@@ -32,7 +32,13 @@ pub(super) fn catalog() -> PluginCatalogEntry {
 
 /// Catalog plugins with a minimum Denote version after 1.0.0. Every other plugin
 /// runs on all of 1.x.
-const LATER_MINIMUM: &[(&str, &str)] = &[("denote.math", "1.1.8"), ("denote.sync", "1.1.0")];
+const LATER_MINIMUM: &[(&str, &str)] = &[
+    ("denote.import-export", "1.1.14"),
+    ("denote.math", "1.1.8"),
+    ("denote.proofreading", "1.1.14"),
+    ("denote.sync", "1.1.0"),
+    ("denote.templates", "1.1.14"),
+];
 
 #[test]
 fn every_catalog_plugin_supports_api_one_hosts_throughout_denote_one_x() {

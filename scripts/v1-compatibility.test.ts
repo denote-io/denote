@@ -6,8 +6,11 @@ import catalogJson from "../plugins/catalog.json";
 // Catalog plugins with a minimum Denote version after 1.0.0. Every other plugin
 // runs on all of 1.x.
 const LATER_MINIMUM: Record<string, string> = {
+  "denote.import-export": "1.1.14",
   "denote.math": "1.1.8",
+  "denote.proofreading": "1.1.14",
   "denote.sync": "1.1.0",
+  "denote.templates": "1.1.14",
 };
 
 it("keeps every catalog plugin compatible with API 1 throughout Denote 1.x", () => {

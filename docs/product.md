@@ -744,11 +744,17 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   lock, plugin disable/update/removal/crash, and teardown clear every derived
   render and restore ordinary fenced code without changing Markdown.
 - The independently installable **Math** plugin is disabled by default and
-  requests only `diagram-renderer`. It draws TeX math as formulas in the same
-  no-network sandbox and with the same limits. Disabling it shows the source of
+  draws TeX math as formulas in the same no-network sandbox and with the same
+  limits. Separate commands copy a note as LaTeX or send it to the user's own
+  LaTeX Editor. Disabling it shows the source of
   each formula again without changing Markdown.
+- The independently installable **Templates**, **Import and export**, and
+  **Proofreading** plugins are disabled by default and act only when the user runs
+  one of their commands. Import and export starts only Pandoc. Proofreading sends
+  note text only to LanguageTool, and only after the user turns that check on.
 - The independently installable **Note graph** plugin is disabled by default
-  and requests only `note-graph`. Its isolated worker incrementally indexes
+  and requests `note-graph`, plus `sidebar` and `note-events` for its Backlinks
+  view. Its isolated worker incrementally indexes
   standard inline and reference Markdown links from bounded local note
   snapshots. It receives no absolute vault path, editor object, network
   capability, general workspace read/write access, or encryption key.

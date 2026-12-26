@@ -117,8 +117,9 @@ approval; it is not included in the desktop installer or enabled by default.
 - **[Ghostty terminal](docs/user-guide/docs/Optional%20plugins.md#ghostty-terminal):**
   approved shell tabs on macOS/Linux, with explicit platform limitations on Windows.
 - **Writing and planning:** Emoji picker, Calendar and daily notes, Advanced
-  task lists, Reminders, Time tracking, and Note graph. Calendar includes daily, created, and
-  last-updated views; daily-note creation never overwrites existing files.
+  task lists, Reminders, Time tracking, Note graph, Templates, Import and export, and
+  Proofreading. Calendar includes daily, created, and
+  last-updated views and an optional external feed; daily-note creation never overwrites existing files.
   [Time tracking](docs/user-guide/docs/Optional%20plugins.md#time-tracking)
   adds a standalone timer, countdowns, and alarms alongside note/project sessions,
   summaries, audited corrections, and local exports.

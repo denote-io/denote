@@ -107,7 +107,8 @@ source.
 The `plugins` folder contains [examples for each user-facing plugin](plugins/README.md):
 daily and dated notes, emoji practice, a manual Git exercise, structured data,
 the Kanban board, a Mermaid flow, math formulas, linked graph notes, advanced
-tasks, and reminder targets.
+tasks, reminder targets, templates, an import and export page, and a proofreading
+report.
 Enable only the plugin you want to try. Opening these files never installs
 anything or initializes a Git repository.
 
