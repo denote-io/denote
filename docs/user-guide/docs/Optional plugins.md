@@ -59,8 +59,8 @@ from the error when reporting it. A failed update preserves the installed
 version; do not disable it just to retry the download.
 
 When enabled, previously approved plugins have updates, **Update all** appears in
-the plugin manager. It first lists the exact plugins and explains that their complete
-latest permission sets will be accepted again. Confirming updates only those
+the plugin manager. It first lists the exact plugins and the new permissions that
+each update asks for. Permissions you approved before are kept. Confirming updates only those
 listed plugins, one independently verified transaction at a time. Disabled,
 current, never-approved, incompatible, and unrelated plugins are not downloaded or
 changed. An enabled plugin keeps running its installed version until its update
@@ -70,9 +70,10 @@ the attempted replacement and starts the installed version again.
 The plugin manager also has an **Automatically update plugins** toggle, off by
 default. Turning it on applies updates for enabled, previously approved plugins
 in the background, without the **Update all** confirmation, but only when the update
-keeps every permission the plugin already holds unchanged. An update that asks
-for a new or different permission still waits for you to review it through
-**Update all** or that plugin's own **Review and update** action. Update controls
+asks for nothing beyond the permissions you already approved. An update that asks
+for a new permission, host, or program still waits for you to review it through
+**Update all** or that plugin's own **Review and update** action. That review shows the new permissions
+apart from the ones you already approved. Update controls
 stay together near the top of the panel. **Disable all plugins** is in the
 separate **Plugin recovery** section below the catalog.
 

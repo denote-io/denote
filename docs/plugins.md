@@ -137,8 +137,9 @@ category. Each catalog entry is a native disclosure, collapsed by default to its
 name and current status; opening it reveals the remaining information and
 actions, while entries with errors open automatically. Permissions must be
 approved before download. Structured permission objects are persisted and
-compared with the current manifest, so any permission change requires approval
-again.
+compared with the current manifest. An update keeps the permissions the user
+approved before: the review lists them as already approved, apart from the new
+ones, and only a permission or scope beyond the approval needs approval again.
 
 A guide belongs to its plugin's package, and the catalog holds no copy of it.
 Opening **Permissions and guide** calls the native `read_plugin_guide` command,
@@ -172,9 +173,9 @@ runtime. Updating one plugin never prepares, downloads, starts, or changes
 another.
 An **Automatically update plugins** toggle in the same panel, off by default
 and persisted locally, lets Denote apply this same per-plugin update sequence
-without a confirmation prompt for enabled plugins whose next version keeps every
-already-approved permission unchanged. A plugin whose next version changes its
-requested permissions is never touched by the automatic path; it keeps showing
+without a confirmation prompt for enabled plugins whose next version asks for
+nothing beyond the approved permissions. A plugin whose next version asks for a
+new permission, host, or executable is never touched by the automatic path; it keeps showing
 as update-available until the user reviews it through **Update all** or its
 own **Review and update** action. Automatic updates and **Update all** share a
 compact update strip; **Disable all plugins** is separated into the recovery
@@ -1627,8 +1628,8 @@ permission approval, and keeps the installed package as the rollback target
 until the new runtime commits. An opt-in **Automatically update plugins**
 toggle applies the same download, verify, and commit sequence in the
 background, but only for a previously approved plugin whose latest catalog
-entry requests the exact same permission set it already holds. Any update that
-adds, removes, or otherwise changes a requested permission is never applied
+entry requests nothing beyond the permissions it already holds. Any update that
+adds a permission or widens its scope is never applied
 automatically; it still requires explicit review through **Update all** or
 that plugin's own **Review and update** action.
 
