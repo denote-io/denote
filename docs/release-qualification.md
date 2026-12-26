@@ -67,7 +67,8 @@ its guide is complete, before release.
 A release candidate sorts before its final release. A plugin whose
 `minimumDenoteVersion` is `1.0.0` is therefore incompatible with `1.0.0-rc.1`.
 Every current catalog plugin declares a minimum of `0.12.0` or lower, except
-Whole-app sync (`1.1.0`) and Math (`1.1.8`).
+Whole-app sync (`1.1.0`), Math (`1.1.8`), and Templates, Import and export, and
+Proofreading (`1.1.14`).
 
 ## Encrypted-vault matrix
 
@@ -84,7 +85,7 @@ independently of the renderer.
 | Git | Reads, commits, pushes | Worker runs; native Git refuses | Commits ciphertext only | `blocks_operations_while_the_vault_is_locked_or_mid_maintenance`, automatic-commit tests |
 | Emoji picker | Inserts into the open editor | Keeps running; editors are closed | Ordinary editor write | Contract test |
 | JSON and YAML viewer | Reads the open file | Stopped | Host snapshot only | Contract and per-capability lock tests |
-| Math | Reads and renders formulas | Stopped | Local render | Contract test |
+| Math | Reads and renders formulas; optional LaTeX Editor upload | Stopped | Local render | Contract test |
 | Mermaid | Reads and renders diagrams | Stopped | Local render | Contract test |
 | Kanban | Reads and writes boards | Stopped | Versioned host writes | Contract test |
 | Note graph | Indexes links | Stopped; index withdrawn | Bounded snapshots | Contract test, vault-switch restart test |
@@ -100,6 +101,9 @@ independently of the renderer.
 | Credential store | Separately encrypted store | Stopped; sessions revoked | Explicit plaintext export only | Credential container tests |
 | Linter | Executes tools | Stopped | Native tooling refused | `encrypted_tool_contexts_refuse_both_locked_and_unlocked_vaults` |
 | Build and compiler | Executes builds | Stopped | Native tooling refused | Same native refusal |
+| Templates | Reads templates, writes the current note | Keeps running; native reads refused | Versioned host writes | Contract test |
+| Import and export | Reads notes, writes the clipboard, runs Pandoc | Keeps running; native reads refused | Clipboard text only; processes refused | Contract test |
+| Proofreading | Reads and fixes the current note; optional LanguageTool upload | Keeps running; native reads refused | Versioned host writes | Contract test |
 | Ghostty terminal | Executes a shell | Stopped | Terminals refused | `terminalHost` encrypted refusal |
 
 ## Supply-chain checks

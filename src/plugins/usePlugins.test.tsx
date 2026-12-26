@@ -702,6 +702,9 @@ describe("usePlugins", () => {
     "denote.linter": "stops while locked",
     "denote.compiler": "stops while locked",
     "denote.terminal": "stops while locked",
+    "denote.templates": "keeps running",
+    "denote.import-export": "keeps running",
+    "denote.proofreading": "keeps running",
     "denote.sync": "keeps running",
   };
 

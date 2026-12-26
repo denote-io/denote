@@ -742,6 +742,12 @@ unlocked, with no plaintext mirror or encryption key passed to tooling.
 
 Try [Build exercise](<../plugins/Build and compiler.md>).
 
+### Test results
+
+Since version 0.1.3 a test command can be the build command, such as `cargo test`,
+`go test ./...`, `pytest`, `npx vitest run`, or `npx jest`. Each failed test
+becomes an error in Problems at the place the runner reported.
+
 ## Ghostty terminal
 
 Enable **Ghostty terminal**, choose an installed shell and JSON arguments,
@@ -1066,7 +1072,8 @@ examples; an older copy you edited or deleted is never replaced.
 ## Calendar and daily notes
 
 Enable **Calendar and daily notes** under **Productivity** in Denote 0.6.0 or
-newer. It is off by default and asks only for **Calendar**. Open **Calendar** in
+newer. It is off by default. **Calendar** draws the views; the other permissions
+are for the [external events](#external-events) below. Open **Calendar** in
 the activity rail or run **Show calendar** from the command palette.
 
 **Month** shows a calendar with written counts on dates that have notes.
@@ -1144,6 +1151,24 @@ package, but never changes or deletes daily notes or folders.
 The [daily note](<../plugins/Calendar daily note.md>) and
 [ordinary dated note](<../plugins/Calendar dated note.md>) both use October 14,
 2026. Open them from the calendar's note list without creating another file.
+
+### External events
+
+Since version 0.3.0 the plugin can also read one external calendar. Copy the
+iCalendar (`.ics`) address that your calendar service offers for reading, paste
+it into the **Calendar feed address** setting, and run **Calendar:
+refresh external events**. The **External events** view lists what the feed holds.
+
+- **Calendar: add today's external events to the current note** writes them
+  between two markers. A later run changes only that block.
+- **Calendar: copy dated notes as iCalendar** puts your dated notes on the
+  clipboard for another calendar application.
+
+Denote connects only when you run the refresh command, and only to Google,
+iCloud, Outlook, Fastmail, Proton, and Nextcloud calendar hosts or a `*.ts.net`
+name. The address is a sensitive setting. Fetched events are kept in the plugin's
+data, outside vault encryption. There is no two-way sync, no automatic refresh,
+and the events do not show in the month grid.
 
 ## Advanced task lists
 
@@ -1361,6 +1386,14 @@ or deletes Markdown.
 Open [the three-note graph example](<../plugins/Note graph.md>) and use its tag
 filter to isolate the sample chain from the rest of the Welcome guide.
 
+### Backlinks
+
+Since version 0.2.0 the plugin also adds a **Backlinks** view. **Linked from**
+lists the notes that link to the current note. **Unlinked mentions** lists the
+lines that name it without a link. Both come from the graph's index, so open Note
+graph once after you open or unlock the vault, and keep it open in a tab to keep
+Backlinks current while you write.
+
 ## Mermaid diagrams
 
 Enable **Mermaid diagrams** under **Diagrams and visualization** to render
@@ -1429,8 +1462,8 @@ remains available at its original path too.
 
 Enable **Math** under **Diagrams and visualization** to show TeX math in Markdown
 Rich view as formulas. The plugin is disabled by default. Its package, including
-MathJax 4.1.3, is downloaded only after you approve **Diagram renderer**. It
-requires Denote 1.1.8 or newer and has no settings.
+MathJax 4.1.3, is downloaded only after you approve its permissions. It
+requires Denote 1.1.8 or newer.
 
 Write math as on GitHub:
 
@@ -1454,11 +1487,69 @@ A formula that cannot be read shows its source and the reason. A formula can hav
 up to 32 KiB and 1,000 lines, and Denote stops one that takes longer than five
 seconds.
 
+Since version 0.2.0 three commands take a note to LaTeX: **Math: copy the current
+note as a LaTeX document**, **Math: copy the formulas of the current note as
+LaTeX**, and **Math: send the current note to LaTeX Editor**. The last one
+connects only to the `*.ts.net` address of your own LaTeX Editor in the plugin
+settings; without an address the plugin makes no connection.
+
 Rendering is local and offline. Disabling the plugin shows the source of each
 formula again. Your notes stay the same.
 
 Open [the paper glider math](<../plugins/Math formulas.md>) in the Denote Welcome
 vault.
+
+## Templates
+
+Enable **Templates** under **Productivity** to insert note templates and expand
+text snippets. It is off by default, requires Denote 1.1.14 or newer, and asks for
+**Commands**, **Sidebar**, **Note events**, and **Workspace write**.
+
+Keep template notes in the `templates` folder and open each one once: the plugin
+cannot list a folder, so it learns a template when its note opens. Then open the
+note that should receive it and run **Templates: insert** followed by the
+template's name. Text in the note stays, and frontmatter keys are added only when
+the note does not have them. Variables such as `{{date}}`, `{{date+7d}}`, and
+`{{title}}` are replaced.
+
+Snippets are the level-two sections of `templates/snippets.md`. Type `;;` and the
+section's name, then run **Templates: expand snippet shortcuts in the current
+note**. The plugin cannot create a note or insert at the cursor.
+
+## Import and export
+
+Enable **Import and export** under **Productivity** to take notes to other formats
+and clean up imported ones. It is off by default, requires Denote 1.1.14 or newer,
+and acts on the note you opened or edited last:
+
+- **Copy the current note as HTML** puts a complete document on the clipboard.
+- **Export the current note to HTML, PDF, or Word with Pandoc** writes the file
+  next to the note and replaces one with the same name. Install
+  [Pandoc](https://pandoc.org) first; a PDF also needs a PDF engine. The
+  **Process** permission covers Pandoc and no other program.
+- **Clean up the Notion export in the current note** moves page properties into
+  frontmatter and removes the IDs that Notion adds to names.
+- **Copy the open CSV as a Markdown table** converts a database that Notion or a
+  spreadsheet exported.
+
+Pandoc exports are not available in an encrypted vault, and the export limit is
+1 MiB on macOS and Linux. The plugin has no network access.
+
+## Proofreading
+
+Enable **Proofreading** under **Editor and writing** to check the style and grammar
+of a note. It is off by default and requires Denote 1.1.14 or newer.
+
+**Proofreading: check the current note** lists repeated words, spacing mistakes,
+passive voice, wordy phrases, long sentences, and reading statistics in the
+**Proofreading** view, and underlines up to 40 phrases. The rules are for English
+and run on your device. **Proofreading: fix spacing and repeated words in the
+current note** corrects the mechanical findings and saves the note.
+
+**Check with LanguageTool** in the settings is off. When you turn it on,
+**Proofreading: check the current note with LanguageTool** sends the prose of the
+note to `api.languagetool.org`, or to your own server at a `*.ts.net` name. No
+other command sends anything.
 
 ## Other optional features
 

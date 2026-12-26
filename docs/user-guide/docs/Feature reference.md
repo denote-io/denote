@@ -334,6 +334,12 @@ more detail and examples.
   Rich view, keeps exact source available, isolates located errors, follows live
   themes and accessibility modes, exports sanitized SVG, and clears all derived
   content on tab, vault-lock, plugin, crash, update, and teardown boundaries.
+- The optional Templates plugin inserts note templates with variables and expands
+  text snippets.
+- The optional Import and export plugin copies notes as HTML, exports them with
+  Pandoc, and cleans up Notion exports.
+- The optional Proofreading plugin checks style and grammar on the device, with an
+  opt-in LanguageTool check.
 - The optional Math plugin shows TeX math in Rich view as formulas, keeps exact
   source, and works without network access.
 - The Welcome vault includes a Mermaid note, deterministic synthetic PDF,

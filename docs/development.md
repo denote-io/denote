@@ -713,7 +713,7 @@ repository and requires a new plugin version. Never replace a released
 version's bytes or provenance.
 
 For Math changes, work in [denote-io/denote-math](https://github.com/denote-io/denote-math).
-Math 0.1.0 uses MathJax 4.1.3 with its TeX font and draws SVG paths. MathJax does
+Math 0.2.0 uses MathJax 4.1.3 with its TeX font and draws SVG paths. MathJax does
 not enter the desktop bundle. Denote's own side, which finds the formulas in a
 note and places them, is in `src/lib/mathMarkdown.ts`,
 `src/components/MathFormula.tsx`, and `src/components/FormulaDrawing.tsx`.
@@ -1031,7 +1031,8 @@ actual isolated worker bridge. Old suffix-only registrations must still work.
 
 Plugin source, tests, and releases live in
 [denote-io/denote-note-graph](https://github.com/denote-io/denote-note-graph).
-The plugin requests only `note-graph`. Markdown link parsing, the transient note
+The plugin requests `note-graph`, and `sidebar` and `note-events` for its
+Backlinks view. Markdown link parsing, the transient note
 map, incremental update handling, target resolution, graph traversal, filtering,
 and ranking stay in that repository. `src/components/NoteGraphPanel.tsx`,
 bounded snapshot construction, activity-rail integration, file opening, focus,
