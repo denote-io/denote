@@ -2,6 +2,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { parsePluginManifest } from "@denote/plugin-sdk";
 import type { FileNode, NoteStats, PluginView, WorkspaceSnapshot } from "../src/types";
+import type { AssistantState } from "../src/lib/assistant";
 import { isNoteCommentsSnapshot, type NoteCommentsSnapshot } from "../src/lib/noteComments";
 import catalogJson from "../plugins/catalog.json";
 // Released bundles staged by `npm run fetch:plugins`.
@@ -200,6 +201,10 @@ mockIPC((command, payload) => {
       pluginSuggestions: [], warnings: [],
     };
     case "sync_put_preferences": return null;
+    case "assistant_state": return {
+      providers: [], encrypted: false,
+      settings: { providerId: null, model: "", folders: [], excluded: [], embedding: null },
+    } satisfies AssistantState;
     case "plugin:window|is_fullscreen": return state.nativeFullscreen;
     case "plugin:window|set_fullscreen": {
       const value = field(payload, "value");
