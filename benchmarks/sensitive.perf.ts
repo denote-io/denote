@@ -29,6 +29,8 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript({ content: fixture });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Authoring.md", exact: true })).toBeVisible();
+  // Plugins start in order and each one rebuilds an open note, so wait for the last.
+  await expect(page.locator(".activity-rail").getByRole("button", { name: "Credential store", exact: true })).toBeVisible();
 });
 test.afterEach(async ({ page }) => {
   expect(errors).toEqual([]);
