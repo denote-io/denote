@@ -1966,9 +1966,9 @@ together. [Tauri issue #14846](https://github.com/tauri-apps/tauri/issues/14846)
 and [issue #16232](https://github.com/tauri-apps/tauri/issues/16232) are still
 open. The evidence for a family is therefore Denote's own gate, the packaged
 Windows renderer smoke, which must render the Denote UI, close the last window,
-and see the process exit. The 2.13.0 family passed it in
-[CI run 48896572870](https://github.com/denote-io/denote/actions/runs/48896572870/job/150376512907)
-of [pull request #188](https://github.com/denote-io/denote/pull/188).
+and see the process exit. The 2.13.1 family passed it in
+[CI run 51858997734](https://github.com/denote-io/denote/actions/runs/51858997734/job/160329303931)
+of [pull request #230](https://github.com/denote-io/denote/pull/230).
 
 Tauri 2.13.1 keeps Tao, Wry, and WebView2 unchanged. What matters to Denote:
 
