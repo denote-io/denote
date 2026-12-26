@@ -520,8 +520,9 @@ Try [Credential store practice](<../plugins/Credential store.md>).
 
 ## AI assistant
 
-Enable **AI assistant** to ask questions about your notes and get suggested
-changes. Open **Assistant** in the activity rail, or run **Ask about this note**,
+Enable **AI assistant** under **Productivity** to ask questions about your notes
+and get suggested changes. It is off by default and requires Denote 1.1.15 or
+newer. Open **Assistant** in the activity rail, or run **Ask about this note**,
 **Ask the vault**, or **Rewrite selection** from the command palette.
 
 Choose a provider and a model first, under **Settings** in the panel:
@@ -570,6 +571,8 @@ operating-system keychain.
 Disabling the plugin stops running requests and deletes the search index.
 **Delete saved data** also deletes chats and settings, and **Delete credentials**
 deletes the keys.
+
+Try [Assistant practice](<../plugins/AI assistant.md>).
 
 ## Whole-app sync
 

@@ -58,6 +58,7 @@ const PLUGIN_EXAMPLE_V11_PATHS: &[&str] = &[
     "plugins/Templates.md",
     "plugins/Import and export.md",
     "plugins/Proofreading.md",
+    "plugins/AI assistant.md",
 ];
 /// Marker, paths, and label of each set. A new set reaches existing vaults once.
 const PLUGIN_EXAMPLE_SETS: &[(&str, &[&str], &str)] = &[
@@ -133,6 +134,10 @@ const SEED_FILES: &[(&str, &[u8])] = &[
     (
         "plugins/Proofreading.md",
         include_bytes!("../../docs/user-guide/plugins/Proofreading.md"),
+    ),
+    (
+        "plugins/AI assistant.md",
+        include_bytes!("../../docs/user-guide/plugins/AI assistant.md"),
     ),
     (
         "plugins/Sync.md",
@@ -1357,6 +1362,7 @@ mod tests {
             ("denote.templates", &["plugins/Templates.md"]),
             ("denote.import-export", &["plugins/Import and export.md"]),
             ("denote.proofreading", &["plugins/Proofreading.md"]),
+            ("denote.ai-assistant", &["plugins/AI assistant.md"]),
             (
                 "denote.code-intelligence",
                 &["plugins/Code intelligence.md"],

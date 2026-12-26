@@ -1603,5 +1603,44 @@
       "sourceCommit": "6ebf2edc75eba9e32c17a4d428906a9dd19b3445",
       "trusted": true
     }
+  },
+  {
+    "manifest": {
+      "schemaVersion": 1,
+      "id": "denote.ai-assistant",
+      "name": "AI assistant",
+      "version": "0.1.0",
+      "description": "Ask questions about your notes and review suggested changes, with a local model or your own provider.",
+      "publisher": {
+        "name": "Denote",
+        "url": "https://github.com/denote-io"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/denote-io/denote-ai-assistant",
+      "icon": "icon.svg",
+      "category": "productivity",
+      "compatibility": {
+        "apiVersion": 1,
+        "minimumDenoteVersion": "1.1.15",
+        "maximumDenoteVersion": "2.0.0"
+      },
+      "permissions": [
+        {
+          "capability": "assistant"
+        }
+      ],
+      "entrypoint": "dist/index.js",
+      "documentation": "guide.md"
+    },
+    "artifact": {
+      "url": "https://github.com/denote-io/denote-ai-assistant/releases/download/v0.1.0/denote.ai-assistant-0.1.0.tgz",
+      "sha256": "649b348fff30f153a38eda4d0354f3b252014fad6bc2d21e11ead71d496b3632",
+      "sizeBytes": 21057
+    },
+    "provenance": {
+      "publisherId": "denote",
+      "sourceCommit": "99f0af389e9ed74dbeaadf110bf0e47b1888aee2",
+      "trusted": true
+    }
   }
 ]

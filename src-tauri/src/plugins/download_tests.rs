@@ -2,7 +2,7 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::{
-    catalog::{catalog_fingerprint, validate_catalog},
+    catalog::{catalog_fingerprint, compatibility_error, validate_catalog},
     package::{sha256_file, verify_artifact},
     tests::{manager, package_bytes},
     types::{CATALOG_JSON, PluginCatalogEntry},
@@ -65,6 +65,20 @@ fn check_download_lifecycle(source: PackageSource) {
         };
         let initial = &manager.list().expect("default plugin state")[0];
         assert!(!initial.enabled, "{id} must be disabled by default");
+        if compatibility_error(&entry).is_some() {
+            // The catalog can list a plugin before the Denote release it needs.
+            assert_eq!(initial.status, "incompatible");
+            assert!(
+                manager
+                    .prepare(id, entry.manifest.permissions.clone())
+                    .is_err(),
+                "{id} must wait for a compatible Denote release"
+            );
+            assert!(!manager.plugin_root(id).exists());
+            assert!(!cache.path().join("plugin-downloads").join(id).exists());
+            assert_user_content();
+            continue;
+        }
         assert_eq!(initial.status, "not-installed");
         assert!(!manager.plugin_root(id).exists());
         assert!(!cache.path().join("plugin-downloads").join(id).exists());
