@@ -697,8 +697,13 @@ export const MarkdownEditor = forwardRef<
   const activeViewModeRef = useRef<MarkdownViewMode>(initialViewMode);
   const [activeViewMode, setActiveViewMode] =
     useState<MarkdownViewMode>(initialViewMode);
-  const realmInitialViewModeRef = useRef(initialViewMode);
-  const realmInitialViewMode = realmInitialViewModeRef.current;
+  const editorKey = `${diagrams?.renderers.map((renderer) => renderer.id).join(",") ?? "no-diagrams"}:${Boolean(audio)}`;
+  const realmInitialViewModeRef = useRef({ editorKey, mode: initialViewMode });
+  if (realmInitialViewModeRef.current.editorKey !== editorKey) {
+    // A new key rebuilds the editor, which must open in the mode it was left in.
+    realmInitialViewModeRef.current = { editorKey, mode: activeViewModeRef.current };
+  }
+  const realmInitialViewMode = realmInitialViewModeRef.current.mode;
   const forceSource =
     projectSourceMode || sourceOnly || displayGuidesForceSource;
   const canSanitize =
@@ -1080,7 +1085,7 @@ export const MarkdownEditor = forwardRef<
     };
     timer = window.setTimeout(sync, 0);
     return () => window.clearTimeout(timer);
-  }, [activeViewMode, emoji?.host, emoji?.scope, emojiCompartment, editorMarkdown, notePath]);
+  }, [activeViewMode, editorKey, emoji?.host, emoji?.scope, emojiCompartment, editorMarkdown, notePath]);
 
   useEffect(() => {
     const shell = shellRef.current;
@@ -1296,7 +1301,7 @@ export const MarkdownEditor = forwardRef<
           onError={onCodeBlockError}
         >
           <MDXEditor
-          key={`${diagrams?.renderers.map((renderer) => renderer.id).join(",") ?? "no-diagrams"}:${Boolean(audio)}`}
+            key={editorKey}
             ref={ref}
             markdown={opening.part?.source ?? editorSource}
             plugins={plugins}

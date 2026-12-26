@@ -37,6 +37,10 @@ timers, and handlers are released. Note comments' hidden
 ordinary vault files and is never written as a plaintext temporary file. Back
 up it and `.denote/encryption.json` together.
 
+The optional AI assistant cannot read a locked vault. For an unlocked encrypted
+vault, its chats and search index are stored encrypted, and a remote provider
+needs its own approval, because it receives readable text.
+
 ## Disable encryption
 
 Denote must decrypt every file and saved revision successfully before it removes

@@ -1358,6 +1358,8 @@ npm run fetch:plugins
 npm exec --no -- playwright test benchmarks/authoring.perf.ts benchmarks/sensitive.perf.ts
 ```
 
+The assistant has its own [reference and checks](assistant.md#checks).
+
 The browser journey uses the released workers staged by `fetch:plugins`, editor
 transactions, keyboard navigation, and the real capture worklet with Chromium's synthetic microphone
 and muted output. Only native IPC is mocked. It verifies portable WAV links,

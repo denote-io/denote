@@ -180,7 +180,7 @@ redaction in `bugReport.test.ts`, and the Content-Security-Policy assertion in
 
 The plugin SDK's `api/v1` declaration baseline is checked by `npm run check:api`
 in its CI. Denote pins the SDK release
-[`v0.1.1`](https://github.com/denote-io/denote-plugin-sdk/releases/tag/v0.1.1).
+[`v0.4.0`](https://github.com/denote-io/denote-plugin-sdk/releases/tag/v0.4.0).
 Compatibility bounds and the 1.x deprecation policy are defined in
 [API 1 freeze and deprecation policy](plugins.md#api-1-freeze-and-deprecation-policy).
 

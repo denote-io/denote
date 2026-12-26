@@ -68,6 +68,11 @@ import type { ToolConfiguration, ToolContext, ToolEnvironment, ToolStartRequest,
 import type { PluginToolDocument } from "@denote/plugin-sdk";
 import type { CredentialRequest, CredentialResult } from "./credentials";
 import type { SpeechEngineStatus, SpeechProgress, SpeechTranscript } from "./speech";
+import type {
+  ApprovedChange, AskEvent, AssistantAnswer, AssistantChange, AssistantChat, AssistantChatSummary, AssistantHealth,
+  AssistantIndexStatus, AssistantMessage, AssistantPreview, AssistantProvider, AssistantQuestion, AssistantReply,
+  AssistantState, AssistantVaultSettings,
+} from "./assistant";
 import type { UpdateChannel } from "./updateChannel";
 import {
   SYNC_APPLIED_EVENT, SYNC_STATUS_EVENT, isSyncAppliedEvent, isSyncStatusView,
@@ -75,6 +80,12 @@ import {
   type SyncSetupRequest, type SyncStatusView,
   type SyncVaultRequest,
 } from "./sync";
+
+function assistantChannel(onEvent: (event: AskEvent) => void): Channel<AskEvent> {
+  const channel = new Channel<AskEvent>();
+  channel.onmessage = onEvent;
+  return channel;
+}
 
 export const api = {
   getAppLockStatus: () => invoke<AppLockStatus>("get_app_lock_status"),
@@ -131,6 +142,41 @@ export const api = {
   credentialTransfer: (pluginId: string, workspaceScope: string, kind: "backup" | "import" | "export", sessionId: string | null) =>
     invoke<CredentialResult>("credential_transfer", { pluginId, workspaceScope, kind, sessionId }),
   stopSensitiveTools: (pluginId: string) => invoke<void>("stop_sensitive_tools", { pluginId }),
+  assistantState: (pluginId: string, workspaceScope: string) =>
+    invoke<AssistantState>("assistant_state", { pluginId, workspaceScope }),
+  /** An empty key removes the saved one; `null` keeps it. */
+  assistantSaveProvider: (pluginId: string, workspaceScope: string, provider: AssistantProvider, apiKey: string | null) =>
+    invoke<AssistantState>("assistant_save_provider", { pluginId, workspaceScope, provider, apiKey }),
+  assistantRemoveProvider: (pluginId: string, workspaceScope: string, providerId: string) =>
+    invoke<AssistantState>("assistant_remove_provider", { pluginId, workspaceScope, providerId }),
+  assistantSaveSettings: (pluginId: string, workspaceScope: string, settings: AssistantVaultSettings) =>
+    invoke<AssistantState>("assistant_save_settings", { pluginId, workspaceScope, settings }),
+  assistantCheckProvider: (pluginId: string, workspaceScope: string, providerId: string) =>
+    invoke<AssistantReply<AssistantHealth>>("assistant_check_provider", { pluginId, workspaceScope, providerId }),
+  assistantPreview: (pluginId: string, workspaceScope: string, runId: string, question: AssistantQuestion, onEvent: (event: AskEvent) => void) =>
+    invoke<AssistantReply<AssistantPreview>>("assistant_preview", { pluginId, workspaceScope, runId, question, onEvent: assistantChannel(onEvent) }),
+  assistantSetConsent: (pluginId: string, workspaceScope: string, providerId: string, endpoint: string | null) =>
+    invoke<AssistantState>("assistant_set_consent", { pluginId, workspaceScope, providerId, endpoint }),
+  assistantAsk: (pluginId: string, workspaceScope: string, runId: string, question: AssistantQuestion, onEvent: (event: AskEvent) => void) =>
+    invoke<AssistantReply<AssistantAnswer>>("assistant_ask", { pluginId, workspaceScope, runId, question, onEvent: assistantChannel(onEvent) }),
+  assistantCancel: (pluginId: string, runId: string) => invoke<void>("assistant_cancel", { pluginId, runId }),
+  assistantUpdateIndex: (pluginId: string, workspaceScope: string, runId: string, onEvent: (event: AskEvent) => void) =>
+    invoke<AssistantReply<AssistantIndexStatus>>("assistant_update_index", { pluginId, workspaceScope, runId, onEvent: assistantChannel(onEvent) }),
+  assistantClearIndex: (pluginId: string, workspaceScope: string) =>
+    invoke<void>("assistant_clear_index", { pluginId, workspaceScope }),
+  assistantChats: (pluginId: string, workspaceScope: string) =>
+    invoke<AssistantChatSummary[]>("assistant_chats", { pluginId, workspaceScope }),
+  assistantLoadChat: (pluginId: string, workspaceScope: string, chatId: string) =>
+    invoke<AssistantChat>("assistant_load_chat", { pluginId, workspaceScope, chatId }),
+  assistantSaveChat: (pluginId: string, workspaceScope: string, chatId: string, title: string, messages: AssistantMessage[]) =>
+    invoke<AssistantChatSummary>("assistant_save_chat", { pluginId, workspaceScope, chatId, title, messages }),
+  /** Deletes every chat of the vault when `chatId` is `null`. */
+  assistantDeleteChats: (pluginId: string, workspaceScope: string, chatId: string | null) =>
+    invoke<void>("assistant_delete_chats", { pluginId, workspaceScope, chatId }),
+  assistantReviewChanges: (pluginId: string, workspaceScope: string, answer: string, sourcePaths: string[]) =>
+    invoke<AssistantChange[]>("assistant_review_changes", { pluginId, workspaceScope, answer, sourcePaths }),
+  assistantApplyChange: (pluginId: string, workspaceScope: string, change: ApprovedChange) =>
+    invoke<string>("assistant_apply_change", { pluginId, workspaceScope, change }),
   syncStatus: (pluginId: string) => invoke<SyncStatusView>("sync_status", { pluginId }),
   syncConfigure: (pluginId: string, request: SyncSetupRequest) =>
     invoke<SyncStatusView>("sync_configure", { pluginId, request }),

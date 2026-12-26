@@ -93,6 +93,10 @@ import {
 } from "./components/SelectionActions";
 import { rekeyMovedPath, type EntryMove } from "./lib/linkRewriter";
 import { entriesLabel, parentPath, selectedEntries } from "./lib/treeSelection";
+import type { AssistantRequest } from "./components/AssistantPanel";
+import { chatNotePath, type ApprovedChange, type AssistantSource, type UsableChange } from "./lib/assistant";
+import { useAssistantSession } from "./lib/assistantSession";
+import { useEditorSelection } from "./lib/useEditorSelection";
 import { GitProjectSuggestion } from "./components/GitProjectSuggestion";
 import {
   FileActionsDropdown,
@@ -478,6 +482,9 @@ const AdvancedAuthoring = lazy(() =>
 );
 const CredentialStorePanel = lazy(() =>
   import("./components/CredentialStorePanel").then((module) => ({ default: module.CredentialStorePanel })),
+);
+const AssistantPanel = lazy(() =>
+  import("./components/AssistantPanel").then((module) => ({ default: module.AssistantPanel })),
 );
 const SyncPanel = lazy(() =>
   import("./components/SyncPanel").then((module) => ({ default: module.SyncPanel })),
@@ -1999,6 +2006,8 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     sensitiveTools.find((tool) => tool.feature === "speech") ?? null;
   const syncTool = activeSensitiveTool?.feature === "sync" ? activeSensitiveTool :
     sensitiveTools.find((tool) => tool.feature === "sync") ?? null;
+  const assistantTool = activeSensitiveTool?.feature === "assistant" ? activeSensitiveTool :
+    sensitiveTools.find((tool) => tool.feature === "assistant") ?? null;
   const [syncDialogOpen, setSyncDialogOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<"plugins" | undefined>(undefined);
   const [settingsPluginId, setSettingsPluginId] = useState<string | null>(null);
@@ -7399,11 +7408,11 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     await openCalendarDailyNote(provider, model.days[0]);
   }, [buildCalendarSnapshot, openCalendarDailyNote, pluginController.queryCalendar, workspace]);
 
-  const renameNode = useCallback(async (node: FileNode) => {
+  const renameNode = useCallback(async (node: FileNode, requestedName?: string) => {
     if (!workspace || workspaceLockedRef.current) {
       return;
     }
-    const newName = await requestText({
+    const newName = requestedName ?? await requestText({
       title: "Rename item",
       message: `Choose a new name for ${node.name}.`,
       initialValue: node.name,
@@ -7789,6 +7798,79 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       workspace,
     ],
   );
+
+  const assistantNotePath = activeFileTab && activeFileTab.encoding === "utf8" && !activeFileTab.transient &&
+    /\.(md|markdown)$/i.test(activeFileTab.path) ? activeFileTab.path : null;
+  const assistantSession = useAssistantSession(
+    assistantTool?.pluginId ?? null,
+    workspace && !workspaceLocked ? workspace.vaultPath : null,
+  );
+  const readEditorSelection = useEditorSelection(assistantTool !== null);
+  const [assistantRequest, setAssistantRequest] = useState<AssistantRequest | null>(null);
+  const openAssistant = useCallback((scope: AssistantRequest["scope"], mode: AssistantRequest["mode"]) => {
+    if (!assistantTool) return;
+    setAssistantRequest((current) => ({ id: (current?.id ?? 0) + 1, scope, mode }));
+    showPluginSidebar(assistantTool.id);
+  }, [assistantTool?.id, showPluginSidebar]);
+  const assistantEntries = useMemo(
+    () => assistantTool ? allFiles.filter((file) => file.kind === "folder" || file.kind === "markdown")
+      .map((file) => file.kind === "folder" ? `${file.path}/` : file.path) : [],
+    [allFiles, assistantTool !== null],
+  );
+  const readAssistantSelection = useCallback(() => {
+    const pane = focusedPaneOf(paneStateRef.current);
+    const tab = pane.tabs.find((candidate) => candidate.path === pane.activePath);
+    return tab && tab.encoding === "utf8" && !tab.transient && /\.(md|markdown)$/i.test(tab.path)
+      ? readEditorSelection(pane.id, tab.path, tab.content) : null;
+  }, [readEditorSelection]);
+  const openAssistantSource = useCallback(async (source: AssistantSource) => {
+    const position = { line: source.startLine - 1, character: 0 };
+    await openCodeLocation({ path: source.path, range: { start: position, end: position } });
+  }, [openCodeLocation]);
+  const writeAssistantChange = useCallback(async (change: ApprovedChange) => {
+    if (!assistantTool || !workspace) throw new Error("The assistant is no longer available.");
+    const generation = vaultGeneration.current;
+    const path = await api.assistantApplyChange(assistantTool.pluginId, workspace.vaultPath, change);
+    if (generation !== vaultGeneration.current) return path;
+    await refreshWorkspace([path]);
+    await reloadOpenTabsFromDisk(null, "external", new Set([path]));
+    return path;
+  }, [assistantTool?.pluginId, workspace?.vaultPath, refreshWorkspace, reloadOpenTabsFromDisk]);
+  const applyAssistantChange = useCallback(async (change: UsableChange) => {
+    if (change.type === "edit") {
+      await writeAssistantChange({ type: "edit", path: change.path, after: change.after, baseHash: change.baseHash });
+      return;
+    }
+    if (change.type === "create") {
+      await writeAssistantChange({ type: "create", path: change.path, after: change.after });
+      return;
+    }
+    const generation = vaultGeneration.current;
+    const node = findNode(workspaceRef.current?.tree ?? [], change.path);
+    if (!node) throw new Error(`${change.path} is no longer in this vault.`);
+    if (findNode(workspaceRef.current?.tree ?? [], change.to)) throw new Error(`${change.to} already exists.`);
+    const folder = parentPath(change.to);
+    const name = change.to.slice(folder ? folder.length + 1 : 0);
+    let parent = "";
+    for (const part of folder.split("/").filter(Boolean)) {
+      const next = parent ? `${parent}/${part}` : part;
+      if (!findNode(workspaceRef.current?.tree ?? [], next)) await api.createEntry(parent, part, true);
+      if (generation !== vaultGeneration.current) throw new Error("The vault changed, so nothing was moved.");
+      parent = next;
+    }
+    await moveNodes([node], folder);
+    const moved = folder ? `${folder}/${node.name}` : node.name;
+    if (generation === vaultGeneration.current && name !== node.name) {
+      await renameNode({ ...node, path: moved }, name);
+    }
+    const target = (await inspectPaths([change.to], [])).get(change.to);
+    if (target?.state !== "file") throw new Error(`${change.path} could not be moved completely. Check the file list.`);
+  }, [writeAssistantChange, moveNodes, renameNode]);
+  const saveAssistantChat = useCallback(async (title: string, markdown: string) => {
+    const path = chatNotePath(title, (candidate) => findNode(workspaceRef.current?.tree ?? [], candidate) !== null);
+    await writeAssistantChange({ type: "create", path, after: markdown });
+    return path;
+  }, [writeAssistantChange]);
 
   const requestMoveNodes = useCallback(
     async (nodes: readonly FileNode[]) => {
@@ -10526,6 +10608,20 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       description: "Open the independently encrypted credential store.", category: "Vault",
       disabled: !workspaceReady, run: () => showPluginSidebar(credentialTool.id),
     }] : []),
+    ...(assistantTool ? [{
+      id: "host.sensitive.assistant-note", title: "Ask about this note",
+      description: "Ask the assistant about the open Markdown note.", category: "Assistant",
+      disabled: !workspaceReady || !assistantNotePath, run: () => openAssistant("note", "answer"),
+    }, {
+      id: "host.sensitive.assistant-vault", title: "Ask the vault",
+      description: "Ask the assistant a question about all notes in this vault.", category: "Assistant",
+      disabled: !workspaceReady, run: () => openAssistant("vault", "answer"),
+    }, {
+      id: "host.sensitive.assistant-rewrite", title: "Rewrite selection",
+      description: "Ask the assistant to change the selected text. You review the result before it is written.", category: "Assistant",
+      disabled: !workspaceReady || !assistantNotePath || Boolean(activeFileTab?.readOnly),
+      run: () => openAssistant("selection", "changes"),
+    }] : []),
     ...(speechTool ? [{
       id: "host.sensitive.speech", title: "Speech",
       description: "Read this note, record audio, or review a local transcript.", category: "Editor",
@@ -11743,6 +11839,14 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               workspaceScope={workspace.vaultPath} onClose={() => showSidebarView("files")}
               onLock={clearCredentialLink}
               onOpenService={(url) => openWebLinksWithPolicy([url], externalDomainPolicy, undefined, true)} />
+          </Suspense>
+        ) : activeSensitiveTool?.feature === "assistant" && !workspaceLocked && assistantSession ? (
+          <Suspense fallback={<p role="status">Opening assistant…</p>}>
+            <AssistantPanel key={`${workspace.vaultPath}:${activeSensitiveTool.pluginId}`} session={assistantSession}
+              request={assistantRequest} notePath={assistantNotePath} entries={assistantEntries}
+              readSelection={readAssistantSelection} saveNotes={saveAllFiles} onOpenSource={openAssistantSource}
+              onApplyChange={applyAssistantChange} onSaveAsNote={saveAssistantChat}
+              onClose={() => showSidebarView("files")} />
           </Suspense>
         ) : activeSensitiveTool?.feature === "sync" ? (
           <Suspense fallback={<p role="status">Opening sync…</p>}>

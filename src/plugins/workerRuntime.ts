@@ -472,9 +472,9 @@ export class PluginWorkerRuntime {
       runtime.phase = "stopping";
       await Promise.allSettled([...runtime.hostRequests]);
       this.terminate(pluginId);
-      // Host sync runs without the worker, so an orderly stop (disable,
-      // update, settings reload) cancels a running cycle as well.
-      if (runtime.permissions.has("sync")) {
+      // Host sync and the assistant run without the worker, so an orderly
+      // stop (disable, update, settings reload) cancels their work as well.
+      if (runtime.permissions.has("sync") || runtime.permissions.has("assistant")) {
         try { await api.stopSensitiveTools(pluginId); }
         catch (error) { this.onError(pluginId, error); }
       }
@@ -2589,7 +2589,8 @@ export class PluginWorkerRuntime {
       catch (error) { this.onError(pluginId, error); }
     }
     this.publishAuthoring();
-    if (runtime.permissions.has("speech") || runtime.permissions.has("credential-store") || runtime.permissions.has("sync")) {
+    if (runtime.permissions.has("speech") || runtime.permissions.has("credential-store") || runtime.permissions.has("sync") ||
+        runtime.permissions.has("assistant")) {
       try { await api.stopSensitiveTools(pluginId); }
       catch (error) { this.onError(pluginId, error); }
     }

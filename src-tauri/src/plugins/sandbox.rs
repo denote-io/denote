@@ -29,6 +29,8 @@ use super::{
 pub(crate) const HOST_GIT_SIGNING_SECRET_PREFIX: &str = "host-git-signing.";
 /// Sync storage credentials and the remembered sync key. Host-owned.
 pub(crate) const HOST_SYNC_SECRET_PREFIX: &str = "host-sync.";
+/// Assistant provider API keys. Host-owned.
+const HOST_ASSISTANT_SECRET_PREFIX: &str = "host-assistant.";
 
 fn validate_plugin_secret_key(key: &str) -> AppResult<()> {
     validate_storage_key(key)?;
@@ -40,6 +42,11 @@ fn validate_plugin_secret_key(key: &str) -> AppResult<()> {
     if key.starts_with(HOST_SYNC_SECRET_PREFIX) {
         return Err(AppError::Plugin(
             "Sync credentials are host-owned and unavailable to plugins.".to_string(),
+        ));
+    }
+    if key.starts_with(HOST_ASSISTANT_SECRET_PREFIX) {
+        return Err(AppError::Plugin(
+            "Assistant credentials are host-owned and unavailable to plugins.".to_string(),
         ));
     }
     Ok(())
@@ -139,6 +146,42 @@ impl PluginManager {
 
     pub(crate) fn sync_secret_delete(&self, plugin_id: &str, name: &str) -> AppResult<()> {
         self.host_secret_delete(plugin_id, &format!("{HOST_SYNC_SECRET_PREFIX}{name}"))
+    }
+
+    /// Host-only access to the reserved `host-assistant.` namespace.
+    pub(crate) fn assistant_secret_get(
+        &self,
+        plugin_id: &str,
+        provider_id: &str,
+    ) -> AppResult<Option<String>> {
+        self.host_secret_get(
+            plugin_id,
+            &format!("{HOST_ASSISTANT_SECRET_PREFIX}{provider_id}"),
+        )
+    }
+
+    pub(crate) fn assistant_secret_set(
+        &self,
+        plugin_id: &str,
+        provider_id: &str,
+        value: &str,
+    ) -> AppResult<()> {
+        self.host_secret_set(
+            plugin_id,
+            &format!("{HOST_ASSISTANT_SECRET_PREFIX}{provider_id}"),
+            value,
+        )
+    }
+
+    pub(crate) fn assistant_secret_delete(
+        &self,
+        plugin_id: &str,
+        provider_id: &str,
+    ) -> AppResult<()> {
+        self.host_secret_delete(
+            plugin_id,
+            &format!("{HOST_ASSISTANT_SECRET_PREFIX}{provider_id}"),
+        )
     }
 
     pub(crate) fn secret_delete(&self, plugin_id: &str, key: &str) -> AppResult<()> {

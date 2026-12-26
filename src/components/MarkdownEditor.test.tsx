@@ -4,7 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { undo } from "@codemirror/commands";
 import type { MDXEditorMethods } from "@mdxeditor/editor";
 import userEvent from "@testing-library/user-event";
-import { createRef, StrictMode, useState } from "react";
+import { createRef, StrictMode, useState, type ComponentProps } from "react";
 import { $getRoot, $getSelection, $isRangeSelection, $isTextNode, type LexicalEditor } from "lexical";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_EDITOR_DISPLAY_SETTINGS } from "../lib/editorDisplay";
@@ -1216,6 +1216,46 @@ describe("MarkdownEditor links", () => {
     expect(onChange.mock.calls[onChange.mock.calls.length - 1]?.[0]).toContain(
       "\\<kbd>",
     );
+  });
+
+  it("keeps the chosen mode and shows the source as written when a plugin rebuilds the editor", async () => {
+    const user = userEvent.setup();
+    const onViewModeChange = vi.fn();
+    const onChange = vi.fn();
+    const markdown = "> [!NOTE]  \n> Invented note.\n\nEnd";
+    const editor = (audio?: ComponentProps<typeof MarkdownEditor>["audio"]) => (
+      <MarkdownEditor
+        notePath="note.md"
+        markdown={markdown}
+        lineEnding="lf"
+        displaySettings={DEFAULT_EDITOR_DISPLAY_SETTINGS}
+        audio={audio}
+        preferredViewMode="rich-text"
+        readOnly={false}
+        onChange={onChange}
+        onError={vi.fn()}
+        onLinkOpen={vi.fn()}
+        onViewModeChange={onViewModeChange}
+        onImageUpload={vi.fn()}
+      />
+    );
+    const { container, rerender } = render(editor());
+    const audio = { read: vi.fn(), export: vi.fn() };
+    for (const [mode, next] of [["Source mode", audio], ["Rich text", undefined]] as const) {
+      const before = await screen.findByRole("radio", { name: mode });
+      await user.click(before);
+      rerender(editor(next));
+      await waitFor(() => expect(before).not.toBeInTheDocument());
+      expect(await screen.findByRole("radio", { name: mode, checked: true })).toBeInTheDocument();
+      if (mode === "Source mode") {
+        await waitFor(() => expect([...container.querySelectorAll(".cm-line")].map((line) => line.textContent))
+          .toEqual(markdown.split("\n")));
+      } else {
+        expect(await screen.findByRole("note", { name: "Note" })).toHaveTextContent("Invented note.");
+      }
+    }
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onViewModeChange.mock.calls).toEqual([["source"], ["rich-text"]]);
   });
 
   it("does not overwrite the preference when display guides force source mode", async () => {

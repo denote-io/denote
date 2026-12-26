@@ -1537,7 +1537,7 @@ never receive its callbacks or the native window object.
 
 ### Sensitive tools
 
-The additive `speech`, `credential-store`, and `sync` permissions expose only
+The additive `speech`, `credential-store`, `sync`, and `assistant` permissions expose only
 closed declarative `sensitiveTools.register` contributions. SDK and native
 validation require an isolated single-permission worker; no workspace, network,
 process, clipboard, keychain, or note-event capability can be combined with any
@@ -1570,6 +1570,15 @@ ambiguous, or changed snapshots append at the current note's end instead of
 guessing a replacement; the review states that destination. Paragraph separation
 preserves existing bytes and line endings, and final editor/native writes retain
 their ordinary source/hash fences.
+
+The assistant is bound to the open, unlocked vault. Its native side in
+`src-tauri/src/sensitive/assistant/` owns retrieval, provider connections,
+consent, sealed storage, and the checks on suggested changes; the renderer shows
+`AssistantPanel` and keeps the conversation in `AssistantSession`, so an answer
+continues while another sidebar is open and ends with the vault. An accepted
+edit or new note goes through the native revision path with a hash check, and a
+move goes through the ordinary move and rename so links are rewritten. See
+[assistant.md](assistant.md).
 
 Whole-app sync is the app-wide sensitive tool. `sync` is not a content
 permission, so its worker keeps running while the open vault is locked, and
@@ -2536,6 +2545,7 @@ Text styling, comments, presentations, speech, diagram renderers, and decoration
 change the editor itself, so a new one rebuilds it. `useEditorPlugins` keeps such a
 plugin waiting while the focus is in an editor, because a rebuild drops the caret
 and the next keys. It joins when the focus leaves. Removals apply at once.
+A rebuilt editor stays in the Rich text or Source mode it was in.
 
 Word counting runs in the existing 200 ms-debounced document-analysis worker,
 not during workspace rendering. It consumes `Intl.Segmenter` results one at a

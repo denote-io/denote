@@ -286,11 +286,11 @@ concurrent.
   corrupt general state file does not strand known secrets.
 - General plugin service secrets must use the OS-backed keychain implementation, never manifests,
   settings, logs, caches, packages, or telemetry.
-- The isolated `speech`, `credential-store`, and `sync` contracts register
-  host-rendered tools only. They cannot be combined with other permissions.
+- The isolated `speech`, `credential-store`, `sync`, and `assistant` contracts
+  register host-rendered tools only. They cannot be combined with other permissions.
   Downloaded code never receives audio, transcripts, entries, passwords, keys,
-  device handles, clipboard values, synced data, sync credentials, or the sync
-  passphrase. Microphone, model download, reveal, copy, and export each
+  device handles, clipboard values, synced data, sync credentials, the sync
+  passphrase, notes, questions, or answers. Microphone, model download, reveal, copy, and export each
   require their own explicit host action.
   Their existing registrations also produce host-owned activity-rail entries
   and non-modal sidebars. This is not a worker `sidebar` registration and does
@@ -364,6 +364,14 @@ version 1.
 The additive `code-intelligence`, `tooling`, and `terminal` contracts below own
 their separately approved sessions. They do not give plugin workers a process
 handle or turn bounded `process.run` into a persistent shell.
+
+### AI assistant
+
+The optional `denote.ai-assistant` plugin declares only the isolated `assistant`
+permission and registers one tool with `feature: "assistant"`. The trusted host
+owns the panel, retrieval, providers, keys, and every write. The
+[assistant reference](assistant.md) describes the providers, consent, storage,
+and security boundaries.
 
 ### Whole-app sync
 

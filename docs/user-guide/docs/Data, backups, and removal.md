@@ -23,10 +23,11 @@ plugins. Removing a plugin or uninstalling Denote never deletes vault content.
 | Built-in **Denote Welcome** vault | `Denote Welcome` in application data | Optional | Uninstall cleanup |
 | Plugin code, approvals, settings, and generated data such as reminders and time-tracking sessions | `plugins` in application data | Not encrypted | **Disable and remove code** removes code; **Delete saved data** removes settings and generated data |
 | Speech model and engine | `speech` in application data | Public model files | **Remove local model and engine** |
+| Assistant providers, settings, chats, and search index | `assistant.sqlite3` in application data | Settings, chats, and index of an encrypted vault are encrypted; provider names and addresses are not | Disabling removes the index; **Delete saved data** removes the rest |
 | Temporary plugin downloads and update recovery copies | Application cache | Not applicable | Automatically after use |
 | Sync settings, device identity, and sync index | `sync` in application data | Configuration and index are local metadata; nothing is uploaded unencrypted | **Disconnect** in the Sync panel |
 | Encrypted sync copies of enrolled vaults, preferences, history, and plugin data | The folder, server, bucket, Google Drive folder, or Git repository you chose | End-to-end encrypted with the sync passphrase | Only you |
-| Plugin credentials, saved Git passphrases, sync storage credentials, and a remembered sync passphrase | macOS Keychain, Windows Credential Manager, or Linux Secret Service | Operating-system protection | **Delete credentials**, **Delete saved passphrase**, or sync **Disconnect** |
+| Plugin credentials, assistant API keys, saved Git passphrases, sync storage credentials, and a remembered sync passphrase | macOS Keychain, Windows Credential Manager, or Linux Secret Service | Operating-system protection | **Delete credentials**, **Delete saved passphrase**, or sync **Disconnect** |
 
 Application data and cache folders use the identifier `dev.mbianchi.denote`:
 

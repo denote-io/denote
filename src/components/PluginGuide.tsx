@@ -12,9 +12,12 @@ interface GuideSection {
   blocks: RootContent[];
 }
 
-export function PluginMarkdown({ markdown }: { markdown: string }) {
+type RenderText = (text: string) => ReactNode;
+
+/** Never loads images or opens links. `renderText` can replace plain text. */
+export function PluginMarkdown({ markdown, renderText }: { markdown: string; renderText?: RenderText }) {
   const blocks = useMemo(() => fromMarkdown(markdown).children, [markdown]);
-  return <div className="plugin-guide__content">{blocks.map((block, index) => renderBlock(block, `help-${index}`))}</div>;
+  return <div className="plugin-guide__content">{blocks.map((block, index) => renderBlock(block, `help-${index}`, renderText))}</div>;
 }
 
 interface InstalledPluginGuideProps {
@@ -135,21 +138,21 @@ function guideSections(guide: string): GuideSection[] {
   return sections;
 }
 
-function renderBlock(node: RootContent, key: string): ReactNode {
+function renderBlock(node: RootContent, key: string, renderText?: RenderText): ReactNode {
   switch (node.type) {
     case "paragraph":
-      return <p key={key}>{renderInline(node.children, key)}</p>;
+      return <p key={key}>{renderInline(node.children, key, renderText)}</p>;
     case "heading":
       return (
         <strong className="plugin-guide__subheading" key={key}>
-          {renderInline(node.children, key)}
+          {renderInline(node.children, key, renderText)}
         </strong>
       );
     case "blockquote":
       return (
         <blockquote key={key}>
           {node.children.map((child, index) =>
-            renderBlock(child, `${key}-quote-${index}`),
+            renderBlock(child, `${key}-quote-${index}`, renderText),
           )}
         </blockquote>
       );
@@ -163,6 +166,7 @@ function renderBlock(node: RootContent, key: string): ReactNode {
                 renderBlock(
                   child,
                   `${key}-item-${itemIndex}-block-${childIndex}`,
+                  renderText,
                 ),
               )}
             </li>
@@ -196,20 +200,21 @@ function renderBlock(node: RootContent, key: string): ReactNode {
 function renderInline(
   nodes: PhrasingContent[],
   keyPrefix: string,
+  renderText?: RenderText,
 ): ReactNode[] {
   return nodes.map((node, index) => {
     const key = `${keyPrefix}-inline-${index}`;
     switch (node.type) {
       case "text":
-        return <Fragment key={key}>{node.value}</Fragment>;
+        return <Fragment key={key}>{renderText ? renderText(node.value) : node.value}</Fragment>;
       case "strong":
         return (
           <strong className="plugin-guide__emphasis" key={key}>
-            {renderInline(node.children, key)}
+            {renderInline(node.children, key, renderText)}
           </strong>
         );
       case "emphasis":
-        return <em key={key}>{renderInline(node.children, key)}</em>;
+        return <em key={key}>{renderInline(node.children, key, renderText)}</em>;
       case "inlineCode":
         return <code key={key}>{node.value}</code>;
       case "break":
@@ -217,14 +222,14 @@ function renderInline(
       case "link":
         return (
           <span className="plugin-guide__link" key={key} title={node.url}>
-            {renderInline(node.children, key)}
+            {renderInline(node.children, key, renderText)}
             <span className="plugin-guide__link-url"> ({node.url})</span>
           </span>
         );
       case "linkReference":
         return (
           <span className="plugin-guide__link" key={key}>
-            {renderInline(node.children, key)}
+            {renderInline(node.children, key, renderText)}
           </span>
         );
       case "image":
