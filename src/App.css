@@ -8397,6 +8397,24 @@ kbd {
   line-height: 1.45;
 }
 
+.plugin-update-permissions {
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.plugin-update-permissions ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.plugin-update-permissions small {
+  display: block;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
 .plugin-card__permission-confirm > div,
 .plugin-card__actions {
   display: flex;

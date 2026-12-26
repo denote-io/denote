@@ -1522,6 +1522,27 @@ describe("usePlugins", () => {
     );
   });
 
+  it("automatically updates a plugin whose update asks for fewer permissions", async () => {
+    const outdated = makePlugin({
+      status: "update-available",
+      enabled: true,
+      previouslyApproved: true,
+      approvedPermissions: [
+        ...catalog.manifest.permissions,
+        { capability: "network", hosts: ["example.com"] },
+      ],
+    });
+    const { result } = await mountReady([outdated]);
+
+    act(() => {
+      result.current.setAutoUpdateEnabled(true);
+    });
+
+    await waitFor(() =>
+      expect(api.preparePluginEnable).toHaveBeenCalledWith(pluginId, catalog.manifest.permissions),
+    );
+  });
+
   it("never auto-updates a plugin whose update requests different permissions", async () => {
     const outdated = makePlugin({
       status: "update-available",

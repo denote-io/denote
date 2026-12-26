@@ -69,6 +69,7 @@ import {
 } from "./workerRuntime";
 import { emojiPreferenceSettings } from "./emojiPickers";
 import { pluginAutoUpdate } from "../lib/booleanPreference";
+import { reviewPermissions } from "./permissionReview";
 
 const MAX_CRASH_RESTARTS = 3;
 const CRASH_WINDOW_MS = 60_000;
@@ -78,110 +79,6 @@ const EMPTY_TASK_LISTS: PluginTaskListContribution[] = [];
 const EMPTY_AUTHORING: PluginAuthoringContribution[] = [];
 const EMPTY_SENSITIVE_TOOLS: PluginSensitiveToolContribution[] = [];
 const EMPTY_TIME_TRACKERS: PluginTimeTrackingContribution[] = [];
-
-/**
- * Compares two permission requests for exact equality, independent of key
- * order. Used to decide whether an update can be applied automatically: an
- * update that expands or otherwise changes what a plugin can access must
- * always go through explicit, reviewed approval instead.
- *
- * This switches exhaustively over every current `PluginPermissionRequest`
- * variant. A future scoped variant added to the SDK must be handled here
- * explicitly (the `never` check below fails the build otherwise) so this
- * comparison can never silently treat a differently scoped grant as
- * unchanged.
- */
-function permissionRequestEqual(
-  a: PluginPermissionRequest,
-  b: PluginPermissionRequest,
-): boolean {
-  if (a.capability !== b.capability) {
-    return false;
-  }
-  const sortedJson = (values: string[] | undefined) =>
-    JSON.stringify([...(values ?? [])].sort());
-  switch (a.capability) {
-    case "network": {
-      const other = b as Extract<PluginPermissionRequest, { capability: "network" }>;
-      return sortedJson(a.hosts) === sortedJson(other.hosts);
-    }
-    case "process": {
-      const other = b as Extract<PluginPermissionRequest, { capability: "process" }>;
-      return (
-        sortedJson(a.executables.macos) === sortedJson(other.executables.macos) &&
-        sortedJson(a.executables.linux) === sortedJson(other.executables.linux) &&
-        sortedJson(a.executables.windows) === sortedJson(other.executables.windows)
-      );
-    }
-    case "commands":
-    case "sidebar":
-    case "status":
-    case "editor-decoration":
-    case "emoji-picker":
-    case "structured-viewer":
-    case "kanban-board":
-    case "task-list":
-    case "text-styling":
-    case "note-comments":
-    case "presentation":
-    case "speech":
-    case "credential-store":
-    case "sync":
-    case "assistant":
-    case "note-graph":
-    case "calendar":
-    case "reminders":
-    case "time-tracking":
-    case "clocks":
-    case "diagram-renderer":
-    case "note-events":
-    case "project-context":
-    case "code-intelligence":
-    case "tooling":
-    case "terminal":
-    case "source-control":
-    case "automatic-local-commit":
-    case "automatic-git-push":
-    case "git":
-    case "workspace-read":
-    case "workspace-write":
-    case "clipboard-read":
-    case "clipboard-write":
-    case "notifications":
-    case "secure-storage":
-      // These capabilities carry no additional scope, so a matching
-      // capability name is a complete equality check.
-      return true;
-    default: {
-      const exhaustive: never = a;
-      throw new Error(
-        `Unhandled plugin capability in permission comparison: ${JSON.stringify(exhaustive)}`,
-      );
-    }
-  }
-}
-
-function permissionsUnchanged(
-  approved: PluginPermissionRequest[],
-  requested: PluginPermissionRequest[],
-): boolean {
-  if (approved.length !== requested.length) {
-    return false;
-  }
-  // Consume each approved entry at most once so a single approved permission
-  // cannot be reused to match two different requested permissions.
-  const remaining = [...approved];
-  for (const requestedPermission of requested) {
-    const matchIndex = remaining.findIndex((approvedPermission) =>
-      permissionRequestEqual(approvedPermission, requestedPermission),
-    );
-    if (matchIndex === -1) {
-      return false;
-    }
-    remaining.splice(matchIndex, 1);
-  }
-  return true;
-}
 
 export interface PluginController {
   safeMode: boolean;
@@ -1014,10 +911,10 @@ export function usePlugins(
       const attemptKey = `${plugin.catalog.manifest.id}@${plugin.catalog.manifest.version}`;
       return (
         !autoUpdateAttemptedRef.current.has(attemptKey) &&
-        permissionsUnchanged(
+        reviewPermissions(
           plugin.approvedPermissions,
           plugin.catalog.manifest.permissions,
-        )
+        ).added.length === 0
       );
     });
     if (eligible.length === 0) {

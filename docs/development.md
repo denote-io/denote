@@ -1896,7 +1896,7 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-25**.
+Last vendored-library check: **2026-12-26**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
 compatible upstream fix was found.** crates.io lists notification 2.8.1, opener
 2.7.3, and single-instance 2.5.5 as the newest stable releases. They still

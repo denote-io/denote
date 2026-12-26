@@ -24,6 +24,7 @@ import type {
   ProjectRoot,
 } from "../types";
 import { systemPathForDisplay } from "../lib/systemPath";
+import { reviewPermissions } from "../plugins/permissionReview";
 import { GitSigningSettings, type GitSigningActions } from "./GitSigningSettings";
 import { InstalledPluginGuide } from "./PluginGuide";
 
@@ -375,8 +376,8 @@ export function PluginSettingsPanel({
         <div>
           <h4 id="plugin-update-settings-title">Plugin updates</h4>
           <p>
-            Automatic updates run only when every approved permission stays
-            unchanged.
+            Approved permissions are kept. An update that asks for more waits
+            for your review.
           </p>
         </div>
         <div className="plugin-settings__update-actions">
@@ -421,13 +422,15 @@ export function PluginSettingsPanel({
             Update approved plugins?
           </h4>
           <p>
-            Denote will re-accept each plugin&apos;s complete latest permission
-            list, then download, verify, and update these plugins independently.
+            Permissions you approved before are kept. Denote will accept the new
+            permissions listed here, then download, verify, and update these
+            plugins independently.
           </p>
           <ul>
             {approvedUpdates.map((plugin) => (
               <li key={plugin.catalog.manifest.id}>
                 {plugin.catalog.manifest.name}
+                <UpdatePermissions plugin={plugin} addedOnly />
               </li>
             ))}
           </ul>
@@ -627,18 +630,7 @@ export function PluginSettingsPanel({
                             <section>
                               <h6>Permissions</h6>
                               {permissions.length > 0 ? (
-                                <ul>
-                                  {manifest.permissions.map((permission) => (
-                                    <li key={permission.capability}>
-                                      {permissionLabel(permission.capability)}
-                                      {permissionScope(permission) ? (
-                                        <small>
-                                          {permissionScope(permission)}
-                                        </small>
-                                      ) : null}
-                                    </li>
-                                  ))}
-                                </ul>
+                                <PermissionList permissions={manifest.permissions} />
                               ) : (
                                 <p>No additional permissions.</p>
                               )}
@@ -853,7 +845,9 @@ export function PluginSettingsPanel({
                             <h6 id={`${pluginId}-permission-title`}>
                               <ShieldCheck aria-hidden="true" size={14} />
                               {plugin.enabled && plugin.status === "update-available"
-                                ? "Approve update permissions?"
+                                ? updateAddsPermissions(plugin)
+                                  ? "Approve new permissions?"
+                                  : "Update with the same permissions?"
                                 : "Approve permissions?"}
                             </h6>
                             <p>
@@ -865,6 +859,9 @@ export function PluginSettingsPanel({
                               installed version remains available unless the
                               update completes successfully.
                             </p>
+                            {plugin.enabled && plugin.status === "update-available" ? (
+                              <UpdatePermissions plugin={plugin} />
+                            ) : null}
                             {pluginId === "denote.git" ? (
                               <div className="notice-block notice-block--info">
                                 <Info aria-hidden="true" size={15} />
@@ -906,7 +903,9 @@ export function PluginSettingsPanel({
                                     ? "Updating…"
                                     : "Enabling…"
                                   : plugin.enabled && plugin.status === "update-available"
-                                    ? "Approve and update"
+                                    ? updateAddsPermissions(plugin)
+                                      ? "Approve and update"
+                                      : "Update"
                                     : "Approve and enable"}
                               </button>
                             </div>
@@ -1419,6 +1418,53 @@ function normalizedCategory(category: string): PluginCategory {
   return PLUGIN_CATEGORIES.includes(category as PluginCategory)
     ? (category as PluginCategory)
     : "other";
+}
+
+function updateReview(plugin: PluginView) {
+  return reviewPermissions(plugin.approvedPermissions, plugin.catalog.manifest.permissions);
+}
+
+function updateAddsPermissions(plugin: PluginView): boolean {
+  return updateReview(plugin).added.length > 0;
+}
+
+function PermissionList({ permissions }: { permissions: PluginPermissionRequest[] }) {
+  return (
+    <ul>
+      {permissions.map((permission) => (
+        <li key={permission.capability}>
+          {permissionLabel(permission.capability)}
+          {permissionScope(permission) ? <small>{permissionScope(permission)}</small> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function UpdatePermissions({
+  plugin,
+  addedOnly = false,
+}: {
+  plugin: PluginView;
+  addedOnly?: boolean;
+}) {
+  const { kept, added } = updateReview(plugin);
+  return (
+    <>
+      {added.length > 0 ? (
+        <section className="plugin-update-permissions">
+          <strong>New in this version</strong>
+          <PermissionList permissions={added} />
+        </section>
+      ) : null}
+      {!addedOnly && kept.length > 0 ? (
+        <section className="plugin-update-permissions">
+          <strong>Already approved</strong>
+          <PermissionList permissions={kept} />
+        </section>
+      ) : null}
+    </>
+  );
 }
 
 function permissionLabel(permission: string): string {

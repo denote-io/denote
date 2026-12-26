@@ -739,6 +739,55 @@ describe("PluginSettingsPanel", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps approved permissions in an update and asks only for the new ones", async () => {
+    const user = userEvent.setup();
+    const onEnable = vi.fn().mockResolvedValue(undefined);
+    const updated = {
+      ...catalog,
+      manifest: {
+        ...catalog.manifest,
+        permissions: [
+          { capability: "calendar" as const },
+          { capability: "network" as const, hosts: ["calendar.example"] },
+        ],
+      },
+    };
+    const view = plugin({
+      catalog: updated,
+      status: "update-available",
+      enabled: true,
+      previouslyApproved: true,
+      approvedPermissions: [{ capability: "calendar" }],
+    });
+    const { rerender } = render(
+      <PluginSettingsPanel {...props({ plugins: [view], onEnable })} />,
+    );
+    await expandPlugin(user);
+    await user.click(screen.getByRole("button", { name: "Review and update" }));
+
+    const review = screen.getByRole("region", { name: "Approve new permissions?" });
+    const added = within(review).getByText("New in this version").parentElement!;
+    const kept = within(review).getByText("Already approved").parentElement!;
+    expect(within(added).getByText("Hosts: calendar.example")).toBeInTheDocument();
+    expect(within(added).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(kept).getAllByRole("listitem")).toHaveLength(1);
+    await user.click(within(review).getByRole("button", { name: "Approve and update" }));
+    expect(onEnable).toHaveBeenCalledWith(updated.manifest.id, updated.manifest.permissions);
+
+    rerender(
+      <PluginSettingsPanel
+        {...props({
+          plugins: [{ ...view, approvedPermissions: updated.manifest.permissions }],
+          onEnable,
+        })}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Review and update" }));
+    const unchanged = screen.getByRole("region", { name: "Update with the same permissions?" });
+    expect(within(unchanged).queryByText("New in this version")).not.toBeInTheDocument();
+    expect(within(unchanged).getByRole("button", { name: "Update" })).toBeEnabled();
+  });
+
   it("resets and imports declarative plugin settings", async () => {
     const user = userEvent.setup();
     const onUpdateSettings = vi.fn().mockResolvedValue(undefined);
