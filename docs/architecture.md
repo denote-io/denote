@@ -2545,6 +2545,7 @@ Text styling, comments, presentations, speech, diagram renderers, and decoration
 change the editor itself, so a new one rebuilds it. `useEditorPlugins` keeps such a
 plugin waiting while the focus is in an editor, because a rebuild drops the caret
 and the next keys. It joins when the focus leaves. Removals apply at once.
+A rebuilt editor stays in the Rich text or Source mode it was in.
 
 Word counting runs in the existing 200 ms-debounced document-analysis worker,
 not during workspace rendering. It consumes `Intl.Segmenter` results one at a
