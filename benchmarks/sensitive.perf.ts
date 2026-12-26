@@ -131,6 +131,9 @@ test("keyboard-only credential access masks secrets and requires a separately au
   await tabTo(page, password); await page.keyboard.type("synthetic master password");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("table", { name: "Unlocked credential entries" })).toBeVisible();
+  // No note has been open, so only the global stylesheet can style these shared classes.
+  const actions = page.getByRole("region", { name: "Credential store", exact: true }).locator(".authoring-actions");
+  await expect(actions.first()).toHaveCSS("display", "flex");
   await expect(page.getByText("invented-secret-canary", { exact: true })).toHaveCount(0);
   const show = page.getByRole("button", { name: "Show secret for Synthetic service", exact: true });
   await tabTo(page, show); await page.keyboard.press("Enter");
