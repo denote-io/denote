@@ -2,8 +2,8 @@
 
 Denote's Linux DEB and RPM packages contain `libgsttauriasset.so`, a prebuilt
 GStreamer plugin that lets WebKitGTK play media served over Tauri's `asset://`
-protocol. Denote does not add it: the Tauri CLI bundler downloads the file while
-it builds each DEB and RPM and has no setting to leave it out. The AppImage,
+protocol. Denote does not add it: the Tauri CLI embeds the file, copies it into
+each DEB and RPM it builds, and has no setting to leave it out. The AppImage,
 macOS, and Windows packages do not contain it.
 
 Denote never loads the plugin. Tauri only adds its directory to
@@ -18,8 +18,7 @@ feature, and Denote builds without that feature.
   `LICENSE-APACHE-2.0` at the source commit above.
 - Copyright: Copyright (c) 2017 - Present Tauri Apps Contributors
 - Installed path: `/usr/lib/Denote/gstreamer-1.0/libgsttauriasset.so`
-- Selected by: Tauri CLI 2.13.0, which pins the release and its SHA-256 in the
-  bundler source.
+- Selected by: Tauri CLI 2.13.1, which embeds the unmodified release file.
 
 | Target | Upstream asset | Size | SHA-256 |
 | --- | --- | --- | --- |

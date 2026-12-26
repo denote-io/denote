@@ -3,9 +3,9 @@
 Denote is a Tauri v2 desktop application with a React 19 and TypeScript
 frontend plus a Rust native core.
 
-Production builds pin one verified Tauri 2.13 runtime family: Tauri 2.13.0,
-runtime and runtime-wry 2.13.0, Tao 0.38.0, and Wry 0.58.2. The matching
-build/codegen/macro crates stay at 2.8.0 and `tauri-utils` at 2.11.0. The Tauri
+Production builds pin one verified Tauri 2.13 runtime family: Tauri 2.13.1,
+runtime 2.13.1, runtime-wry 2.14.0, Tao 0.38.0, and Wry 0.58.2. The matching
+build/codegen/macro crates stay at 2.8.1 and `tauri-utils` at 2.11.1. The Tauri
 2.12 family, including `tauri-utils` 2.10, created an entirely blank Windows
 webview and left the native process alive after its last window closed. CI
 therefore builds the package-equivalent application, captures
