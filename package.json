@@ -37,7 +37,7 @@
     "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
-    "@denote/plugin-sdk": "github:denote-io/denote-plugin-sdk#c8bdc8c820cddfae5834fc3b16203f8cc4fd946c",
+    "@denote/plugin-sdk": "github:denote-io/denote-plugin-sdk#v0.4.0",
     "@lexical/hashtag": "0.54.0",
     "@lexical/react": "0.54.0",
     "@lezer/highlight": "^1.2.5",
