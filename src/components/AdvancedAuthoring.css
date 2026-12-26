@@ -8,36 +8,10 @@
   flex-direction: column;
 }
 
-.authoring-toolbar,
-.authoring-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .authoring-toolbar {
   min-height: 35px;
   padding: 4px 8px;
   border-bottom: 1px solid var(--border);
-}
-
-.authoring-toolbar .secondary-button,
-.authoring-actions .secondary-button {
-  padding: 5px 8px;
-  font-size: 12px;
-}
-
-.authoring-muted {
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.authoring-error {
-  padding: 8px 12px;
-  color: var(--danger);
-  border: 1px solid currentColor;
-  overflow-wrap: anywhere;
 }
 
 .authoring-dialog {

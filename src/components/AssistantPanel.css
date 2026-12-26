@@ -20,7 +20,9 @@
   .assistant-composer { position: sticky; bottom: -16px; padding-bottom: 16px; background: var(--sidebar-bg); }
 }
 .assistant-composer textarea { resize: vertical; }
-.assistant-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.assistant-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.assistant-options > label { flex: 1 1 auto; }
+.assistant-options select { width: 100%; padding-inline: 4px; }
 .assistant-picker { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .assistant-picker__list { display: grid; gap: 4px; max-height: 180px; overflow: auto; overflow-wrap: anywhere; }
 .assistant-diff { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; user-select: text; }

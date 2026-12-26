@@ -81,7 +81,7 @@ pub(crate) struct Prompt {
     pub sources: Vec<Source>,
     pub estimated_tokens: u32,
     pub output_tokens: u32,
-    /// Only the best matching parts were included.
+    /// The chosen notes did not fit, so only their best matching parts were included.
     pub partial: bool,
 }
 
@@ -299,7 +299,8 @@ pub(crate) fn build(
                 })
                 .collect();
         }
-        (sources, true)
+        // A vault question is a search, so leaving notes out is expected.
+        (sources, !matches!(question.scope, Scope::Vault))
     };
     if sources.is_empty() {
         return Err(match question.scope {
@@ -424,6 +425,25 @@ mod tests {
         assert!(prompt.partial);
         assert_eq!(prompt.sources[0].heading, "Launch");
         assert!(prompt.estimated_tokens + prompt.output_tokens <= 8_192);
+    }
+
+    #[test]
+    fn a_vault_question_is_a_search_and_not_a_cut_note() {
+        let prompt = build(
+            &local(),
+            &question("heron", Scope::Vault),
+            Material {
+                whole: vec![],
+                notes: vec![
+                    indexed("A.md", "The heron lives by the pond."),
+                    indexed("B.md", "Budget."),
+                ],
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(prompt.sources.len(), 1);
+        assert!(!prompt.partial);
     }
 
     #[test]
