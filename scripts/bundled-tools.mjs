@@ -264,6 +264,10 @@ export function gitBuildEnvironment(
     buildEnvironment.SDKROOT = sdkRoot;
     buildEnvironment.CC = clang;
   }
+  const launcher = environment.DENOTE_TOOL_COMPILER_LAUNCHER;
+  if (launcher) {
+    buildEnvironment.CC = `${launcher} ${buildEnvironment.CC ?? "cc"}`;
+  }
   return buildEnvironment;
 }
 

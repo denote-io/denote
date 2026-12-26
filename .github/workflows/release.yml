@@ -113,6 +113,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri -> target
+          # A cache saved for a tag can never be read again, and it evicts the ones of main.
+          save-if: false
 
       - name: Install dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
@@ -246,6 +248,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri -> target
+          # A cache saved for a tag can never be read again, and it evicts the ones of main.
+          save-if: false
           key: ${{ matrix.target }}
 
       - name: Install dependencies without lifecycle scripts

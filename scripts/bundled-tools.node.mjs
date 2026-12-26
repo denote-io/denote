@@ -174,6 +174,22 @@ test("resolves the macOS Git SDK and compiler with absolute xcrun", () => {
   }
 });
 
+test("compiles bundled Git through a compiler launcher only when asked", () => {
+  const target = "x86_64-unknown-linux-gnu";
+  assert.equal(gitBuildEnvironment(target, {}).CC, undefined);
+  assert.equal(
+    gitBuildEnvironment(target, { DENOTE_TOOL_COMPILER_LAUNCHER: "ccache" }).CC,
+    "ccache cc",
+  );
+  assert.equal(
+    gitBuildEnvironment(target, {
+      CC: "clang",
+      DENOTE_TOOL_COMPILER_LAUNCHER: "ccache",
+    }).CC,
+    "ccache clang",
+  );
+});
+
 test("reports macOS SDK xcrun failures clearly", () => {
   assert.throws(
     () =>

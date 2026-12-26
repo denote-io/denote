@@ -13,8 +13,60 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Merging an up-to-date pull request gives main the files that its run just passed with, so they are not
+  # tested twice. Everything runs again when that run is over a day old (audits must be fresh) or when
+  # dependencies or workflows changed (only main writes caches that every pull request can read).
+  # The same goes when main has no compiler cache to offer.
+  reuse:
+    name: Look for a passed run of the same files
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Without an answer from this job, everything runs.
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          CACHE_INPUTS: '(^|/)(package-lock\.json|Cargo\.lock|bundled-tools\.lock\.json)$|^\.github/'
+        run: |
+          changed="$(gh api "repos/$REPO/compare/$BEFORE...$SHA" --jq '.files[].filename')"
+          if [ "$(wc -l <<<"$changed")" -ge 300 ] || grep -E "$CACHE_INPUTS" <<<"$changed"; then
+            echo "Dependencies or workflows changed; running everything."
+            exit 0
+          fi
+          caches="$(gh api "repos/$REPO/actions/caches?ref=refs/heads/main&key=v0-rust-test-Darwin" --jq .total_count)"
+          if [ "$caches" -eq 0 ]; then
+            echo "Main has no cache for pull requests; running everything."
+            exit 0
+          fi
+          tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)"
+          since="$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)"
+          for head in $(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[].head.sha'); do
+            [ "$(gh api "repos/$REPO/git/commits/$head" --jq .tree.sha)" = "$tree" ] || continue
+            run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" \
+              --jq "[.workflow_runs[] | select(.updated_at > \"$since\")][0].html_url // empty")"
+            if [ -n "$run" ]; then
+              echo "::notice::The same files already passed in $run"
+              echo "verified=true" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No recent pull request run passed with these files; running everything."
+
   security-audit:
     name: Security audit
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -72,6 +124,7 @@ jobs:
           key: cargo-audit-0.22.2
           cache-targets: false
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install locked cargo-audit
         run: cargo install cargo-audit --version 0.22.2 --locked
@@ -81,6 +134,8 @@ jobs:
 
   test:
     name: ${{ matrix.os }}
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: true
@@ -127,6 +182,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes \
             build-essential \
+            ccache \
             dbus \
             curl \
             file \
@@ -161,9 +217,33 @@ jobs:
           npm_config_logs_dir: ${{ runner.temp }}/npm-logs
         run: npm ci --ignore-scripts --no-audit
 
+      # Git is still compiled from its verified source; only the compiler's work is remembered.
+      - name: Install the compiler cache
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ccache
+
+      # Only main saves: nothing else can read a cache that a pull request or a tag saved, and it would evict main's.
+      - name: Cache the Git compilation
+        if: runner.os != 'Windows' && github.ref == 'refs/heads/main'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: bundled-git-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bundled-tools.lock.json', 'scripts/bundled-tools.mjs') }}
+
+      - name: Cache the Git compilation (read only)
+        if: runner.os != 'Windows' && github.ref != 'refs/heads/main'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: bundled-git-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bundled-tools.lock.json', 'scripts/bundled-tools.mjs') }}
+
       - name: Prepare bundled Git and GitHub CLI
         shell: bash
         env:
+          DENOTE_TOOL_COMPILER_LAUNCHER: ${{ runner.os != 'Windows' && 'ccache' || '' }}
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
+          CCACHE_COMPILERCHECK: content
+          CCACHE_NOHASHDIR: "1"
           GH_TOKEN: ${{ github.token }}
         run: |
           case "${{ runner.os }}-${{ runner.arch }}" in
