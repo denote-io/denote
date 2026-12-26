@@ -2140,11 +2140,25 @@ fn rejects_relative_missing_and_non_git_executables() {
 
 #[cfg(unix)]
 fn write_script(directory: &Path, name: &str, body: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::Write as _;
 
+    // A child process owns the only writable handle. Opening the script here
+    // lets a parallel test fork while it is open, and running it then fails
+    // with ETXTBSY.
     let path = directory.join(name);
-    fs::write(&path, body).expect("script");
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("permissions");
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+        .arg(&path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("script writer");
+    writer
+        .stdin
+        .take()
+        .expect("script input")
+        .write_all(body.as_bytes())
+        .expect("script");
+    assert!(writer.wait().expect("script writer").success());
     path
 }
 

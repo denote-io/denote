@@ -20,14 +20,6 @@ const backports = new Map([
   }],
 ]);
 
-// Cargo locks optional dependencies named only by disabled weak features
-// (https://github.com/rust-lang/cargo/issues/10801). These advisories are
-// ignored only while no workspace compiles the crate.
-const lockfileOnlyAdvisories = [{
-  id: "RUSTSEC-2026-0543",
-  crate: "chrono",
-  reason: "serde_with names it only through disabled weak features",
-}];
 // Workspace packages other than the application. Each is local source that
 // RustSec cannot audit, so its name, version, and location are reviewed here.
 const localPackages = [
@@ -120,32 +112,6 @@ export function verifyBackportTestWorkspace(metadata, applicationMetadata, root)
   }
 }
 
-export function lockfileOnlyIgnores(lockfile, isCompiled) {
-  const ignores = [];
-  for (const advisory of lockfileOnlyAdvisories) {
-    if (!new RegExp(`^name = "${advisory.crate}"$`, "mu").test(lockfile)) continue;
-    if (isCompiled(advisory.crate)) {
-      console.log(`${advisory.crate} is compiled, so ${advisory.id} stays denied.`);
-      continue;
-    }
-    console.log(`Ignoring ${advisory.id} for lockfile-only ${advisory.crate}: ${advisory.reason}; no workspace compiles it.`);
-    ignores.push(advisory.id);
-  }
-  return ignores;
-}
-
-export function isCompiledIn(manifest, crate) {
-  const result = spawnSync("cargo", [
-    "tree", "--manifest-path", manifest, "--locked", "--workspace", "--all-features",
-    "--target", "all", "--edges", "all", "--invert", crate, "--prefix", "none",
-  ], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024, timeout: 180_000 });
-  if (result.error || result.signal || result.status !== 0) {
-    if (result.stderr) process.stderr.write(result.stderr);
-    throw new Error(`Could not prove whether ${manifest} compiles ${crate}.`, { cause: result.error });
-  }
-  return result.stdout.trim() !== "";
-}
-
 export function projectVendoredSources(lockfile) {
   const seen = new Set();
   const projected = lockfile.replaceAll("\r\n", "\n")
@@ -176,11 +142,10 @@ export function projectVendoredSources(lockfile) {
   return projected;
 }
 
-export function runCargoAudit(file, input, ignores = []) {
+export function runCargoAudit(file, input) {
   const result = spawnSync("cargo", [
     "audit", "--file", file, "--color", "never",
     "--deny", "unmaintained", "--deny", "yanked",
-    ...ignores.flatMap((id) => ["--ignore", id]),
   ], {
     input,
     encoding: "utf8",
@@ -227,24 +192,18 @@ function audit() {
     { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 16 * 1024 * 1024 },
   ));
   verifyBackportTestWorkspace(testMetadata, metadata, root);
-  const application = readFileSync(lockfile, "utf8");
-  const projected = projectVendoredSources(application);
-  const ignores = lockfileOnlyIgnores(application, (crate) => isCompiledIn(manifest, crate));
-  const testIgnores = lockfileOnlyIgnores(
-    readFileSync(testLockfile, "utf8"),
-    (crate) => isCompiledIn(testManifest, crate),
-  );
+  const projected = projectVendoredSources(readFileSync(lockfile, "utf8"));
 
   console.log("Auditing resolved registry dependencies.");
-  runCargoAudit(lockfile, undefined, ignores);
+  runCargoAudit(lockfile);
 
   // RustSec skips path sources. Audit their original registry identities too,
   // without changing Cargo.lock.
   console.log("Auditing published backport baselines.");
-  runCargoAudit("-", projected, ignores);
+  runCargoAudit("-", projected);
 
   console.log("Auditing backport test dependencies.");
-  runCargoAudit(testLockfile, undefined, testIgnores);
+  runCargoAudit(testLockfile);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
