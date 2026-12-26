@@ -512,7 +512,7 @@
       "schemaVersion": 1,
       "id": "denote.note-graph",
       "name": "Note graph",
-      "version": "0.1.10",
+      "version": "0.2.0",
       "description": "Explore bounded local connections between Markdown notes without changing vault content.",
       "publisher": {
         "name": "Denote",
@@ -530,19 +530,25 @@
       "permissions": [
         {
           "capability": "note-graph"
+        },
+        {
+          "capability": "sidebar"
+        },
+        {
+          "capability": "note-events"
         }
       ],
       "entrypoint": "dist/index.js",
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-note-graph/releases/download/v0.1.10/denote.note-graph-0.1.10.tgz",
-      "sha256": "a13d8a520b926672d439019daa4fda63cd76a84626081d8b543fd2e262efc723",
-      "sizeBytes": 79257
+      "url": "https://github.com/denote-io/denote-note-graph/releases/download/v0.2.0/denote.note-graph-0.2.0.tgz",
+      "sha256": "5f4fd08711222e803180b2ed22ed631971c8d4191ab098aaad6e1def2f390612",
+      "sizeBytes": 87974
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "c1272dfa8a87c36029ee557911138dcdb2e0abc0",
+      "sourceCommit": "2a5d1ef0a2b73338f7d26db60cf9a9177340a7d9",
       "trusted": true
     }
   },
@@ -551,8 +557,8 @@
       "schemaVersion": 1,
       "id": "denote.calendar",
       "name": "Calendar and daily notes",
-      "version": "0.2.4",
-      "description": "Browse daily notes and separate calendars for ordinary notes created or last updated.",
+      "version": "0.3.0",
+      "description": "Browse daily notes, calendars of notes created or last updated, and events from an external iCalendar feed.",
       "publisher": {
         "name": "Denote",
         "url": "https://github.com/denote-io/denote"
@@ -569,6 +575,34 @@
       "permissions": [
         {
           "capability": "calendar"
+        },
+        {
+          "capability": "commands"
+        },
+        {
+          "capability": "sidebar"
+        },
+        {
+          "capability": "note-events"
+        },
+        {
+          "capability": "network",
+          "hosts": [
+            "calendar.google.com",
+            "*.icloud.com",
+            "outlook.office365.com",
+            "outlook.live.com",
+            "*.fastmail.com",
+            "*.proton.me",
+            "*.nextcloud.com",
+            "*.ts.net"
+          ]
+        },
+        {
+          "capability": "workspace-write"
+        },
+        {
+          "capability": "clipboard-write"
         }
       ],
       "entrypoint": "dist/index.js",
@@ -596,18 +630,25 @@
             "title": "Include date metadata",
             "description": "Show other Markdown notes with a top-level date: YYYY-MM-DD in YAML frontmatter. Daily filenames take precedence.",
             "default": true
+          },
+          "feedUrl": {
+            "type": "string",
+            "title": "Calendar feed address",
+            "description": "Secret iCalendar (.ics) address of one external calendar, starting with https:// or webcal://. It is requested only when you run Calendar: refresh external events.",
+            "default": "",
+            "sensitive": true
           }
         }
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-calendar/releases/download/v0.2.4/denote.calendar-0.2.4.tgz",
-      "sha256": "60777ce5266b6a591246a5ea42fa2e3a6c6b4f8a7cdf5dac67fd51cfc914b963",
-      "sizeBytes": 72753
+      "url": "https://github.com/denote-io/denote-calendar/releases/download/v0.3.0/denote.calendar-0.3.0.tgz",
+      "sha256": "d2d0061dde25020ed8470032cd186127d93baa83fca4e29b787298fbcdacb3a2",
+      "sizeBytes": 92722
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "8a98937f4070cb383245a156f8f672d7e93f08fd",
+      "sourceCommit": "fc7608559ecec66725bef9bea39a210001280fac",
       "trusted": true
     }
   },
@@ -1040,7 +1081,7 @@
       "schemaVersion": 1,
       "id": "denote.compiler",
       "name": "Build and compiler",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "Stream approved local builds and navigate compiler diagnostics tied to their source and run.",
       "publisher": {
         "name": "Denote",
@@ -1070,13 +1111,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-compiler/releases/download/v0.1.2/denote.compiler-0.1.2.tgz",
-      "sha256": "a7db4277e7f21e1a4f5a3c4cbb8536ecdb8fb97b58d597fa27de4faf6884844e",
-      "sizeBytes": 23056
+      "url": "https://github.com/denote-io/denote-compiler/releases/download/v0.1.3/denote.compiler-0.1.3.tgz",
+      "sha256": "510a46c321874f3d6b064b820cbaf199f9e6ac31f8c55ebda24b27589625a560",
+      "sizeBytes": 35807
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "ded8278e07e5ec063d98a37267ebb447d00dc374",
+      "sourceCommit": "60d6e94e8393aefa06bb7c142b3588a5f01d5514",
       "trusted": true
     }
   },
@@ -1169,8 +1210,8 @@
       "schemaVersion": 1,
       "id": "denote.math",
       "name": "Math",
-      "version": "0.1.0",
-      "description": "Show TeX math in Markdown notes as formulas, in an isolated renderer without network access.",
+      "version": "0.2.0",
+      "description": "Show TeX math in Markdown notes as formulas, in an isolated renderer without network access, and take a note to LaTeX.",
       "publisher": {
         "name": "Denote",
         "url": "https://github.com/denote-io/denote-math"
@@ -1186,6 +1227,27 @@
       "permissions": [
         {
           "capability": "diagram-renderer"
+        },
+        {
+          "capability": "commands"
+        },
+        {
+          "capability": "note-events"
+        },
+        {
+          "capability": "workspace-read"
+        },
+        {
+          "capability": "clipboard-write"
+        },
+        {
+          "capability": "status"
+        },
+        {
+          "capability": "network",
+          "hosts": [
+            "*.ts.net"
+          ]
         }
       ],
       "entrypoint": "dist/index.js",
@@ -1197,16 +1259,348 @@
         "legal/mathjax-LICENSE.txt",
         "legal/mhchemparser-LICENSE.txt"
       ],
-      "documentation": "guide.md"
+      "documentation": "guide.md",
+      "settings": {
+        "version": 1,
+        "properties": {
+          "latexEditorUrl": {
+            "type": "string",
+            "title": "LaTeX Editor address",
+            "description": "HTTPS address of your LaTeX Editor on a tailnet, such as https://<device>.<tailnet>.ts.net. Leave empty to keep sending off.",
+            "default": ""
+          }
+        }
+      }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-math/releases/download/v0.1.0/denote.math-0.1.0.tgz",
-      "sha256": "560345007f810e48888284db2bf761177106dd52e9b7f8df3d4f7ea407b53da5",
-      "sizeBytes": 749331
+      "url": "https://github.com/denote-io/denote-math/releases/download/v0.2.0/denote.math-0.2.0.tgz",
+      "sha256": "327aaae8408459ff87e92483a99f2053f919a4ecd200ba8be344acd70367267a",
+      "sizeBytes": 769803
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "9ad85a46ee415314935b2a9b3d62988b7d943965",
+      "sourceCommit": "f4b5577409d6f387f3c32d9643c0b5f370e17eb5",
+      "trusted": true
+    }
+  },
+  {
+    "manifest": {
+      "schemaVersion": 1,
+      "id": "denote.templates",
+      "name": "Templates",
+      "version": "0.1.0",
+      "description": "Insert note templates and expand reusable snippets, with date and note variables.",
+      "publisher": {
+        "name": "Denote",
+        "url": "https://github.com/denote-io/denote-templates"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/denote-io/denote-templates",
+      "icon": "icon.svg",
+      "category": "productivity",
+      "compatibility": {
+        "apiVersion": 1,
+        "minimumDenoteVersion": "1.1.14",
+        "maximumDenoteVersion": "2.0.0"
+      },
+      "permissions": [
+        {
+          "capability": "commands"
+        },
+        {
+          "capability": "sidebar"
+        },
+        {
+          "capability": "note-events"
+        },
+        {
+          "capability": "workspace-write"
+        }
+      ],
+      "entrypoint": "dist/index.js",
+      "documentation": "guide.md",
+      "settings": {
+        "version": 1,
+        "properties": {
+          "templatesFolder": {
+            "type": "string",
+            "title": "Templates folder",
+            "description": "Vault-relative folder that holds template notes.",
+            "default": "templates"
+          },
+          "snippetsFile": {
+            "type": "string",
+            "title": "Snippets note",
+            "description": "Vault-relative note whose level-two headings define snippets.",
+            "default": "templates/snippets.md"
+          },
+          "snippetPrefix": {
+            "type": "string",
+            "title": "Snippet shortcut prefix",
+            "description": "Punctuation typed before a snippet shortcut, such as ;; in ;;signature.",
+            "default": ";;"
+          },
+          "placement": {
+            "type": "select",
+            "title": "Insert templates",
+            "description": "Where a template goes in a note that already has text.",
+            "default": "end",
+            "options": [
+              {
+                "value": "end",
+                "label": "At the end of the note"
+              },
+              {
+                "value": "start",
+                "label": "At the start of the note"
+              }
+            ]
+          },
+          "dateFormat": {
+            "type": "string",
+            "title": "Date format",
+            "description": "Used by {{date}}. Tokens: YYYY, YY, MMMM, MMM, MM, M, DD, D, dddd, ddd, and [literal text].",
+            "default": "YYYY-MM-DD"
+          },
+          "timeFormat": {
+            "type": "string",
+            "title": "Time format",
+            "description": "Used by {{time}}. Tokens: HH, H, hh, h, mm, m, ss, s, A, and [literal text].",
+            "default": "HH:mm"
+          }
+        }
+      }
+    },
+    "artifact": {
+      "url": "https://github.com/denote-io/denote-templates/releases/download/v0.1.0/denote.templates-0.1.0.tgz",
+      "sha256": "cf1be840b9d36bcee3dc1b2e1bfba158e9a16e89e2ae3fd863389826c6a35f71",
+      "sizeBytes": 28956
+    },
+    "provenance": {
+      "publisherId": "denote",
+      "sourceCommit": "6c3a5ffe73cea5b8377efc6e3c47803dcc6a19c7",
+      "trusted": true
+    }
+  },
+  {
+    "manifest": {
+      "schemaVersion": 1,
+      "id": "denote.import-export",
+      "name": "Import and export",
+      "version": "0.1.0",
+      "description": "Copy notes as HTML, export them to HTML, PDF, or Word with Pandoc, and clean up Notion exports.",
+      "publisher": {
+        "name": "Denote",
+        "url": "https://github.com/denote-io/denote-import-export"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/denote-io/denote-import-export",
+      "icon": "icon.svg",
+      "category": "productivity",
+      "compatibility": {
+        "apiVersion": 1,
+        "minimumDenoteVersion": "1.1.14",
+        "maximumDenoteVersion": "2.0.0"
+      },
+      "permissions": [
+        {
+          "capability": "commands"
+        },
+        {
+          "capability": "sidebar"
+        },
+        {
+          "capability": "note-events"
+        },
+        {
+          "capability": "workspace-write"
+        },
+        {
+          "capability": "clipboard-write"
+        },
+        {
+          "capability": "project-context"
+        },
+        {
+          "capability": "process",
+          "executables": {
+            "macos": [
+              "/opt/homebrew/bin/pandoc",
+              "/usr/local/bin/pandoc"
+            ],
+            "linux": [
+              "/usr/bin/pandoc",
+              "/usr/local/bin/pandoc"
+            ],
+            "windows": [
+              "C:\\Program Files\\Pandoc\\pandoc.exe"
+            ]
+          }
+        }
+      ],
+      "entrypoint": "dist/index.js",
+      "legal": [
+        "legal/THIRD_PARTY_NOTICES.md",
+        "legal/marked-LICENSE.md"
+      ],
+      "documentation": "guide.md",
+      "settings": {
+        "version": 1,
+        "properties": {
+          "pdfEngine": {
+            "type": "select",
+            "title": "PDF engine",
+            "description": "Program Pandoc uses to make a PDF. It must be installed and on the PATH that Denote was started with.",
+            "default": "default",
+            "options": [
+              {
+                "value": "default",
+                "label": "Chosen by Pandoc (pdflatex)"
+              },
+              {
+                "value": "tectonic",
+                "label": "Tectonic"
+              },
+              {
+                "value": "weasyprint",
+                "label": "WeasyPrint"
+              },
+              {
+                "value": "wkhtmltopdf",
+                "label": "wkhtmltopdf"
+              },
+              {
+                "value": "typst",
+                "label": "Typst"
+              },
+              {
+                "value": "xelatex",
+                "label": "XeLaTeX"
+              }
+            ]
+          },
+          "includeFrontmatter": {
+            "type": "boolean",
+            "title": "Include frontmatter in copied HTML",
+            "description": "Show the note's frontmatter as a table at the top of the copied HTML.",
+            "default": false
+          }
+        }
+      }
+    },
+    "artifact": {
+      "url": "https://github.com/denote-io/denote-import-export/releases/download/v0.1.0/denote.import-export-0.1.0.tgz",
+      "sha256": "58d114d264ff72c555af5703a31283006a39325f564cbf2434be9a6ce6eb599c",
+      "sizeBytes": 61949
+    },
+    "provenance": {
+      "publisherId": "denote",
+      "sourceCommit": "a1c7cfb44a7e09c1065a3cee97898d9ea99c3810",
+      "trusted": true
+    }
+  },
+  {
+    "manifest": {
+      "schemaVersion": 1,
+      "id": "denote.proofreading",
+      "name": "Proofreading",
+      "version": "0.1.0",
+      "description": "Style and grammar checks for notes: local English rules and an optional LanguageTool check.",
+      "publisher": {
+        "name": "Denote",
+        "url": "https://github.com/denote-io/denote-proofreading"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/denote-io/denote-proofreading",
+      "icon": "icon.svg",
+      "category": "editor-writing",
+      "compatibility": {
+        "apiVersion": 1,
+        "minimumDenoteVersion": "1.1.14",
+        "maximumDenoteVersion": "2.0.0"
+      },
+      "permissions": [
+        {
+          "capability": "commands"
+        },
+        {
+          "capability": "sidebar"
+        },
+        {
+          "capability": "status"
+        },
+        {
+          "capability": "note-events"
+        },
+        {
+          "capability": "workspace-write"
+        },
+        {
+          "capability": "editor-decoration"
+        },
+        {
+          "capability": "network",
+          "hosts": [
+            "api.languagetool.org",
+            "api.languagetoolplus.com",
+            "*.ts.net"
+          ]
+        }
+      ],
+      "entrypoint": "dist/index.js",
+      "documentation": "guide.md",
+      "settings": {
+        "version": 1,
+        "properties": {
+          "maxSentenceWords": {
+            "type": "number",
+            "title": "Longest sentence",
+            "description": "A sentence with more words than this is reported as long.",
+            "default": 30,
+            "minimum": 10,
+            "maximum": 80
+          },
+          "checkPassive": {
+            "type": "boolean",
+            "title": "Report passive voice",
+            "description": "Reports a form of \"to be\" followed by a past participle, such as \"was written\".",
+            "default": true
+          },
+          "checkWeasel": {
+            "type": "boolean",
+            "title": "Report weasel and filler words",
+            "description": "Reports vague or empty words such as \"very\", \"basically\", and \"of course\".",
+            "default": true
+          },
+          "languageToolEnabled": {
+            "type": "boolean",
+            "title": "Check with LanguageTool",
+            "description": "Allows the LanguageTool command, which sends the prose of the current note to the server below. Off by default.",
+            "default": false
+          },
+          "languageToolServer": {
+            "type": "string",
+            "title": "LanguageTool server",
+            "description": "api.languagetool.org, api.languagetoolplus.com, or your own server at a Tailscale name that ends in .ts.net.",
+            "default": "api.languagetool.org"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "description": "Language for LanguageTool: auto, or a code such as en-US or de-DE. The local rules are always for English.",
+            "default": "auto"
+          }
+        }
+      }
+    },
+    "artifact": {
+      "url": "https://github.com/denote-io/denote-proofreading/releases/download/v0.1.0/denote.proofreading-0.1.0.tgz",
+      "sha256": "f5fb46ea6e91c7fe83533011d1f81bde984942a535d9508b377e409e26f46cab",
+      "sizeBytes": 46129
+    },
+    "provenance": {
+      "publisherId": "denote",
+      "sourceCommit": "6ebf2edc75eba9e32c17a4d428906a9dd19b3445",
       "trusted": true
     }
   }

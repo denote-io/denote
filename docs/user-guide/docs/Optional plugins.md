@@ -1514,7 +1514,8 @@ the note does not have them. Variables such as `{{date}}`, `{{date+7d}}`, and
 
 Snippets are the level-two sections of `templates/snippets.md`. Type `;;` and the
 section's name, then run **Templates: expand snippet shortcuts in the current
-note**. The plugin cannot create a note or insert at the cursor.
+note**. The plugin cannot create a note or insert at the cursor. Try it with
+[the lantern club templates](../plugins/Templates.md).
 
 ## Import and export
 
@@ -1533,7 +1534,8 @@ and acts on the note you opened or edited last:
   spreadsheet exported.
 
 Pandoc exports are not available in an encrypted vault, and the export limit is
-1 MiB on macOS and Linux. The plugin has no network access.
+1 MiB on macOS and Linux. The plugin has no network access. Try it with
+[the garden plan](<../plugins/Import and export.md>).
 
 ## Proofreading
 
@@ -1549,7 +1551,8 @@ current note** corrects the mechanical findings and saves the note.
 **Check with LanguageTool** in the settings is off. When you turn it on,
 **Proofreading: check the current note with LanguageTool** sends the prose of the
 note to `api.languagetool.org`, or to your own server at a `*.ts.net` name. No
-other command sends anything.
+other command sends anything. Try it with
+[the kite club report](../plugins/Proofreading.md).
 
 ## Other optional features
 
