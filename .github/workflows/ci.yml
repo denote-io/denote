@@ -220,7 +220,17 @@ jobs:
       # Git is still compiled from its verified source; only the compiler's work is remembered.
       - name: Install the compiler cache
         if: runner.os == 'macOS'
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ccache
+        timeout-minutes: 5
+        # Homebrew would compile ccache and its dependencies for hours on Intel.
+        env:
+          VERSION: 4.14.4
+          SHA256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o ccache.tgz "https://github.com/ccache/ccache/releases/download/v$VERSION/ccache-$VERSION-darwin.tar.gz"
+          echo "$SHA256  ccache.tgz" | shasum -a 256 --check --strict
+          tar -xzf ccache.tgz
+          echo "$PWD/ccache-$VERSION-darwin" >>"$GITHUB_PATH"
 
       # Only main saves: nothing else can read a cache that a pull request or a tag saved, and it would evict main's.
       - name: Cache the Git compilation
