@@ -301,6 +301,54 @@ test("the placeholder of an empty page lines up with the caret at any pane width
   }
 });
 
+test("formatting buttons never show beside or through the view mode switch", async ({ page }) => {
+  await page.getByRole("button", { name: "Small.md", exact: true }).click();
+  const toolbar = page.locator(".mdxeditor-toolbar:visible");
+  const sourceMode = toolbar.getByRole("radio", { name: "Source mode" });
+  await expect(sourceMode).toBeVisible();
+  // The outline overlays the toolbar below 1100px by design.
+  await page.getByRole("button", { name: "Hide outline", exact: true }).click();
+  for (const width of [920, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await painted(page);
+    const covered = await toolbar.evaluate((element) => {
+      const modes = element.lastElementChild!;
+      const start = modes.getBoundingClientRect().left;
+      const box = element.getBoundingClientRect();
+      const leaks: string[] = [];
+      for (let scroll = 0; scroll <= element.scrollWidth - element.clientWidth; scroll += 8) {
+        element.scrollLeft = scroll;
+        for (let x = Math.ceil(start) + 1; x < box.right - 1; x += 2) {
+          const hit = document.elementFromPoint(x, box.top + box.height / 2);
+          if (hit !== element && !modes.contains(hit)) leaks.push(`${scroll}:${x}`);
+        }
+      }
+      element.scrollLeft = 0;
+      const style = getComputedStyle(modes);
+      return {
+        leaks,
+        edge: box.right - modes.getBoundingClientRect().right,
+        opaque: style.backgroundColor === getComputedStyle(element).backgroundColor,
+        overflows: element.scrollWidth > element.clientWidth,
+      };
+    });
+    expect(covered.leaks, `buttons over the switch at ${width}px`).toEqual([]);
+    expect(covered.edge, `gap after the switch at ${width}px`).toBeCloseTo(0, 0);
+    expect(covered.opaque, `switch background at ${width}px`).toBe(true);
+    if (width === 920) expect(covered.overflows).toBe(true);
+  }
+
+  await page.setViewportSize({ width: 920, height: 900 });
+  const last = toolbar.getByRole("button", { name: "Insert frontmatter" });
+  await last.focus();
+  await painted(page);
+  const [button, modes] = await Promise.all([
+    last.boundingBox(),
+    toolbar.locator(":scope > :last-child").boundingBox(),
+  ]);
+  expect(button!.x + button!.width).toBeLessThanOrEqual(modes!.x);
+});
+
 test("plain source typing remains responsive in a large synthetic document", async ({ page }, info) => {
   await page.getByRole("button", { name: "Source.txt", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Edit Source.txt", exact: true });
