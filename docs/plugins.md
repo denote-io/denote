@@ -195,6 +195,10 @@ the plugin stays enabled but stopped until Denote reopens. A runtime protocol or
 permission violation still disables the plugin and removes its package.
 Registrations, updates, and errors that arrive while Denote is already stopping a
 plugin, for example to update it, are stale and are ignored.
+A plugin that is too busy to confirm the stop within five seconds is terminated
+once its running host operation ends, and the update, disable, or reload goes on.
+Time spent in host operations such as Git does not count against a plugin's reply
+limit; a request still fails after ten minutes in total.
 Renderer reload, shutdown, and disable-all recover or cancel native preparation
 transactions before another plugin can start.
 

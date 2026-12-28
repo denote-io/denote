@@ -185,10 +185,13 @@ fn a_locked_computer_serves_nothing_and_recovers() {
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         assert!(computer.service.maintain_server());
-        if phone.service.run_now(PLUGIN).is_ok() {
+        let Err(error) = phone.service.run_now(PLUGIN) else {
             break;
-        }
-        assert!(Instant::now() < deadline, "the phone never reconnected");
+        };
+        assert!(
+            Instant::now() < deadline,
+            "the phone never reconnected: {error}"
+        );
         thread::sleep(Duration::from_millis(200));
     }
 }
