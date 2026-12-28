@@ -35,6 +35,8 @@ import type {
   PluginTaskListQuery,
   PluginTaskListToggleRequest,
   PluginTaskListToggleResult,
+  PluginTextSorterRequest,
+  PluginTextSorterResult,
   PluginCodeRequest,
   PluginCodeResult,
   PluginTimeTrackingModel,
@@ -76,6 +78,9 @@ import {
   isPluginTaskListRegistration,
   isPluginTaskListToggleRequest,
   isPluginTaskListToggleResult,
+  isPluginTextSorterRegistration,
+  isPluginTextSorterRequest,
+  isPluginTextSorterResult,
   isPluginCodeRequest,
   isPluginCodeResult,
   isPluginCodeRegistration,
@@ -169,6 +174,13 @@ export interface PluginTaskListContribution {
   title: string;
 }
 
+export interface PluginTextSorterContribution {
+  pluginId: string;
+  id: string;
+  title: string;
+  notePath: string;
+}
+
 export interface PluginCalendarContribution {
   pluginId: string;
   id: string;
@@ -230,6 +242,12 @@ export type PluginHostMessage =
       type: "mutate-reminders";
       providerId: string;
       request: PluginReminderMutationRequest;
+      requestId: string;
+    }
+  | {
+      type: "sort-text";
+      providerId: string;
+      request: PluginTextSorterRequest;
       requestId: string;
     }
   | {
@@ -356,6 +374,14 @@ export type PluginRuntimeMessage =
     }
   | { type: "register-calendar"; id: string; title: string; views?: PluginCalendarView[] }
   | { type: "unregister-calendar"; id: string }
+  | { type: "register-text-sorter"; id: string; title: string; notePath: string }
+  | { type: "unregister-text-sorter"; id: string }
+  | {
+      type: "text-sorter-result";
+      requestId: string;
+      result?: PluginTextSorterResult;
+      error?: string;
+    }
   | {
       type: "calendar-result";
       requestId: string;
@@ -648,6 +674,16 @@ export function isPluginRuntimeMessage(
         ((typeof value.error === "string" && value.model === undefined) ||
           (value.error === undefined && isPluginCalendarModel(value.model)))
       );
+    case "text-sorter-result":
+      return (
+        typeof value.requestId === "string" &&
+        ((typeof value.error === "string" && value.result === undefined) ||
+          (value.error === undefined && isPluginTextSorterResult(value.result)))
+      );
+    case "register-text-sorter":
+      return isPluginTextSorterRegistration(value);
+    case "unregister-text-sorter":
+      return typeof value.id === "string";
     case "register-calendar":
       return isPluginCalendarRegistration(value);
     case "unregister-calendar":
@@ -832,6 +868,12 @@ export function isPluginHostMessage(value: unknown): value is PluginHostMessage 
         typeof value.providerId === "string" &&
         typeof value.requestId === "string" &&
         isPluginTimeTrackingRequest(value.request)
+      );
+    case "sort-text":
+      return (
+        typeof value.providerId === "string" &&
+        typeof value.requestId === "string" &&
+        isPluginTextSorterRequest(value.request)
       );
     case "query-calendar":
       return (

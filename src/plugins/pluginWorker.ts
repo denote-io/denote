@@ -35,6 +35,7 @@ import type {
   PluginTaskListModel,
   PluginTaskListProvider,
   PluginTaskListToggleResult,
+  PluginTextSorterProvider,
   PluginTextDocument,
   PluginUserActionContext,
   PluginCodeProvider,
@@ -90,6 +91,9 @@ import {
   isPluginTaskListRegistration,
   isPluginTaskListToggleRequest,
   isPluginTaskListToggleResult,
+  isPluginTextSorterRegistration,
+  isPluginTextSorterRequest,
+  isPluginTextSorterResult,
   isPluginCodeRegistration,
   isPluginCodeResult,
   isPluginTimeTrackingModel,
@@ -155,6 +159,7 @@ const taskListToggleHandlers = new Map<
   string,
   PluginTaskListProvider["toggle"]
 >();
+const textSorterHandlers = new Map<string, PluginTextSorterProvider["sort"]>();
 const calendarHandlers = new Map<string, PluginCalendarProvider["query"]>();
 const timeTrackingHandlers = new Map<string, PluginTimeTrackingProvider["request"]>();
 const clockHandlers = new Map<string, PluginClockProvider["request"]>();
@@ -526,6 +531,33 @@ function runtimeContext(): PluginActivationContext {
           kanbanParseHandlers.delete(provider.id);
           kanbanEditHandlers.delete(provider.id);
           send({ type: "unregister-kanban-board", id: provider.id });
+        });
+      },
+    };
+  }
+  if (permissions.has("text-sorter")) {
+    capabilities.textSorter = {
+      register(provider) {
+        const registration = {
+          id: provider?.id, title: provider?.title, notePath: provider?.notePath,
+        };
+        if (
+          cleaned ||
+          !isPluginTextSorterRegistration(registration) ||
+          typeof provider.sort !== "function" ||
+          textSorterHandlers.size > 0
+        ) {
+          throw new Error("Invalid or duplicate text sorter registration.");
+        }
+        validateContributionId(provider.id, "text sorter");
+        textSorterHandlers.set(provider.id, provider.sort);
+        send({ type: "register-text-sorter", ...registration });
+        let disposed = false;
+        return disposable(() => {
+          if (disposed) return;
+          disposed = true;
+          textSorterHandlers.delete(provider.id);
+          send({ type: "unregister-text-sorter", id: provider.id });
         });
       },
     };
@@ -1085,6 +1117,7 @@ async function cleanup(): Promise<unknown[]> {
   authoringProviders.clear();
   sensitiveTools.clear();
   calendarHandlers.clear();
+  textSorterHandlers.clear();
   timeTrackingHandlers.clear();
   clockHandlers.clear();
   reminderTargetHandlers.clear();
@@ -1313,6 +1346,23 @@ async function handleMessage(message: PluginHostMessage): Promise<void> {
         requestId: message.requestId,
         error: errorMessage(error),
       });
+    }
+    return;
+  }
+  if (message.type === "sort-text") {
+    try {
+      const sort = textSorterHandlers.get(message.providerId);
+      if (!sort || !isPluginTextSorterRequest(message.request)) {
+        throw new Error("Text sorter is no longer registered or its request is invalid.");
+      }
+      const result = await sort(message.request);
+      if (!isPluginTextSorterResult(result, message.request)) {
+        send({ type: "runtime-error", error: "Text sorter returned an invalid result." });
+        return;
+      }
+      send({ type: "text-sorter-result", requestId: message.requestId, result });
+    } catch (error) {
+      send({ type: "text-sorter-result", requestId: message.requestId, error: errorMessage(error) });
     }
     return;
   }

@@ -49,6 +49,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   "structured-viewer": "Render bounded structured views for matching source files",
   "kanban-board": "Edit matching Markdown boards through host-rendered controls",
   "task-list": "Index Markdown checkboxes and update one verified task marker after an explicit action",
+  "text-sorter": "Read one inbox note, folder names, and the start of Markdown notes to sort text; change the inbox or file a text only after an explicit action",
   "text-styling": "Read bounded Markdown for accessible text styles and highlight search; format only explicitly selected text",
   "note-comments": "Anchor local comments to bounded note text; the host owns encrypted vault sidecars",
   presentation: "Parse bounded Markdown decks and reorder slides only after an explicit action",

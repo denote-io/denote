@@ -19,6 +19,7 @@ import {
   GripVertical,
   Info,
   ListChecks,
+  ListFilter,
   LockKeyhole,
   MessageSquare,
   Mic,
@@ -57,6 +58,7 @@ import type {
   PluginReminderContribution,
   PluginSourceControlContribution,
   PluginTaskListContribution,
+  PluginTextSorterContribution,
   PluginTimeTrackingContribution,
   PluginSensitiveToolContribution,
 } from "../plugins/workerRuntime";
@@ -91,6 +93,7 @@ interface ActivityRailProps {
   sourceControlProviders: PluginSourceControlContribution[];
   noteGraphs: PluginNoteGraphContribution[];
   taskLists: PluginTaskListContribution[];
+  textSorters?: PluginTextSorterContribution[];
   reminders?: PluginReminderContribution[];
   timeTrackers?: PluginTimeTrackingContribution[];
   clockAlertCounts?: Record<string, number>;
@@ -186,6 +189,7 @@ function ActivityRailComponent({
   sourceControlProviders,
   noteGraphs,
   taskLists,
+  textSorters = [],
   reminders = [],
   timeTrackers = [],
   clockAlertCounts = {},
@@ -330,6 +334,15 @@ function ActivityRailComponent({
           tool.feature === "assistant" ? Sparkles : KeyRound,
         onSelect: () => onPluginViewChange(tool.id),
       })),
+      ...textSorters.map((provider) => ({
+        key: `text-sorter:${provider.pluginId}:${provider.id}`,
+        pluginId: provider.pluginId,
+        title: provider.title,
+        selected: activePluginView === provider.id,
+        kind: "view" as const,
+        icon: ListFilter,
+        onSelect: () => onPluginViewChange(provider.id),
+      })),
       ...sourceItems,
       ...graphItems,
       ...taskItems,
@@ -388,6 +401,7 @@ function ActivityRailComponent({
     reminderDueCounts,
     comments,
     taskLists,
+    textSorters,
     onNoteGraphChange,
     onReminderChange,
     onTimeTrackingChange,

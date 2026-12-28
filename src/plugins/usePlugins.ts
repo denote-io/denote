@@ -33,6 +33,8 @@ import type {
   PluginTaskListQuery,
   PluginTaskListToggleRequest,
   PluginTaskListToggleResult,
+  PluginTextSorterRequest,
+  PluginTextSorterResult,
   PluginCodeRequest,
   PluginCodeResult,
   PluginTimeTrackingRequest,
@@ -66,6 +68,7 @@ import {
   type PluginSourceControlContribution,
   type PluginStructuredViewerContribution,
   type PluginTaskListContribution,
+  type PluginTextSorterContribution,
 } from "./workerRuntime";
 import { emojiPreferenceSettings } from "./emojiPickers";
 import { pluginAutoUpdate } from "../lib/booleanPreference";
@@ -74,6 +77,7 @@ import { reviewPermissions } from "./permissionReview";
 const MAX_CRASH_RESTARTS = 3;
 const CRASH_WINDOW_MS = 60_000;
 const EMPTY_PROJECT_REPOSITORIES: PluginProjectRepositoryContext[] = [];
+const EMPTY_TEXT_SORTERS: PluginTextSorterContribution[] = [];
 const EMPTY_CALENDARS: PluginCalendarContribution[] = [];
 const EMPTY_TASK_LISTS: PluginTaskListContribution[] = [];
 const EMPTY_AUTHORING: PluginAuthoringContribution[] = [];
@@ -149,6 +153,12 @@ export interface PluginController {
     providerId: string,
     request: PluginTaskListToggleRequest,
   ) => Promise<PluginTaskListToggleResult>;
+  textSorters: PluginTextSorterContribution[];
+  sortText: (
+    pluginId: string,
+    providerId: string,
+    request: PluginTextSorterRequest,
+  ) => Promise<PluginTextSorterResult>;
   calendars: PluginCalendarContribution[];
   queryCalendar: (
     pluginId: string,
@@ -315,6 +325,12 @@ export function usePlugins(
     taskListState.workspaceIdentity === workspaceIdentity
       ? taskListState.contributions
       : EMPTY_TASK_LISTS;
+  const [textSorterState, setTextSorterState] = useState<{
+    workspaceIdentity: string | null;
+    contributions: PluginTextSorterContribution[];
+  }>({ workspaceIdentity, contributions: [] });
+  const textSorters = contentAvailable && textSorterState.workspaceIdentity === workspaceIdentity
+    ? textSorterState.contributions : EMPTY_TEXT_SORTERS;
   const [calendarState, setCalendarState] = useState<{
     workspaceIdentity: string | null;
     contributions: PluginCalendarContribution[];
@@ -517,6 +533,10 @@ export function usePlugins(
         contributions,
       }),
       setToolProviders,
+      (contributions) => setTextSorterState({
+        workspaceIdentity: workspaceIdentityRef.current,
+        contributions,
+      }),
     );
     runtime.setWorkspaceIdentity(workspaceIdentity);
     runtime.setProjectContext(projectContext, projectRepositories);
@@ -635,7 +655,7 @@ export function usePlugins(
         try {
           const retainsWorkspaceContent = plugin.approvedPermissions.some(
             (permission) =>
-              ["note-graph", "calendar", "task-list", "time-tracking", "text-styling", "note-comments", "presentation", "speech", "credential-store", "assistant"].includes(
+              ["note-graph", "calendar", "task-list", "text-sorter", "time-tracking", "text-styling", "note-comments", "presentation", "speech", "credential-store", "assistant"].includes(
                 permission.capability,
               ),
           );
@@ -1349,6 +1369,18 @@ export function usePlugins(
     [],
   );
 
+  const sortText = useCallback(
+    async (pluginId: string, providerId: string, request: PluginTextSorterRequest) => {
+      const runtime = runtimeRef.current;
+      if (!runtime) throw new Error("Plugin runtime is unavailable.");
+      if (!contentAvailableRef.current || contentRuntimeWorkspaceRef.current !== workspaceIdentityRef.current) {
+        throw new Error("Text sorter content is unavailable after a vault switch or lock.");
+      }
+      return runtime.sortText(pluginId, providerId, request);
+    },
+    [],
+  );
+
   const queryCalendar = useCallback(
     async (pluginId: string, providerId: string, request: PluginCalendarRequest) => {
       const runtime = runtimeRef.current;
@@ -1522,6 +1554,8 @@ export function usePlugins(
     toggleTaskListItem,
     calendars,
     queryCalendar,
+    textSorters,
+    sortText,
     diagramRenderers,
     saveEmojiPreferences,
     sourceControlProviders,
@@ -1561,7 +1595,7 @@ function permissionsRequireContent(permissions: readonly PluginPermissionRequest
   const hasClocks = permissions.some((permission) => permission.capability === "clocks");
   return permissions.some((permission) =>
     (permission.capability === "time-tracking" && !hasClocks) ||
-    ["structured-viewer", "kanban-board", "task-list", "note-graph", "calendar", "diagram-renderer", "code-intelligence", "tooling", "terminal", "text-styling", "note-comments", "presentation", "speech", "credential-store", "assistant"].includes(
+    ["structured-viewer", "kanban-board", "task-list", "text-sorter", "note-graph", "calendar", "diagram-renderer", "code-intelligence", "tooling", "terminal", "text-styling", "note-comments", "presentation", "speech", "credential-store", "assistant"].includes(
       permission.capability,
     ),
   );

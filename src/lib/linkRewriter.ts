@@ -178,7 +178,7 @@ export function createAvailablePathIndex(
   return { exact, folded };
 }
 
-function yamlFrontmatterEnd(markdown: string): number {
+export function yamlFrontmatterEnd(markdown: string): number {
   if (!markdown.startsWith("---\n") && !markdown.startsWith("---\r\n")) {
     return 0;
   }
