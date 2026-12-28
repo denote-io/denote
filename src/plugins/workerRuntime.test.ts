@@ -15,6 +15,7 @@ import type {
   PluginSourceControlViewModel,
   PluginStructuredViewModel,
   PluginTaskListModel,
+  PluginTextSorterRegistration,
   PluginTaskListToggleResult,
   PluginAuthoringRegistration,
 } from "@denote/plugin-sdk";
@@ -304,6 +305,8 @@ class FakeWorker extends EventTarget {
     title: string;
   } | null = null;
   static taskListModel: PluginTaskListModel = taskListModel;
+  static textSorterOnActivate: PluginTextSorterRegistration | null = null;
+  static textSorterResult: unknown = null;
   static taskListToggleResult: PluginTaskListToggleResult =
     taskListToggleResult;
   static calendarOnActivate: { id: string; title: string; views?: PluginCalendarView[] } | null = null;
@@ -397,6 +400,9 @@ class FakeWorker extends EventTarget {
             type: "register-task-list",
             ...FakeWorker.taskListOnActivate,
           });
+        }
+        if (FakeWorker.textSorterOnActivate) {
+          port.postMessage({ type: "register-text-sorter", ...FakeWorker.textSorterOnActivate });
         }
         if (FakeWorker.calendarOnActivate) {
           port.postMessage({ type: "register-calendar", ...FakeWorker.calendarOnActivate });
@@ -508,6 +514,12 @@ class FakeWorker extends EventTarget {
           type: "task-list-toggle-result",
           requestId: data.requestId,
           result: FakeWorker.taskListToggleResult,
+        });
+      } else if (data.type === "sort-text" && typeof data.requestId === "string") {
+        port.postMessage({
+          type: "text-sorter-result",
+          requestId: data.requestId,
+          result: FakeWorker.textSorterResult,
         });
       } else if (
         data.type === "query-calendar" &&
@@ -761,6 +773,11 @@ function pluginWithTaskList(): PluginView {
   };
 }
 
+function pluginWithTextSorter(): PluginView {
+  const source = plugin();
+  return { ...source, approvedPermissions: [...source.approvedPermissions, { capability: "text-sorter" }] };
+}
+
 function pluginWithReminders(): PluginView {
   const source = plugin();
   return {
@@ -951,6 +968,7 @@ describe("PluginWorkerRuntime", () => {
     FakeWorker.kanbanEditResult = kanbanEditResult;
     FakeWorker.noteGraphOnActivate = null;
     FakeWorker.taskListOnActivate = null;
+    FakeWorker.textSorterOnActivate = null;
     FakeWorker.calendarOnActivate = null;
     FakeWorker.calendarModel = {
       days: [{ date: "2026-09-01", dailyNotePath: "Daily/2026-09-01.md", notes: [] }],
@@ -1539,6 +1557,77 @@ describe("PluginWorkerRuntime", () => {
 
     await runtime.stop("denote.reference");
     expect(changed).toHaveBeenLastCalledWith([]);
+  });
+
+  describe("text sorter", () => {
+    const registration = { id: "denote.reference.sorter", title: "Text Sorter", notePath: "Text inbox.md" };
+    const request = { source: "Pay the invoice", notes: [], folders: ["Finance"], edit: null };
+    const result = {
+      source: request.source,
+      blurbs: [{
+        id: "1", text: request.source, category: "Finance", subcategory: null, assigned: false,
+        terms: ["invoice"], target: { path: "Finance/Pay the invoice.md", create: true },
+      }],
+      categories: [{ name: "Finance", subcategories: [] }],
+      notices: [],
+    };
+
+    const start = async (source: PluginView) => {
+      const changed = vi.fn();
+      const onError = vi.fn();
+      FakeWorker.textSorterOnActivate = registration;
+      const runtime = new PluginWorkerRuntime(
+        vi.fn(),
+        onError,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        changed,
+      );
+      await runtime.start(source).catch(() => undefined);
+      return { runtime, changed, onError };
+    };
+
+    it("registers, sorts, and removes a provider", async () => {
+      FakeWorker.textSorterResult = result;
+      const { runtime, changed } = await start(pluginWithTextSorter());
+      expect(changed).toHaveBeenLastCalledWith([{ pluginId: "denote.reference", ...registration }]);
+      await expect(runtime.sortText("denote.reference", registration.id, request)).resolves.toEqual(result);
+      await runtime.stop("denote.reference");
+      expect(changed).toHaveBeenLastCalledWith([]);
+    });
+
+    it("stops a provider that files text into an unknown folder", async () => {
+      FakeWorker.textSorterResult = {
+        ...result, blurbs: [{ ...result.blurbs[0], target: { path: "Elsewhere/Note.md", create: true } }],
+      };
+      const { runtime, changed } = await start(pluginWithTextSorter());
+      await expect(runtime.sortText("denote.reference", registration.id, request)).rejects.toThrow("does not match");
+      expect(changed).toHaveBeenLastCalledWith([]);
+    });
+
+    it("refuses a provider without the permission", async () => {
+      const { changed, onError } = await start(plugin());
+      expect(onError).toHaveBeenCalled();
+      expect(changed).not.toHaveBeenCalledWith([expect.anything()]);
+    });
   });
 
   it("registers, parses, queries, mutates, and removes reminders", async () => {
