@@ -4314,11 +4314,82 @@ describe("PluginWorkerRuntime", () => {
       );
 
       await vi.advanceTimersByTimeAsync(30_001);
-      expect(command.rejection()).toMatch(/timed out/i);
+      expect(command.rejection()).toMatch(/took too long/i);
       expect(action.settled()).toBe(false);
 
       await vi.advanceTimersByTimeAsync(600_000);
-      expect(action.rejection()).toMatch(/timed out/i);
+      expect(action.rejection()).toMatch(/took too long/i);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not count host work against a command's time limit", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    await bridgeRealPluginWorker();
+    vi.stubGlobal("crypto", { randomUUID: vi.fn(sequentialUuids()) });
+    vi.mocked(api.readPluginEntrypoint).mockResolvedValue(gitCommandModule());
+    const status = deferred<PluginGitResult>();
+    vi.mocked(api.pluginGitRequest).mockReturnValue(status.promise);
+    const runtime = new PluginWorkerRuntime(vi.fn(), vi.fn());
+    await runtime.start(pluginWithGit());
+
+    vi.useFakeTimers();
+    try {
+      const command = trackSettled(
+        runtime.runCommand("denote.reference", "denote.reference.ping", {
+          workspaceScope: "/vault",
+          projectId: null,
+          sourceControlActionId: null,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(api.pluginGitRequest).toHaveBeenCalled();
+      expect(command.settled()).toBe(false);
+
+      status.resolve(gitResult("synthetic", false));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(command.settled()).toBe(true);
+      expect(command.rejection()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      await runtime.forceStop("denote.reference");
+    }
+  });
+
+  it("stops a plugin that is too busy to answer without failing", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await bridgeRealPluginWorker();
+    vi.stubGlobal("crypto", { randomUUID: vi.fn(sequentialUuids()) });
+    vi.mocked(api.readPluginEntrypoint).mockResolvedValue(gitCommandModule());
+    const status = deferred<PluginGitResult>();
+    vi.mocked(api.pluginGitRequest).mockReturnValue(status.promise);
+    const runtime = new PluginWorkerRuntime(vi.fn(), vi.fn());
+    await runtime.start(pluginWithGit());
+
+    vi.useFakeTimers();
+    try {
+      const command = trackSettled(
+        runtime.runCommand("denote.reference", "denote.reference.ping", {
+          workspaceScope: "/vault",
+          projectId: null,
+          sourceControlActionId: null,
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      const stop = trackSettled(runtime.stop("denote.reference"));
+      await vi.advanceTimersByTimeAsync(5_001);
+      // The Git process already running still finishes before the teardown.
+      expect(stop.settled()).toBe(false);
+
+      status.resolve(gitResult("synthetic", false));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(stop.settled()).toBe(true);
+      expect(stop.rejection()).toBeNull();
+      expect(command.settled()).toBe(true);
+      expect(runtime.isRunning("denote.reference")).toBe(false);
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/still busy/));
     } finally {
       vi.useRealTimers();
     }
@@ -4761,6 +4832,26 @@ function cloneCapabilityModule(): string {
  * request, cancels by ID, and discards a result that belongs to a project the
  * user already left.
  */
+function gitCommandModule(): string {
+  return `
+    export default {
+      manifest: {
+        id: ${JSON.stringify(catalog.manifest.id)},
+        version: ${JSON.stringify(catalog.manifest.version)},
+      },
+      activate(context) {
+        context.subscriptions.add(context.capabilities.commands.register({
+          id: "denote.reference.ping",
+          title: "Read status",
+          async run(action) {
+            await action.capabilities.git.run({ operation: "status", scope: "vault" }).result;
+          },
+        }));
+      },
+    };
+  `;
+}
+
 function gitProviderModule(): string {  return `
     const model = ${JSON.stringify(sourceControlModel)};
     let registration;

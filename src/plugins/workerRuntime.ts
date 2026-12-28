@@ -142,6 +142,9 @@ const ACTIVATION_TIMEOUT_MS = 10_000;
 const DEACTIVATION_TIMEOUT_MS = 5_000;
 const CODE_CANCELLATION_TIMEOUT_MS = 5_000;
 const COMMAND_TIMEOUT_MS = 30_000;
+// Host work such as Git has its own limits, so it does not count against a
+// plugin's reply time. This bounds the total wait.
+const MAX_OPERATION_WAIT_MS = 600_000;
 // Source-control actions drive the bounded native Git transport, whose own hard
 // timeout is ten minutes. Only this lease is extended to match it.
 const SOURCE_CONTROL_ACTION_TIMEOUT_MS = 600_000;
@@ -237,6 +240,7 @@ interface Runtime {
   pending: Map<string, PendingRequest>;
   activeActions: Map<string, PluginActionLeaseScope>;
   hostRequests: Set<Promise<void>>;
+  lastHostRequestAt: number;
   handshakes: Set<PendingHandshake>;
   activated: boolean;
   phase: "starting" | "activating" | "active" | "deactivating" | "stopping";
@@ -253,6 +257,27 @@ interface PendingStart {
  * broke the runtime protocol or its permissions and must not be retried.
  */
 export type PluginFailureKind = "crash" | "startup";
+
+class PluginTimeoutError extends Error {
+  constructor(pluginName: string) {
+    super(`${pluginName} took too long to respond. Try again.`);
+    this.name = "PluginTimeoutError";
+  }
+}
+
+/** Time left before a request expires, counted from the last host work. */
+function remainingWait(
+  runtime: Runtime,
+  startedAt: number,
+  timeoutMs: number,
+): number {
+  const now = performance.now();
+  const quietSince = runtime.hostRequests.size > 0
+    ? now
+    : Math.max(startedAt, runtime.lastHostRequestAt);
+  const limit = Math.max(timeoutMs, MAX_OPERATION_WAIT_MS);
+  return Math.ceil(Math.min(quietSince + timeoutMs, startedAt + limit) - now);
+}
 
 export class PluginWorkerRuntime {
   private readonly runtimes = new Map<string, Runtime>();
@@ -468,6 +493,11 @@ export class PluginWorkerRuntime {
     runtime.port.postMessage({ type: "deactivate", requestId });
     try {
       await result;
+    } catch (error) {
+      // A plugin busy with earlier work cannot answer in time. It is terminated
+      // below either way, so the update or disable that asked can continue.
+      if (!(error instanceof PluginTimeoutError)) throw error;
+      console.warn(`[plugin:${pluginId}] Stopped while still busy.`);
     } finally {
       runtime.phase = "stopping";
       await Promise.allSettled([...runtime.hostRequests]);
@@ -1313,6 +1343,7 @@ export class PluginWorkerRuntime {
       pending: new Map(),
       activeActions: new Map(),
       hostRequests: new Set(),
+      lastHostRequestAt: Number.NEGATIVE_INFINITY,
       handshakes: new Set(),
       activated: false,
       phase: "starting",
@@ -2206,7 +2237,10 @@ export class PluginWorkerRuntime {
               : undefined,
           );
           runtime.hostRequests.add(request);
-          void request.finally(() => runtime.hostRequests.delete(request));
+          void request.finally(() => {
+            runtime.hostRequests.delete(request);
+            runtime.lastHostRequestAt = performance.now();
+          });
         }
         return;
       case "authoring-result":
@@ -2389,16 +2423,25 @@ export class PluginWorkerRuntime {
     expectedType: PendingRequest["expectedType"],
   ): Promise<unknown> {
     return new Promise((resolve, reject) => {
-      const timeout = window.setTimeout(() => {
+      const startedAt = performance.now();
+      const expire = () => {
+        const remaining = expectedType === "deactivated"
+          ? 0
+          : remainingWait(runtime, startedAt, timeoutMs);
+        if (remaining > 0) {
+          pending.timeout = window.setTimeout(expire, remaining);
+          return;
+        }
         runtime.pending.delete(requestId);
-        reject(new Error("Plugin operation timed out."));
-      }, timeoutMs);
-      runtime.pending.set(requestId, {
+        reject(new PluginTimeoutError(runtime.manifest.name));
+      };
+      const pending: PendingRequest = {
         resolve,
         reject,
-        timeout,
+        timeout: window.setTimeout(expire, timeoutMs),
         expectedType,
-      });
+      };
+      runtime.pending.set(requestId, pending);
     });
   }
 

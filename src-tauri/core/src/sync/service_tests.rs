@@ -175,6 +175,15 @@ impl Device {
         let scope_id = db::plugin_scope_id(&connection, id).unwrap();
         let environment = Arc::new(FakeEnvironment::default());
         let service = SyncService::new(data.path(), app_db, environment.clone()).unwrap();
+        // Parallel tests would take the default port from each other while a
+        // server restarts, and only one of them can answer discovery.
+        let port = std::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
+            .and_then(|listener| listener.local_addr())
+            .unwrap()
+            .port();
+        let connection = service.inner.store.connection().unwrap();
+        store::set_meta(&connection, store::META_LOCAL_PORT, &port).unwrap();
+        drop(connection);
         Self {
             data,
             environment,
