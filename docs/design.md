@@ -836,6 +836,15 @@ instead of the brackets, disabled in legacy or read mode. Toggling edits the
 title and restores focus to the checkbox. Other cards have none; imported
 completed cards use struck-through text plus a screen-reader label.
 
+### Optional text sorter
+
+The text sorter is a host-rendered sidebar. The text box comes first, keeps focus
+after each addition, and keeps unsent text when the panel closes or adding fails.
+Add is the only primary action. Category headings carry a written count,
+sub-categories are quieter headings, and each text shows the words that matched.
+A filing button names its destination, and its tooltip gives the full path.
+After filing, focus moves to the next text.
+
 ### Optional calendar and daily notes
 
 Calendar is a host-rendered sidebar, not executable plugin UI. A labelled Dates

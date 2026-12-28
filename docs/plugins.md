@@ -755,6 +755,25 @@ for exact syntax, frontmatter fields, limits, ownership, and backup behavior,
 and [development](development.md#advanced-authoring-plugin-development) for
 real-worker and native regression commands.
 
+### Text sorter
+
+The additive API version 1 `text-sorter` permission exposes only
+`context.capabilities.textSorter.register(provider)`. One provider registers its
+namespaced ID, a title, the vault-relative path of its inbox note, and a `sort`
+callback. Each call receives the inbox source, up to 5,000 Markdown paths with
+titles and the first 4 KiB of text (2 MiB overall), up to 2,000 folder paths,
+and at most one edit: `capture`, `assign`, `remove`, or `arrange`. It returns the
+inbox source and the texts in display order, each with a category, a
+sub-category, the matched words, and an optional destination.
+
+The host owns the panel and every write. Without an edit the source must come
+back unchanged. For an edit the host compares the lines before and after, and
+refuses a result that loses, changes, or invents text. A destination must be a
+known note, or a new note in a known folder; the host files a text only after an
+explicit action and never replaces a note. It writes the destination before it
+removes the text from the inbox, so a failure can leave a copy but not lose the
+text. The worker gets no general workspace, network, process, or clipboard access.
+
 ### Calendar and daily notes
 
 The additive API version 1 `calendar` permission exposes only

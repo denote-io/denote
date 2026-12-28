@@ -3924,6 +3924,10 @@ button.tag-chip:active,
   font-size: 11px;
 }
 
+.text-sorter-panel__capture {
+  padding-top: 10px;
+}
+
 .text-sorter-panel__capture textarea {
   width: 100%;
   min-height: 84px;
@@ -4029,6 +4033,7 @@ button.tag-chip:active,
 }
 
 .text-sorter-item__actions > * {
+  display: block;
   min-width: 0;
   flex: 1 1 0;
   overflow: hidden;

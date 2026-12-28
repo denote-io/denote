@@ -84,6 +84,12 @@ describe("TextSorterPanel", () => {
     expect(screen.queryByText("Pay the invoice")).toBeNull();
   });
 
+  it("names the folder of a new note", async () => {
+    const target = { path: "Finance/Taxes/Pay the invoice.md", create: true };
+    setup({ sortText: vi.fn().mockResolvedValue(model({ ...bill, target })) });
+    expect(await screen.findByRole("button", { name: "New note in Taxes" })).toHaveAttribute("title", target.path);
+  });
+
   it("files every text that has a place and stops at the first error", async () => {
     const second = { ...bill, id: "second", text: "Second invoice" };
     const third = { ...bill, id: "third", text: "Third invoice" };

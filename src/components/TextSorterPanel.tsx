@@ -14,6 +14,7 @@ import {
   type PluginTextSorterCategory,
   type PluginTextSorterEdit,
   type PluginTextSorterResult,
+  type PluginTextSorterTarget,
 } from "@denote/plugin-sdk";
 import { errorMessage } from "../lib/api";
 import type { PluginTextSorterContribution } from "../plugins/workerRuntime";
@@ -293,7 +294,7 @@ export function TextSorterPanel({
                           title={blurb.target.path}
                           onClick={() => file(blurb)}
                         >
-                          {blurb.target.create ? "Create" : "Add to"} {fileName(blurb.target.path)}
+                          {destinationLabel(blurb.target)}
                         </button>
                       ) : null}
                     </div>
@@ -380,6 +381,8 @@ function label(category: string, subcategory: string | null): string {
   return subcategory ? `${category} → ${subcategory}` : category;
 }
 
-function fileName(path: string): string {
-  return path.slice(path.lastIndexOf("/") + 1).replace(/\.(?:md|markdown)$/i, "");
+function destinationLabel({ path, create }: PluginTextSorterTarget): string {
+  const segments = path.split("/");
+  const name = segments.pop()!.replace(/\.(?:md|markdown)$/i, "");
+  return create ? `New note in ${segments.pop() ?? "vault"}` : `Add to ${name}`;
 }
