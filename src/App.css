@@ -1244,6 +1244,27 @@ button:disabled {
   overflow-y: hidden;
 }
 
+/* Rich and Source stay pinned to the right edge while the formatting buttons
+   scroll behind them, so the switch covers that edge completely. */
+.denote-editor-root .mdxeditor-toolbar:has(> [class*="diffSourceToggleWrapper"]) {
+  padding-right: 0;
+  scroll-padding-right: 84px;
+}
+
+.denote-editor-root .mdxeditor-toolbar > * {
+  flex-shrink: 0;
+}
+
+.denote-editor-root .mdxeditor-toolbar > [class*="diffSourceToggleWrapper"] {
+  z-index: 1;
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  padding: 0 10px 0 8px;
+  background: var(--editor-raised);
+  border-left: 1px solid var(--border);
+}
+
 /* It is absolutely positioned, so auto margins only centre it, as they do the
    editable text, once both inline edges are pinned. */
 .denote-editor-root .denote-editor-content[class*="placeholder"] {

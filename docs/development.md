@@ -1899,7 +1899,7 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-26**.
+Last vendored-library check: **2026-12-27**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
 compatible upstream fix was found.** crates.io lists notification 2.8.1, opener
 2.7.3, and single-instance 2.5.5 as the newest stable releases. They still
@@ -1922,9 +1922,14 @@ still sets `zbus = "5.9"`.
   zbus 5.9.
 
 The [shared issue #3716](https://github.com/tauri-apps/plugins-workspace/issues/3716)
-is open. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
+is open. On 2026-12-27 a comment there reported
+[RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724): zbus
+before 6.9.0 stops reading its connection after a message with an unknown header
+field. Both lockfiles now resolve zbus 6.9.0, within the backports' existing
+`6.0.0` requirement. The published plugins still use zbus 5, which has no patched
+release. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
 candidates. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/bc59f0e1a3b483937cc168f612e1fee83e0216ec/crates)
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/a2b2d223778c83426a56eee2f20ae3eb3127c50e/crates)
 still marks standalone `zvariant`
 ([RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370)),
 `zbus_names` ([RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371)),

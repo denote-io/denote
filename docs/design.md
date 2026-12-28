@@ -674,6 +674,13 @@ values, actions, functions, variables, and control blocks without executing
 templates. Ordinary Helm `.yaml` files stay YAML under Automatic because their
 path alone is not enough to distinguish them safely.
 
+### Formatting toolbar
+
+Rich view's formatting toolbar stays on one row. When the pane is too narrow for
+every button, the buttons scroll horizontally behind the Rich and Source switch.
+The switch stays pinned to the right edge on an opaque background with a divider,
+so no button shows through or beside it. A focused button scrolls clear of it.
+
 ### Find and Replace
 
 Find and replace is a small non-modal bar at the top right of the focused pane,
