@@ -33,6 +33,8 @@ import type {
   PluginTaskListQuery,
   PluginTaskListToggleRequest,
   PluginTaskListToggleResult,
+  PluginTextSorterRequest,
+  PluginTextSorterResult,
   PluginCodeRequest,
   PluginCodeResult,
   PluginTimeTrackingModel,
@@ -65,6 +67,9 @@ import {
   isPluginTaskListQuery,
   isPluginTaskListRegistration,
   isPluginTaskListToggleRequest,
+  isPluginTextSorterRegistration,
+  isPluginTextSorterRequest,
+  isPluginTextSorterResult,
   MAX_PLUGIN_KANBAN_SOURCE_BYTES,
   MAX_PLUGIN_STRUCTURED_VIEWER_SOURCE_BYTES,
   isPluginCodeRequest,
@@ -104,6 +109,7 @@ import {
   type PluginStatusContribution,
   type PluginStructuredViewerContribution,
   type PluginTaskListContribution,
+  type PluginTextSorterContribution,
   type PluginWorkerConnectMessage,
 } from "./runtimeMessages";
 import { fitKanbanEdit } from "./kanbanBoards";
@@ -131,6 +137,7 @@ export type {
   PluginStatusContribution,
   PluginStructuredViewerContribution,
   PluginTaskListContribution,
+  PluginTextSorterContribution,
 } from "./runtimeMessages";
 export type {
   PluginActionHostSecrets,
@@ -177,6 +184,7 @@ interface PendingRequest {
     | "task-list-query-result"
     | "task-list-toggle-result"
     | "calendar-result"
+    | "text-sorter-result"
     | "reminder-targets-result"
     | "reminder-query-result"
     | "reminder-mutation-result"
@@ -224,6 +232,8 @@ interface Runtime {
   stagedTaskLists: Map<string, PluginTaskListContribution>;
   calendars: Map<string, PluginCalendarContribution>;
   stagedCalendars: Map<string, PluginCalendarContribution>;
+  textSorters: Map<string, PluginTextSorterContribution>;
+  stagedTextSorters: Map<string, PluginTextSorterContribution>;
   reminders: Map<string, PluginReminderContribution>;
   stagedReminders: Map<string, PluginReminderContribution>;
   timeTrackers: Map<string, PluginTimeTrackingContribution>;
@@ -355,6 +365,7 @@ export class PluginWorkerRuntime {
     private readonly onAuthoringChanged: (providers: PluginAuthoringContribution[]) => void = () => {},
     private readonly onSensitiveToolsChanged: (tools: PluginSensitiveToolContribution[]) => void = () => {},
     private readonly onToolProvidersChanged: (tools: PluginToolContribution[]) => void = () => {},
+    private readonly onTextSortersChanged: (sorters: PluginTextSorterContribution[]) => void = () => {},
   ) {}
 
   async parseToolOutput(
@@ -478,6 +489,7 @@ export class PluginWorkerRuntime {
     this.publishAuthoring();
     this.publishTaskLists();
     this.publishCalendars();
+    this.publishTextSorters();
     this.publishReminders();
     this.publishTimeTrackers();
     this.publishClocks();
@@ -885,6 +897,35 @@ export class PluginWorkerRuntime {
     return (await result) as PluginTaskListToggleResult;
   }
 
+  async sortText(
+    pluginId: string,
+    providerId: string,
+    request: PluginTextSorterRequest,
+  ): Promise<PluginTextSorterResult> {
+    const runtime = this.requireRuntime(pluginId);
+    if (
+      runtime.phase !== "active" ||
+      runtime.workspaceIdentity !== this.workspaceIdentity ||
+      !runtime.permissions.has("text-sorter") ||
+      !runtime.textSorters.has(providerId)
+    ) {
+      throw new Error(`Plugin text sorter ${providerId} is not registered.`);
+    }
+    if (!isPluginTextSorterRequest(request)) {
+      throw new Error("Invalid text sorter request.");
+    }
+    const requestId = crypto.randomUUID();
+    const pending = this.waitForRequest(runtime, requestId, 15_000, "text-sorter-result");
+    runtime.port.postMessage({ type: "sort-text", providerId, request, requestId });
+    const result = await pending;
+    if (!isPluginTextSorterResult(result, request)) {
+      const error = new Error("Plugin returned a text sorter result that does not match the inbox, notes, or folders.");
+      await this.failRuntime(pluginId, error, "crash");
+      throw error;
+    }
+    return result;
+  }
+
   async queryCalendar(
     pluginId: string,
     providerId: string,
@@ -1235,6 +1276,7 @@ export class PluginWorkerRuntime {
     }
     this.stopNativeCodeTools();
     this.publishCalendars();
+    this.publishTextSorters();
     this.publishTimeTrackers();
     this.diagramHost.clearDerivedContent();
     // Every lease was granted against the previous workspace, so an action
@@ -1323,6 +1365,8 @@ export class PluginWorkerRuntime {
       stagedTaskLists: new Map(),
       calendars: new Map(),
       stagedCalendars: new Map(),
+      textSorters: new Map(),
+      stagedTextSorters: new Map(),
       reminders: new Map(),
       stagedReminders: new Map(),
       timeTrackers: new Map(),
@@ -1463,6 +1507,10 @@ export class PluginWorkerRuntime {
         runtime.calendars.set(id, calendar);
       }
       runtime.stagedCalendars.clear();
+      for (const [id, sorter] of runtime.stagedTextSorters) {
+        runtime.textSorters.set(id, sorter);
+      }
+      runtime.stagedTextSorters.clear();
       for (const [id, reminders] of runtime.stagedReminders) {
         runtime.reminders.set(id, reminders);
       }
@@ -1498,6 +1546,7 @@ export class PluginWorkerRuntime {
       this.publishAuthoring();
       this.publishTaskLists();
       this.publishCalendars();
+      this.publishTextSorters();
       this.publishReminders();
       this.publishTimeTrackers();
       this.publishClocks();
@@ -1828,6 +1877,28 @@ export class PluginWorkerRuntime {
         runtime.kanbanBoards.delete(message.id);
         runtime.stagedKanbanBoards.delete(message.id);
         this.publishKanbanBoards();
+        return;
+      case "register-text-sorter": {
+        const registration = { id: message.id, title: message.title, notePath: message.notePath };
+        if (
+          (runtime.phase !== "activating" && runtime.phase !== "active") ||
+          !runtime.permissions.has("text-sorter") ||
+          !message.id.startsWith(`${pluginId}.`) ||
+          !isPluginTextSorterRegistration(registration) ||
+          runtime.textSorters.size + runtime.stagedTextSorters.size > 0
+        ) {
+          this.protocolViolation(pluginId, "unauthorized or duplicate text sorter registration");
+          return;
+        }
+        const sorters = runtime.activated ? runtime.textSorters : runtime.stagedTextSorters;
+        sorters.set(message.id, { pluginId, ...registration });
+        if (runtime.activated) this.publishTextSorters();
+        return;
+      }
+      case "unregister-text-sorter":
+        runtime.textSorters.delete(message.id);
+        runtime.stagedTextSorters.delete(message.id);
+        this.publishTextSorters();
         return;
       case "register-calendar": {
         const registration = {
@@ -2252,6 +2323,7 @@ export class PluginWorkerRuntime {
       case "note-graph-index-result":
       case "task-list-index-result":
       case "calendar-result":
+      case "text-sorter-result":
       case "note-graph-query-result":
       case "task-list-query-result":
       case "task-list-toggle-result":
@@ -2274,7 +2346,8 @@ export class PluginWorkerRuntime {
                 ? message.model
                 : message.type === "kanban-edit-result"
                   ? message.result
-                  : message.type === "task-list-toggle-result"
+                  : message.type === "task-list-toggle-result" ||
+                      message.type === "text-sorter-result"
                     ? message.result
                     : message.type === "reminder-targets-result" ||
                         message.type === "reminder-query-result" ||
@@ -2592,6 +2665,7 @@ export class PluginWorkerRuntime {
     this.publishAuthoring();
     this.publishTaskLists();
     this.publishCalendars();
+    this.publishTextSorters();
     this.publishReminders();
     this.publishTimeTrackers();
     this.publishClocks();
@@ -2648,6 +2722,7 @@ export class PluginWorkerRuntime {
     this.publishNoteGraphs();
     this.publishTaskLists();
     this.publishCalendars();
+    this.publishTextSorters();
     this.publishReminders();
     this.publishTimeTrackers();
     this.publishClocks();
@@ -2771,6 +2846,15 @@ export class PluginWorkerRuntime {
         runtime.workspaceIdentity === this.workspaceIdentity
           ? [...runtime.taskLists.values()]
           : [],
+      ),
+    );
+  }
+
+  private publishTextSorters(): void {
+    this.onTextSortersChanged(
+      [...this.runtimes.values()].flatMap((runtime) =>
+        runtime.phase === "active" && runtime.workspaceIdentity === this.workspaceIdentity
+          ? [...runtime.textSorters.values()] : [],
       ),
     );
   }

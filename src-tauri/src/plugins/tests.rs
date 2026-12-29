@@ -1503,6 +1503,19 @@ fn catalog_accepts_unconstrained_task_list_capability() {
 }
 
 #[test]
+fn catalog_accepts_only_unconstrained_text_sorter_permission() {
+    let mut entry = catalog();
+    entry.manifest.permissions.push(PluginPermission {
+        capability: "text-sorter".to_string(),
+        hosts: vec![],
+        executables: BTreeMap::new(),
+    });
+    validate_catalog(&[entry.clone()]).expect("text-sorter capability");
+    entry.manifest.permissions.last_mut().unwrap().hosts = vec!["example.test".to_string()];
+    assert!(validate_catalog(&[entry]).is_err());
+}
+
+#[test]
 fn catalog_checks_global_clock_notification_and_content_boundaries() {
     let mut entry = catalog();
     let permission = |capability: &str| PluginPermission {
@@ -1519,6 +1532,7 @@ fn catalog_checks_global_clock_notification_and_content_boundaries() {
         "structured-viewer",
         "kanban-board",
         "task-list",
+        "text-sorter",
         "note-graph",
         "calendar",
         "diagram-renderer",

@@ -1327,6 +1327,15 @@ confirmation and the normal expected-path/source guards. A newly read-only tab
 or a result that is not a successful native model is rejected before
 `changeTabContent`, leaving the source unchanged.
 
+### Text sorter
+
+The `text-sorter` permission registers one provider with a stateless `sort`
+callback. `src/plugins/textSorters.ts` builds its bounded view of the vault and
+verifies its inbox rewrites; `TextSorterPanel` renders the result. Inbox edits,
+filed texts, and task toggles share `updateNoteSource` in `App.tsx`, which waits
+for pending saves, writes through an open tab or with the content hash of a
+closed note, and stops when the vault, plugin, or note changed meanwhile.
+
 ### Calendars and daily notes
 
 The additive API-v1 `calendar` permission registers one namespaced provider with

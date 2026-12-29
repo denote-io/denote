@@ -254,7 +254,7 @@ function chunkIndexRequests(
   }));
 }
 
-function sanitizeSingleLine(value: string, maxLength: number): string {
+export function sanitizeSingleLine(value: string, maxLength: number): string {
   return [...value]
     .filter((character) => SAFE_TEXT.test(character))
     .join("")

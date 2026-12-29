@@ -61,6 +61,9 @@ import type {
   PluginSourceControlDiffFile,
   PluginSourceControlDiffSource,
   PluginTaskListItem,
+  PluginTextSorterBlurb,
+  PluginTextSorterEdit,
+  PluginTextSorterResult,
   PluginCodeLocation,
   PluginCodePosition,
 } from "@denote/plugin-sdk";
@@ -124,6 +127,7 @@ import { KanbanBoardEditor } from "./components/KanbanBoardEditor";
 import { NoteGraphPanel } from "./components/NoteGraphPanel";
 import { CalendarPanel } from "./components/CalendarPanel";
 import { TaskListPanel } from "./components/TaskListPanel";
+import { TextSorterPanel } from "./components/TextSorterPanel";
 import { ReminderPanel } from "./components/ReminderPanel";
 import { TimeTrackingPanel } from "./components/TimeTrackingPanel";
 import { useTimeTracking } from "./plugins/useTimeTracking";
@@ -134,10 +138,11 @@ import type { PluginTimeTrackingTarget, PluginClockMode } from "@denote/plugin-s
 import { ReminderBanners } from "./components/ReminderBanners";
 import { createCalendarSnapshot } from "./plugins/calendars";
 import { calendarToday } from "./lib/calendar";
-import { isCalendarDate, isCalendarNotePath, type PluginCalendarDay } from "@denote/plugin-sdk";
+import { isCalendarDate, isCalendarNotePath, MAX_PLUGIN_TEXT_SORTER_SOURCE_BYTES, type PluginCalendarDay } from "@denote/plugin-sdk";
 import type {
   PluginCalendarContribution,
   PluginTaskListContribution,
+  PluginTextSorterContribution,
 } from "./plugins/workerRuntime";
 import { EmojiHostSurface, EmojiToolbar } from "./components/EmojiPicker";
 import { EmojiHost, isEmojiPickerShortcut } from "./lib/emojiHost";
@@ -160,6 +165,12 @@ import {
   useReminderScheduler,
 } from "./plugins/useReminderScheduler";
 import { TaskListCoordinator } from "./plugins/taskListCoordinator";
+import {
+  appendText,
+  sameTextSorterDestination,
+  textSorterVault,
+  verifyTextSorterEdit,
+} from "./plugins/textSorters";
 import { FindReplaceBar, type FindBarRequest } from "./components/FindReplaceBar";
 import { SearchPanel } from "./components/SearchPanel";
 import { SourceControlPanel } from "./components/SourceControlPanel";
@@ -2414,6 +2425,25 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       searchDocumentBatch?.generation,
       workspace?.vaultPath,
     ],
+  );
+  const textSorters = useMemo(
+    () => (pluginController.textSorters ?? []).filter((sorter) =>
+      !pluginController.busyPluginIds.has(sorter.pluginId) &&
+      pluginController.plugins.some((plugin) =>
+        plugin.enabled && plugin.catalog.manifest.id === sorter.pluginId)),
+    [pluginController.textSorters, pluginController.busyPluginIds, pluginController.plugins],
+  );
+  const textSortersRef = useRef(textSorters);
+  textSortersRef.current = textSorters;
+  const activeTextSorter = textSorters.find((sorter) => sorter.id === activePluginSidebar) ?? null;
+  const textSorterDraft = useRef("");
+  const noteBatchRef = useRef(noteBatch);
+  noteBatchRef.current = noteBatch;
+  const textSorterTabContent = activeTextSorter
+    ? tabs.find((tab) => tab.path === activeTextSorter.notePath)?.content : undefined;
+  const textSorterRevision = useMemo(
+    () => ({}),
+    [noteBatch, textSorterTabContent, workspace?.tree],
   );
   const taskListSnapshot = useMemo(
     () =>
@@ -5922,6 +5952,80 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     [commitTabs, drafts, saveTab, showError],
   );
 
+  /** Rewrites one Markdown note through its open tab, or on disk when it is closed. */
+  const updateNoteSource = useCallback(
+    ({ path, reason, assertCurrent, update, savedStatus, prepare }: {
+      path: string;
+      reason: string;
+      assertCurrent: () => void;
+      update: (source: string) => string | Promise<string>;
+      savedStatus: string;
+      prepare?: () => Promise<void>;
+    }): Promise<void> => {
+      const openTab = () =>
+        tabsRef.current.find((candidate) => candidate.path === path) ?? null;
+      const previous = saveQueues.current.get(path) ?? Promise.resolve(true);
+      const operation = previous.then(async (settled) => {
+        if (!settled) {
+          throw new Error(`Save ${path} before changing it here.`);
+        }
+        assertCurrent();
+        await prepare?.();
+        assertCurrent();
+        const tab = openTab();
+        if (tab && (tab.kind !== "markdown" || tab.encoding !== "utf8" || tab.readOnly)) {
+          throw new Error(`${path} is not an editable UTF-8 Markdown note.`);
+        }
+        const document = tab ? null : await api.readNote(path);
+        assertCurrent();
+        const source = openTab()?.content ?? document?.content;
+        if (source === undefined) {
+          throw new Error(`Unable to read ${path}.`);
+        }
+        const next = await update(source);
+        assertCurrent();
+        const current = openTab();
+        if (current) {
+          if (current.content !== source) {
+            throw new Error(`${path} changed in the meantime. Try again.`);
+          }
+          changeTabContent(path, next);
+          if (openTab()?.content !== next) {
+            throw new Error(`${path} could not be changed right now. Try again.`);
+          }
+          return;
+        }
+        if (!document) {
+          throw new Error(`${path} closed in the meantime. Try again.`);
+        }
+        if (next === source) return;
+        const outcome = await api.saveNote(
+          path,
+          next,
+          document.encoding,
+          document.lineEnding,
+          reason,
+          document.contentHash,
+        );
+        assertCurrent();
+        setStatus(outcome.changed ? savedStatus : "No changes");
+        scheduleIndexRebuild([path]);
+      });
+      const queue = operation.then(
+        () => true,
+        () => false,
+      );
+      saveQueues.current.set(path, queue);
+      void queue.finally(() => {
+        if (saveQueues.current.get(path) === queue) {
+          saveQueues.current.delete(path);
+        }
+      });
+      return operation;
+    },
+    [changeTabContent, scheduleIndexRebuild],
+  );
+
   const toggleTaskListItem = useCallback(
     (
       provider: PluginTaskListContribution,
@@ -5951,105 +6055,31 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
           );
         }
       };
-      const previous = saveQueues.current.get(task.path) ?? Promise.resolve(true);
-      const operation = previous.then(async (settled) => {
-        if (!settled) {
-          throw new Error(
-            `Save ${task.path} before changing its task checkbox.`,
+      return updateNoteSource({
+        path: task.path,
+        reason: "task toggle",
+        assertCurrent,
+        update: async (source) => {
+          const result = await pluginController.toggleTaskListItem(
+            provider.pluginId,
+            provider.id,
+            { path: task.path, source, locator: task.locator, checked },
           );
-        }
-        assertCurrent();
-        let openTab: EditorTab | null =
-          tabsRef.current.find(
-            (candidate) => candidate.path === task.path,
-          ) ?? null;
-        if (
-          openTab &&
-          (openTab.kind !== "markdown" || openTab.encoding !== "utf8")
-        ) {
-          throw new Error(
-            `${task.path} is no longer an editable UTF-8 Markdown note.`,
-          );
-        }
-        const document = openTab ? null : await api.readNote(task.path);
-        assertCurrent();
-        openTab =
-          tabsRef.current.find((candidate) => candidate.path === task.path) ??
-          null;
-        const source = openTab?.content ?? document?.content;
-        if (source === undefined) {
-          throw new Error(`Unable to read ${task.path}.`);
-        }
-        const result = await pluginController.toggleTaskListItem(
-          provider.pluginId,
-          provider.id,
-          {
-            path: task.path,
-            source,
-            locator: task.locator,
-            checked,
-          },
-        );
-        assertCurrent();
-        if (result.status === "conflict") {
-          throw taskToggleConflict(task.path, result.reason);
-        }
-        if (
-          !verifyTaskToggleDelta(
-            source,
-            result.source,
-            task.locator,
-            checked,
-          )
-        ) {
-          throw new Error(
-            "The task plugin proposed more than one checkbox-marker change. No file was changed.",
-          );
-        }
-        if (openTab) {
-          changeTabContent(task.path, result.source);
-          return;
-        }
-        if (!document) {
-          throw new Error(`Unable to prepare ${task.path} for saving.`);
-        }
-        if (
-          tabsRef.current.some((candidate) => candidate.path === task.path)
-        ) {
-          throw new Error(
-            `${task.path} opened while the task was changing. Try again.`,
-          );
-        }
-        const outcome = await api.saveNote(
-          task.path,
-          result.source,
-          document.encoding,
-          document.lineEnding,
-          "task toggle",
-          document.contentHash,
-        );
-        assertCurrent();
-        setStatus(outcome.changed ? "Task updated" : "No changes");
-        scheduleIndexRebuild([task.path]);
+          assertCurrent();
+          if (result.status === "conflict") {
+            throw taskToggleConflict(task.path, result.reason);
+          }
+          if (!verifyTaskToggleDelta(source, result.source, task.locator, checked)) {
+            throw new Error(
+              "The task plugin proposed more than one checkbox-marker change. No file was changed.",
+            );
+          }
+          return result.source;
+        },
+        savedStatus: "Task updated",
       });
-      const queue = operation.then(
-        () => true,
-        () => false,
-      );
-      saveQueues.current.set(task.path, queue);
-      void queue.finally(() => {
-        if (saveQueues.current.get(task.path) === queue) {
-          saveQueues.current.delete(task.path);
-        }
-      });
-      return operation;
     },
-    [
-      changeTabContent,
-      pluginController.toggleTaskListItem,
-      scheduleIndexRebuild,
-      workspace,
-    ],
+    [pluginController.toggleTaskListItem, updateNoteSource, workspace],
   );
 
   const updateTabLanguageOverride = useCallback(
@@ -7356,6 +7386,49 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
     ],
   );
 
+  /** Creates an empty note and its missing folders, and never replaces an entry. */
+  const createEmptyNote = useCallback(async (path: string, assertCurrent: () => void) => {
+    let mutationStarted = false;
+    try {
+      if (!(await beginEntryMutation(vaultGeneration.current, () => false))) {
+        throw new Error("The vault changed before the note was created.");
+      }
+      mutationStarted = true;
+      const segments = path.split("/");
+      const name = segments.pop()!;
+      let parent = "";
+      for (const segment of segments) {
+        const folder = parent ? `${parent}/${segment}` : segment;
+        if (!findNode(workspaceRef.current?.tree ?? [], folder)) {
+          await api.createEntry(parent, segment, true);
+        }
+        parent = folder;
+      }
+      await api.createEntry(parent, name, false);
+      if (!(await refreshWorkspace([path]))) {
+        throw new Error(`${path} was created, but the vault could not be refreshed. Refresh the vault and try again.`);
+      }
+    } finally {
+      if (mutationStarted) setWorkspaceLock(false);
+    }
+    assertCurrent();
+  }, [beginEntryMutation, refreshWorkspace, setWorkspaceLock]);
+
+  const textSorterGuard = useCallback((provider: PluginTextSorterContribution) => {
+    const vaultPath = workspaceVaultPathRef.current;
+    const generation = vaultGeneration.current;
+    return () => {
+      if (
+        vaultGeneration.current !== generation ||
+        workspaceVaultPathRef.current !== vaultPath ||
+        vaultPath === null ||
+        !textSortersRef.current.includes(provider)
+      ) {
+        throw new Error("The text sorter action expired after a vault or plugin change.");
+      }
+    };
+  }, []);
+
   const openCalendarDailyNote = useCallback(async (
     provider: PluginCalendarContribution,
     day: PluginCalendarDay,
@@ -7388,6 +7461,77 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
       await openFile(day.dailyNotePath);
     }
   }, [beginEntryMutation, openFile, refreshWorkspace, setWorkspaceLock, workspace]);
+
+  const sortTextInbox = useCallback(async (
+    provider: PluginTextSorterContribution,
+    edit: PluginTextSorterEdit | null,
+  ): Promise<PluginTextSorterResult> => {
+    const assertCurrent = textSorterGuard(provider);
+    const path = provider.notePath;
+    const exists = () => findNode(workspaceRef.current?.tree ?? [], path) !== null;
+    const sort = (source: string) => {
+      if (new TextEncoder().encode(source).byteLength > MAX_PLUGIN_TEXT_SORTER_SOURCE_BYTES) {
+        throw new Error(`${path} is larger than 1 MiB. File or remove some texts first.`);
+      }
+      return pluginController.sortText(provider.pluginId, provider.id, {
+        source,
+        ...textSorterVault(flattenNodes(workspaceRef.current?.tree ?? []), noteBatchRef.current),
+        edit,
+      });
+    };
+    assertCurrent();
+    if (!edit) {
+      const source = tabsRef.current.find((tab) => tab.path === path)?.content ??
+        (exists() ? (await api.readNote(path)).content : "");
+      assertCurrent();
+      return sort(source);
+    }
+    let result: PluginTextSorterResult | null = null;
+    await updateNoteSource({
+      path,
+      reason: "text sorter",
+      savedStatus: "Text inbox updated",
+      assertCurrent,
+      prepare: async () => {
+        if (!exists()) await createEmptyNote(path, assertCurrent);
+      },
+      update: async (source) => {
+        result = await sort(source);
+        if (!verifyTextSorterEdit(source, result.source, edit)) {
+          throw new Error("The text sorter proposed a change that would lose or alter text. No file was changed.");
+        }
+        return result.source;
+      },
+    });
+    return result!;
+  }, [createEmptyNote, pluginController.sortText, textSorterGuard, updateNoteSource]);
+
+  const fileSortedText = useCallback(async (
+    provider: PluginTextSorterContribution,
+    blurb: PluginTextSorterBlurb,
+  ): Promise<PluginTextSorterResult> => {
+    const assertCurrent = textSorterGuard(provider);
+    const current = (await sortTextInbox(provider, null)).blurbs.find(({ id }) => id === blurb.id);
+    if (!current?.target || !blurb.target || !sameTextSorterDestination(blurb.target, current.target)) {
+      throw new Error("This text or its destination changed. Check it and try again.");
+    }
+    const { path, create } = current.target;
+    await updateNoteSource({
+      path,
+      reason: "text sorter",
+      savedStatus: `Filed into ${path}`,
+      assertCurrent,
+      prepare: async () => {
+        if (create) await createEmptyNote(path, assertCurrent);
+      },
+      update: (source) => appendText(source, current.text),
+    });
+    try {
+      return await sortTextInbox(provider, { type: "remove", blurbId: current.id });
+    } catch (caught) {
+      throw new Error(`The text is in ${path}, but also still in ${provider.notePath}. ${errorMessage(caught)}`);
+    }
+  }, [createEmptyNote, sortTextInbox, textSorterGuard, updateNoteSource]);
 
   const openTodayDailyNote = useCallback(async (provider: PluginCalendarContribution) => {
     if (
@@ -9839,6 +9983,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
   const primaryNoteGraph = noteGraphs[0] ?? null;
   const primaryTaskList = taskLists[0] ?? null;
   const primaryCalendar = calendars[0] ?? null;
+  const primaryTextSorter = textSorters[0] ?? null;
   const primaryTimeTracker = timeTrackers[0] ?? null;
   const primaryClock = clocks[0] ?? null;
   const primaryClockModel = primaryClock ? clockController.stateFor(primaryClock).model : null;
@@ -9981,6 +10126,15 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         run: () => openTodayDailyNote(primaryCalendar).catch(showError),
       },
     ] satisfies CommandPaletteCommand[] : []),
+    ...(primaryTextSorter ? [{
+      id: "text-sorter.open",
+      title: "Show text sorter",
+      description: "Add text to the inbox note and see it sorted by topic.",
+      category: "View",
+      keywords: ["dump", "inbox", "capture", "sort", "topic"],
+      disabled: !workspaceReady,
+      run: () => showPluginSidebar(primaryTextSorter.id),
+    }] satisfies CommandPaletteCommand[] : []),
     ...(primaryTaskList
       ? [
           {
@@ -11725,7 +11879,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         activeCalendar={activeCalendar}
         onCalendarChange={showCalendar}
         activeView={sidebarView}
-        activePluginView={activeSensitiveTool?.id ?? activePluginSidebarView?.id ?? null}
+        activePluginView={activeSensitiveTool?.id ?? activePluginSidebarView?.id ?? activeTextSorter?.id ?? null}
         activeSourceControlProvider={activeSourceControlProvider}
         activeNoteGraph={activeNoteGraph}
         activeTaskList={activeTaskList}
@@ -11741,6 +11895,7 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
         sourceControlProviders={pluginController.sourceControlProviders}
         noteGraphs={noteGraphs}
         taskLists={taskLists}
+        textSorters={textSorters}
         reminders={reminders}
         timeTrackers={timeViews}
         clockAlertCounts={clockAlertCounts}
@@ -11905,6 +12060,17 @@ function Workspace({ appLock }: { appLock: AppLockActions }) {
               }
               await openFile(path);
             }}
+            onError={showError}
+          />
+        ) : activeTextSorter ? (
+          <TextSorterPanel
+            key={`${activeTextSorter.id}:${workspace.vaultPath}`}
+            provider={activeTextSorter}
+            revision={textSorterRevision}
+            draft={textSorterDraft}
+            sortText={sortTextInbox}
+            fileText={fileSortedText}
+            onOpenFile={async (path) => { await openFile(path); }}
             onError={showError}
           />
         ) : activeTaskListContribution ? (

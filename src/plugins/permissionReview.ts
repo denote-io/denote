@@ -42,6 +42,7 @@ function permissionCovered(
     case "structured-viewer":
     case "kanban-board":
     case "task-list":
+    case "text-sorter":
     case "text-styling":
     case "note-comments":
     case "presentation":
