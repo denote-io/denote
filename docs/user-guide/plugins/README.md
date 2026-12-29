@@ -30,6 +30,7 @@ trying its view. Opening an example never installs or enables a plugin.
 | Import and export | [Garden plan](<Import and export.md>) | Copy a note as HTML and clean up a page in Notion's export format |
 | Proofreading | [Kite club report](Proofreading.md) | Check a note with deliberate mistakes and fix the mechanical ones |
 | AI assistant | [Assistant practice](<AI assistant.md>) | Ask about an invented plan with a local model, then review a suggested checklist |
+| Text Sorter | [Text sorter practice](<Text sorter.md>) | Dump five invented texts, see them sorted by topic, and correct one |
 | Whole-app sync | [Sync practice](<Sync.md>) | Set up end-to-end encrypted sync to a throwaway folder and see that only opaque objects reach storage |
 
 Disable a plugin at any time; the files remain. Time tracking asks for

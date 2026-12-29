@@ -761,6 +761,8 @@ real-worker and native regression commands.
 
 ### Text sorter
 
+The optional `denote.text-sorter` plugin lives in
+[denote-io/denote-text-sorter](https://github.com/denote-io/denote-text-sorter).
 The additive API version 1 `text-sorter` permission exposes only
 `context.capabilities.textSorter.register(provider)`. One provider registers its
 namespaced ID, a title, the vault-relative path of its inbox note, and a `sort`

@@ -23,6 +23,7 @@ const PLUGIN_EXAMPLE_V8_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v8";
 const PLUGIN_EXAMPLE_V9_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v9";
 const PLUGIN_EXAMPLE_V10_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v10";
 const PLUGIN_EXAMPLE_V11_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v11";
+const PLUGIN_EXAMPLE_V12_FIXTURE_MARKER: &str = ".denote/fixtures/plugins-v12";
 const PLUGIN_EXAMPLE_V1_PATH: &str = "plugins/Kanban board.kanban.md";
 const PLUGIN_EXAMPLE_V2_PATHS: &[&str] = &[
     "plugins/README.md",
@@ -60,6 +61,7 @@ const PLUGIN_EXAMPLE_V11_PATHS: &[&str] = &[
     "plugins/Proofreading.md",
     "plugins/AI assistant.md",
 ];
+const PLUGIN_EXAMPLE_V12_PATHS: &[&str] = &["plugins/Text sorter.md"];
 /// Marker, paths, and label of each set. A new set reaches existing vaults once.
 const PLUGIN_EXAMPLE_SETS: &[(&str, &[&str], &str)] = &[
     (
@@ -117,6 +119,11 @@ const PLUGIN_EXAMPLE_SETS: &[(&str, &[&str], &str)] = &[
         PLUGIN_EXAMPLE_V11_PATHS,
         "plugin example v11",
     ),
+    (
+        PLUGIN_EXAMPLE_V12_FIXTURE_MARKER,
+        PLUGIN_EXAMPLE_V12_PATHS,
+        "plugin example v12",
+    ),
 ];
 const SEED_FILES: &[(&str, &[u8])] = &[
     (
@@ -138,6 +145,10 @@ const SEED_FILES: &[(&str, &[u8])] = &[
     (
         "plugins/AI assistant.md",
         include_bytes!("../../docs/user-guide/plugins/AI assistant.md"),
+    ),
+    (
+        "plugins/Text sorter.md",
+        include_bytes!("../../docs/user-guide/plugins/Text sorter.md"),
     ),
     (
         "plugins/Sync.md",
@@ -1363,6 +1374,7 @@ mod tests {
             ("denote.import-export", &["plugins/Import and export.md"]),
             ("denote.proofreading", &["plugins/Proofreading.md"]),
             ("denote.ai-assistant", &["plugins/AI assistant.md"]),
+            ("denote.text-sorter", &["plugins/Text sorter.md"]),
             (
                 "denote.code-intelligence",
                 &["plugins/Code intelligence.md"],
@@ -1416,6 +1428,7 @@ mod tests {
                 - PLUGIN_EXAMPLE_V9_PATHS.len()
                 - PLUGIN_EXAMPLE_V10_PATHS.len()
                 - PLUGIN_EXAMPLE_V11_PATHS.len()
+                - PLUGIN_EXAMPLE_V12_PATHS.len()
         );
         assert_eq!(
             PLUGIN_EXAMPLE_V2_PATHS
@@ -1435,6 +1448,7 @@ mod tests {
                         && !PLUGIN_EXAMPLE_V9_PATHS.contains(path)
                         && !PLUGIN_EXAMPLE_V10_PATHS.contains(path)
                         && !PLUGIN_EXAMPLE_V11_PATHS.contains(path)
+                        && !PLUGIN_EXAMPLE_V12_PATHS.contains(path)
                 })
                 .collect::<BTreeSet<_>>()
         );

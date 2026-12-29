@@ -574,6 +574,38 @@ deletes the keys.
 
 Try [Assistant practice](<../plugins/AI assistant.md>).
 
+## Text sorter
+
+Enable **Text Sorter** under **Productivity** to dump short texts into one note
+and have them sorted by topic. It is off by default and requires Denote 1.3.0 or
+newer. It compares words with BM25, a ranking formula used by search engines. It
+uses no AI model and no network, and the same texts always get the same result.
+
+Open **Text Sorter** in the activity rail, type or paste in **New text**, and
+choose **Add**. Denote adds the text to the inbox note, `Text inbox.md` by
+default, and puts a `---` line between texts for you. You can also edit that note
+yourself.
+
+The panel groups the texts by category and sub-category and shows the words that
+matched. A text that matches nothing stays in **Unsorted**. Pick another category
+to correct one; your choice also helps to sort later texts. **Arrange note** puts
+the inbox note in the same order.
+
+The main categories are To-do lists, Finance, Home, Life, and Work, with English
+words and sub-categories built in. In the plugin settings you can change the list,
+or take categories from the folders of your vault and sub-categories from its
+subfolders and notes. A text whose category is a folder can then be filed:
+
+- **Add to** a note appends the text to that note.
+- **New note in** a folder creates a note and never replaces one.
+- **File all** files every text that has a place.
+
+A filed text leaves the inbox. Denote writes only after you choose one of these
+actions. The plugin receives the inbox note, your folder names, and the path,
+title, and first 4 KiB of your Markdown notes. It stops while a vault is locked.
+
+Try [Text sorter practice](<../plugins/Text sorter.md>).
+
 ## Whole-app sync
 
 Enable **Whole-app sync** under **Productivity** to replicate every vault you

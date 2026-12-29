@@ -37,6 +37,7 @@ const LATER_MINIMUM: &[(&str, &str)] = &[
     ("denote.import-export", "1.1.14"),
     ("denote.math", "1.1.8"),
     ("denote.proofreading", "1.1.14"),
+    ("denote.text-sorter", "1.3.0"),
     ("denote.sync", "1.1.0"),
     ("denote.templates", "1.1.14"),
 ];

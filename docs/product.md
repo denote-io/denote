@@ -610,6 +610,10 @@ or metadata, follow links, and recover earlier content after an unwanted edit.
   user allows it for that vault. Suggested edits, new notes, and moves are shown
   as a diff and written only when accepted. It has no background or autonomous
   mode. Details are in [assistant.md](assistant.md).
+- The optional **Text Sorter** collects short texts in one inbox note and sorts
+  them by category and sub-category with BM25, not AI. Categories come from a list
+  or from vault folders and notes. The host adds the separators and performs every
+  write; a text moves to another note only after an explicit action.
 - Sensitive workers register declarative tools only and never receive text,
   audio, entries, passwords, keys, or clipboard contents. Removing code preserves
   notes, decks, audio, accepted transcripts, comments, and encrypted credentials.

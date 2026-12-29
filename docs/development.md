@@ -1142,6 +1142,29 @@ and badge counts. Native dispatch success only means the operating system
 accepted the request; do not test Focus or notification-center policy as
 delivery success.
 
+### Text sorter plugin development
+
+Plugin source, tests, and releases live in
+[denote-io/denote-text-sorter](https://github.com/denote-io/denote-text-sorter).
+Text Sorter requires Denote 1.3.0 and requests only `text-sorter`. Plugin code
+owns separators, tokenizing, BM25 scoring, categories, and the stored category
+choices. The host owns the panel, the bounded vault snapshot, the check that an
+edit loses, changes, or invents no text, and every note write.
+
+```bash
+npx vitest run \
+  src/plugins/textSorters.test.ts \
+  src/plugins/workerRuntime.test.ts \
+  src/plugins/usePlugins.test.tsx \
+  src/components/TextSorterPanel.test.tsx
+cargo test --manifest-path src-tauri/Cargo.toml \
+  catalog_accepts_only_unconstrained_text_sorter_permission
+```
+
+Cover separators inside fenced code, frontmatter, CRLF files, duplicate texts, a
+vault or plugin change during a sort, a destination that already exists, a failed
+second write, and a vault that locks while the panel is open.
+
 ### Code intelligence plugin development
 
 Plugin source, tests, and releases live in

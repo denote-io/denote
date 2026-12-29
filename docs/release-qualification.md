@@ -68,7 +68,7 @@ A release candidate sorts before its final release. A plugin whose
 `minimumDenoteVersion` is `1.0.0` is therefore incompatible with `1.0.0-rc.1`.
 Every current catalog plugin declares a minimum of `0.12.0` or lower, except
 Whole-app sync (`1.1.0`), Math (`1.1.8`), Templates, Import and export, and
-Proofreading (`1.1.14`), and AI assistant (`1.1.15`).
+Proofreading (`1.1.14`), AI assistant (`1.1.15`), and Text Sorter (`1.3.0`).
 
 ## Encrypted-vault matrix
 
@@ -105,6 +105,7 @@ independently of the renderer.
 | Import and export | Reads notes, writes the clipboard, runs Pandoc | Keeps running; native reads refused | Clipboard text only; processes refused | Contract test |
 | Proofreading | Reads and fixes the current note; optional LanguageTool upload | Keeps running; native reads refused | Versioned host writes | Contract test |
 | AI assistant | Reads the notes in scope, sends them to the chosen provider, writes accepted changes | Stopped; requests and indexing cancelled | Remote providers need separate consent; subscriptions refused; chats and index encrypted | Contract test, native assistant tests |
+| Text Sorter | Reads the inbox note and note excerpts; writes the inbox and files texts on request | Stopped | Versioned host writes | Contract test |
 | Ghostty terminal | Executes a shell | Stopped | Terminals refused | `terminalHost` encrypted refusal |
 
 ## Supply-chain checks
