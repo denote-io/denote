@@ -141,6 +141,9 @@ approval; it is not included in the desktop installer or enabled by default.
 - **[AI assistant](docs/user-guide/docs/Optional%20plugins.md#ai-assistant):**
   questions about your notes with linked sources, and suggested changes you
   review first. Works offline with a local model, or with your own provider.
+- **[Text Sorter](docs/user-guide/docs/Optional%20plugins.md#text-sorter):** dump
+  short texts into one note and have them sorted by topic, into your own
+  categories or your vault folders. No AI and no network.
 - **[Whole-app sync](docs/user-guide/docs/Sync.md):** two-way sync of enrolled
   vaults, preferences, revision history, and plugin data between your devices,
   end-to-end encrypted. Pair an Android phone by scanning a QR code and sync

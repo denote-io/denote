@@ -1642,5 +1642,135 @@
       "sourceCommit": "99f0af389e9ed74dbeaadf110bf0e47b1888aee2",
       "trusted": true
     }
+  },
+  {
+    "manifest": {
+      "schemaVersion": 1,
+      "id": "denote.text-sorter",
+      "name": "Text Sorter",
+      "version": "0.1.0",
+      "description": "Dump text into one note and have it sorted by topic with BM25, into your own categories or your vault folders.",
+      "publisher": {
+        "name": "Denote",
+        "url": "https://github.com/denote-io/denote-text-sorter"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/denote-io/denote-text-sorter",
+      "icon": "icon.svg",
+      "category": "productivity",
+      "compatibility": {
+        "apiVersion": 1,
+        "minimumDenoteVersion": "1.3.0",
+        "maximumDenoteVersion": "2.0.0"
+      },
+      "permissions": [
+        {
+          "capability": "text-sorter"
+        }
+      ],
+      "entrypoint": "dist/index.js",
+      "documentation": "guide.md",
+      "settings": {
+        "version": 1,
+        "properties": {
+          "inboxNote": {
+            "type": "string",
+            "title": "Inbox note",
+            "description": "Vault-relative note that collects your text. Denote creates it with the first text you add.",
+            "default": "Text inbox.md"
+          },
+          "categorySource": {
+            "type": "select",
+            "title": "Main categories",
+            "description": "Where the main categories come from.",
+            "default": "list",
+            "options": [
+              {
+                "value": "list",
+                "label": "Category list"
+              },
+              {
+                "value": "folders",
+                "label": "Vault folders"
+              },
+              {
+                "value": "both",
+                "label": "Category list and vault folders"
+              }
+            ]
+          },
+          "categories": {
+            "type": "string",
+            "title": "Category list",
+            "description": "Comma-separated main categories. To-do lists, Finance, Home, Life, and Work have built-in words and sub-categories.",
+            "default": "To-do lists, Finance, Home, Life, Work"
+          },
+          "subcategorySource": {
+            "type": "select",
+            "title": "Sub-categories",
+            "description": "Where the sub-categories come from. Folders and notes are read inside the folder with the category's name.",
+            "default": "list",
+            "options": [
+              {
+                "value": "list",
+                "label": "Built-in list"
+              },
+              {
+                "value": "folders",
+                "label": "Subfolders"
+              },
+              {
+                "value": "notes",
+                "label": "Notes"
+              },
+              {
+                "value": "both",
+                "label": "Subfolders and notes"
+              },
+              {
+                "value": "none",
+                "label": "No sub-categories"
+              }
+            ]
+          },
+          "skippedFolders": {
+            "type": "string",
+            "title": "Skipped folders",
+            "description": "Comma-separated vault folders that are never used as categories.",
+            "default": "templates, attachments"
+          },
+          "strictness": {
+            "type": "select",
+            "title": "Matching",
+            "description": "How much a text must match a category before it is sorted there. Other text stays in Unsorted.",
+            "default": "normal",
+            "options": [
+              {
+                "value": "loose",
+                "label": "Loose"
+              },
+              {
+                "value": "normal",
+                "label": "Normal"
+              },
+              {
+                "value": "strict",
+                "label": "Strict"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "artifact": {
+      "url": "https://github.com/denote-io/denote-text-sorter/releases/download/v0.1.0/denote.text-sorter-0.1.0.tgz",
+      "sha256": "4344a864cf8b53d86fef402eac5bdcd6cad9213f39cdddf8c5ca509c0d818a18",
+      "sizeBytes": 31796
+    },
+    "provenance": {
+      "publisherId": "denote",
+      "sourceCommit": "fb1f3f1b3a0c8b22cbfb5328e3a7c066c4fdbd9f",
+      "trusted": true
+    }
   }
 ]

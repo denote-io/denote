@@ -108,7 +108,7 @@ The `plugins` folder contains [examples for each user-facing plugin](plugins/REA
 daily and dated notes, emoji practice, a manual Git exercise, structured data,
 the Kanban board, a Mermaid flow, math formulas, linked graph notes, advanced
 tasks, reminder targets, templates, an import and export page, a proofreading
-report, and an assistant exercise.
+report, an assistant exercise, and texts to sort.
 Enable only the plugin you want to try. Opening these files never installs
 anything or initializes a Git repository.
 

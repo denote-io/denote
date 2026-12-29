@@ -343,6 +343,9 @@ more detail and examples.
 - The optional [AI assistant](<Optional plugins.md#ai-assistant>) plugin answers
   questions about notes with linked sources and suggests changes that you review
   first, with a local model or your own provider.
+- The optional [Text Sorter](<Optional plugins.md#text-sorter>) plugin collects
+  short texts in one note and sorts them by category and sub-category, from a list
+  or from vault folders and notes, without AI or network access.
 - The optional Math plugin shows TeX math in Rich view as formulas, keeps exact
   source, and works without network access.
 - The Welcome vault includes a Mermaid note, deterministic synthetic PDF,
