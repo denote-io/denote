@@ -336,6 +336,8 @@ concurrent.
 - Settings exports contain their schema version. Imports run every declared
   one-version migration before current validation, and the UI also supports
   reset-to-default behavior.
+- Settings schemas are numbered from 1. A plugin that adds its first settings in
+  an update needs no migration: Denote starts from the defaults.
 - Plugins never receive the unwrapped vault encryption key.
 
 ### API version 1 contribution surfaces
