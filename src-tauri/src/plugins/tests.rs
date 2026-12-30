@@ -1705,6 +1705,43 @@ fn settings_migrations_rename_and_default_values() {
 }
 
 #[test]
+fn first_settings_schema_starts_from_its_defaults() {
+    let mut manifest = catalog().manifest;
+    manifest.settings = Some(serde_json::json!({
+        "version": 1,
+        "properties": {
+            "address": { "type": "string", "title": "Address", "default": "" }
+        }
+    }));
+    let defaults = serde_json::json!({ "address": "" });
+
+    assert_eq!(
+        migrate_settings(&manifest, serde_json::json!({}), Some(0)).expect("first schema"),
+        defaults
+    );
+    assert!(migrate_settings(&manifest, serde_json::json!({ "unknown": true }), Some(0)).is_err());
+
+    let schema = manifest.settings.as_mut().expect("settings");
+    schema["version"] = serde_json::json!(2);
+    schema["migrations"] = serde_json::json!([
+        { "from": 1, "to": 2, "defaults": { "address": "kept for older installs" } }
+    ]);
+    assert_eq!(
+        migrate_settings(&manifest, serde_json::json!({}), Some(0)).expect("later first schema"),
+        defaults
+    );
+
+    manifest.settings.as_mut().expect("settings")["migrations"] = serde_json::json!([
+        { "from": 0, "to": 1, "defaults": { "address": "declared" } },
+        { "from": 1, "to": 2 }
+    ]);
+    assert_eq!(
+        migrate_settings(&manifest, serde_json::json!({}), Some(0)).expect("declared migration"),
+        serde_json::json!({ "address": "declared" })
+    );
+}
+
+#[test]
 fn wildcard_network_hosts_match_only_subdomains() {
     assert!(host_matches("api.example.com", "*.example.com"));
     assert!(!host_matches("example.com", "*.example.com"));

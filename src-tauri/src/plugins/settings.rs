@@ -413,6 +413,11 @@ pub(crate) fn migrate_settings(
     if target_version == 0 {
         return validate_settings(manifest, settings);
     }
+    // Schemas are numbered from 1. Version 0 marks a plugin saved before it had
+    // any settings, so there is nothing to migrate unless it declares a step.
+    if stored_version == Some(0) && find_migration(manifest, 0).is_none() {
+        return validate_settings(manifest, settings);
+    }
     let mut current_version = stored_version.unwrap_or(1);
     if current_version > target_version {
         return Err(AppError::Plugin(format!(
@@ -425,27 +430,14 @@ pub(crate) fn migrate_settings(
     })?;
     apply_legacy_executable_modes(manifest, &mut object, current_version);
     while current_version < target_version {
-        let migration = manifest
-            .settings
-            .as_ref()
-            .and_then(|schema| schema.get("migrations"))
-            .and_then(Value::as_array)
-            .and_then(|migrations| {
-                migrations.iter().find(|migration| {
-                    migration.get("from").and_then(Value::as_u64)
-                        == Some(u64::from(current_version))
-                        && migration.get("to").and_then(Value::as_u64)
-                            == Some(u64::from(current_version + 1))
-                })
-            })
-            .ok_or_else(|| {
-                AppError::Plugin(format!(
-                    "Plugin {} is missing settings migration {} → {}",
-                    manifest.id,
-                    current_version,
-                    current_version + 1
-                ))
-            })?;
+        let migration = find_migration(manifest, current_version).ok_or_else(|| {
+            AppError::Plugin(format!(
+                "Plugin {} is missing settings migration {} → {}",
+                manifest.id,
+                current_version,
+                current_version + 1
+            ))
+        })?;
         if let Some(rename) = migration.get("rename").and_then(Value::as_object) {
             for (from, to) in rename {
                 if let Some(to) = to.as_str()
@@ -468,6 +460,19 @@ pub(crate) fn migrate_settings(
         current_version += 1;
     }
     validate_settings(manifest, Value::Object(object))
+}
+
+fn find_migration(manifest: &PluginManifest, from: u32) -> Option<&Value> {
+    manifest
+        .settings
+        .as_ref()?
+        .get("migrations")?
+        .as_array()?
+        .iter()
+        .find(|migration| {
+            migration.get("from").and_then(Value::as_u64) == Some(u64::from(from))
+                && migration.get("to").and_then(Value::as_u64) == Some(u64::from(from) + 1)
+        })
 }
 
 fn normalize_legacy_executable_settings(
