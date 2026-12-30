@@ -1922,7 +1922,7 @@ versions examined, exact evidence links, and whether a compatible upstream
 release can replace the local source. Report a compatible fix explicitly.
 Keep only the latest record here; earlier ones stay in this file's Git history.
 
-Last vendored-library check: **2026-12-28**.
+Last vendored-library check: **2026-12-30**.
 Rechecked the three vendor directories and `[patch.crates-io]` entries. **No
 compatible upstream fix was found.** crates.io lists notification 2.8.1, opener
 2.7.3, and single-instance 2.5.5 as the newest stable releases. They still
@@ -1948,11 +1948,15 @@ The [shared issue #3716](https://github.com/tauri-apps/plugins-workspace/issues/
 is open. On 2026-12-27 a comment there reported
 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724): zbus
 before 6.9.0 stops reading its connection after a message with an unknown header
-field. Both lockfiles now resolve zbus 6.9.0, within the backports' existing
-`6.0.0` requirement. The published plugins still use zbus 5, which has no patched
-release. The plugins' 3.0.0 alpha releases require Tauri 3 and are not
+field. On 2026-12-29
+[RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740) followed:
+one message can end the connection or use up memory in zbus before 6.10.0. Both
+lockfiles now resolve zbus 6.11.0, within the backports' existing `6.0.0`
+requirement. zbus 5.19.2 and zvariant 5.15.2 patch the zbus 5 line used by the
+published plugins, including
+[RUSTSEC-2026-0741](https://rustsec.org/advisories/RUSTSEC-2026-0741). The plugins' 3.0.0 alpha releases require Tauri 3 and are not
 candidates. The
-[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/a2b2d223778c83426a56eee2f20ae3eb3127c50e/crates)
+[RustSec snapshot](https://github.com/RustSec/advisory-db/tree/55fbfd28e673c42dbf029e5ad0271f8b8c68d22f/crates)
 still marks standalone `zvariant`
 ([RUSTSEC-2026-0370](https://rustsec.org/advisories/RUSTSEC-2026-0370)),
 `zbus_names` ([RUSTSEC-2026-0371](https://rustsec.org/advisories/RUSTSEC-2026-0371)),
