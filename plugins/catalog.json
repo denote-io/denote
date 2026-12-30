@@ -4,7 +4,7 @@
       "schemaVersion": 1,
       "id": "denote.reference",
       "name": "Reference plugin",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Exercises the plugin lifecycle without adding a production feature.",
       "publisher": {
         "name": "Denote",
@@ -43,13 +43,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-reference/releases/download/v0.1.4/denote.reference-0.1.4.tgz",
-      "sha256": "a494b8ec2db6ac9fae6922ee2bda992b02bcd42477f913c2e2006fdd20672b9d",
-      "sizeBytes": 20343
+      "url": "https://github.com/denote-io/denote-reference/releases/download/v0.1.5/denote.reference-0.1.5.tgz",
+      "sha256": "8926eb2bf4f72bc6c9215b6a1ad3d763d0e5b569e0c59e4155b7c4c5020839dd",
+      "sizeBytes": 20366
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "c7e1947df99281ed67eb1a80b73710609006e0ba",
+      "sourceCommit": "1a1f1a2beabc41954d66472a3e935e3ffc9d9ed0",
       "trusted": true
     }
   },
@@ -58,7 +58,7 @@
       "schemaVersion": 1,
       "id": "denote.git",
       "name": "Git vault versioning",
-      "version": "0.10.5",
+      "version": "0.10.6",
       "description": "Tracks a vault or project with local Git commits in a host-rendered source control view.",
       "publisher": {
         "name": "Denote",
@@ -305,13 +305,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-git/releases/download/v0.10.5/denote.git-0.10.5.tgz",
-      "sha256": "c00c99702992e8b86844a5a3d4c3fb9bf125af38049b7c88c8a57b1954260e41",
-      "sizeBytes": 78687
+      "url": "https://github.com/denote-io/denote-git/releases/download/v0.10.6/denote.git-0.10.6.tgz",
+      "sha256": "de2f095d0484ae86b74efdb0296ff9780777a0ccb50c982842b071f6dc4c049d",
+      "sizeBytes": 78711
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "98e1fc8dc281f67ea3314598ca202608f90f7ad4",
+      "sourceCommit": "4cf5551cbceac9be9ae2c8206019aadbb31663c9",
       "trusted": true
     }
   },
@@ -320,7 +320,7 @@
       "schemaVersion": 1,
       "id": "denote.emoji-picker",
       "name": "Emoji picker",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Insert standard Unicode emoji with local search, variants, favorites, and optional shortcode suggestions.",
       "publisher": {
         "name": "Denote",
@@ -374,13 +374,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-emoji-picker/releases/download/v0.1.4/denote.emoji-picker-0.1.4.tgz",
-      "sha256": "2c0848c4e5b2a4da4dbf2282282af462899286fb3f9d0f2267aa6b49ea1bb3b7",
-      "sizeBytes": 109686
+      "url": "https://github.com/denote-io/denote-emoji-picker/releases/download/v0.1.5/denote.emoji-picker-0.1.5.tgz",
+      "sha256": "b6c58ac2b231f87550d5888f48e5f2b0cf1841adbaa5bc7c080ba3826fb0b0c3",
+      "sizeBytes": 109707
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "844107e5a6fc8a06916f0a825a4cfd5efe98be54",
+      "sourceCommit": "79aa8392bc1d7ffa53cf02e4d425509d4d54c43b",
       "trusted": true
     }
   },
@@ -389,7 +389,7 @@
       "schemaVersion": 1,
       "id": "denote.json-yaml-viewer",
       "name": "JSON and YAML viewer",
-      "version": "0.1.5",
+      "version": "0.1.6",
       "description": "View JSON and YAML as a safe, local, keyboard-accessible structured tree.",
       "publisher": {
         "name": "Denote",
@@ -413,13 +413,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-json-yaml-viewer/releases/download/v0.1.5/denote.json-yaml-viewer-0.1.5.tgz",
-      "sha256": "aba050c67f96dd01997dd1f97850b1072e7fbc9b37ee5dc61f8b12614ad671ec",
-      "sizeBytes": 70750
+      "url": "https://github.com/denote-io/denote-json-yaml-viewer/releases/download/v0.1.6/denote.json-yaml-viewer-0.1.6.tgz",
+      "sha256": "19ea592ca47796344c0274c9e2a031e3465aec6ee17825e28896fd9bffa75ffa",
+      "sizeBytes": 70778
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "7d689db7a0a1b644379f9ba9c200b19bb60f2052",
+      "sourceCommit": "1755c6e64f640e04b8bf749cde10f07d5d41c4f8",
       "trusted": true
     }
   },
@@ -428,7 +428,7 @@
       "schemaVersion": 1,
       "id": "denote.mermaid",
       "name": "Mermaid diagrams",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "description": "Render local Mermaid fenced blocks in Markdown rich view with strict source and SVG safety boundaries.",
       "publisher": {
         "name": "Denote",
@@ -458,13 +458,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-mermaid/releases/download/v0.3.1/denote.mermaid-0.3.1.tgz",
-      "sha256": "dbd05e6a4ab212b4578fbec1df65495b8421537e5cc24f217cb86ae6dfbb70ba",
-      "sizeBytes": 322867
+      "url": "https://github.com/denote-io/denote-mermaid/releases/download/v0.3.2/denote.mermaid-0.3.2.tgz",
+      "sha256": "dba198df6b1627d3c8775e241c363d73f38175cce5eeca107e598046a1d4437d",
+      "sizeBytes": 322892
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "d6d8af2e8329cf77813976e12a177921a0560d21",
+      "sourceCommit": "4dea9e8affb6158c082ae7e269eb042969753d9e",
       "trusted": true
     }
   },
@@ -473,7 +473,7 @@
       "schemaVersion": 1,
       "id": "denote.kanban",
       "name": "Kanban boards",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "description": "Create and edit keyboard-accessible Kanban boards stored as portable Markdown.",
       "publisher": {
         "name": "Denote",
@@ -497,13 +497,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-kanban/releases/download/v0.1.9/denote.kanban-0.1.9.tgz",
-      "sha256": "7dd49594c2c0fcfbe914c8133ed355783556e3c0db866915400810adf309a15f",
-      "sizeBytes": 28303
+      "url": "https://github.com/denote-io/denote-kanban/releases/download/v0.1.10/denote.kanban-0.1.10.tgz",
+      "sha256": "ae87dd3d9e2805d91e0b4d18189fa7d9325294dca964bbb8826c86b041cc989d",
+      "sizeBytes": 28337
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "dec6a5bd6d5b8770b6a1271337736db44ce8ec01",
+      "sourceCommit": "3070a278ca5b883a5bc606cc325744bb22459928",
       "trusted": true
     }
   },
@@ -512,7 +512,7 @@
       "schemaVersion": 1,
       "id": "denote.note-graph",
       "name": "Note graph",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Explore bounded local connections between Markdown notes without changing vault content.",
       "publisher": {
         "name": "Denote",
@@ -542,13 +542,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-note-graph/releases/download/v0.2.0/denote.note-graph-0.2.0.tgz",
-      "sha256": "5f4fd08711222e803180b2ed22ed631971c8d4191ab098aaad6e1def2f390612",
-      "sizeBytes": 87974
+      "url": "https://github.com/denote-io/denote-note-graph/releases/download/v0.2.1/denote.note-graph-0.2.1.tgz",
+      "sha256": "8e34bc5d8ae06654c8193b50e072997a2ec0553da943e09fd5e034e86da01734",
+      "sizeBytes": 87997
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "2a5d1ef0a2b73338f7d26db60cf9a9177340a7d9",
+      "sourceCommit": "876661f55d910092b39ba0fe54caf5c19bbed2d6",
       "trusted": true
     }
   },
@@ -557,7 +557,7 @@
       "schemaVersion": 1,
       "id": "denote.calendar",
       "name": "Calendar and daily notes",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "description": "Browse daily notes, calendars of notes created or last updated, and events from an external iCalendar feed.",
       "publisher": {
         "name": "Denote",
@@ -642,13 +642,13 @@
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-calendar/releases/download/v0.3.0/denote.calendar-0.3.0.tgz",
-      "sha256": "d2d0061dde25020ed8470032cd186127d93baa83fca4e29b787298fbcdacb3a2",
-      "sizeBytes": 92722
+      "url": "https://github.com/denote-io/denote-calendar/releases/download/v0.3.1/denote.calendar-0.3.1.tgz",
+      "sha256": "f94292f29b937c7b58eecf36ecb51e4cef7db036a53ee33d4f475c461f80e50c",
+      "sizeBytes": 92744
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "fc7608559ecec66725bef9bea39a210001280fac",
+      "sourceCommit": "b14502261a45b1a0a2b0da9029c29ffb6e2b41df",
       "trusted": true
     }
   },
@@ -657,7 +657,7 @@
       "schemaVersion": 1,
       "id": "denote.task-lists",
       "name": "Advanced task lists",
-      "version": "0.1.6",
+      "version": "0.1.7",
       "description": "Query and safely update Markdown checkboxes across the current vault.",
       "publisher": {
         "name": "Denote",
@@ -681,13 +681,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-task-lists/releases/download/v0.1.6/denote.task-lists-0.1.6.tgz",
-      "sha256": "993f53cf8942ff7fa7a64424ef2832f5ebd9ffd7fef1fb0f72d3c6d0319df9c4",
-      "sizeBytes": 74887
+      "url": "https://github.com/denote-io/denote-task-lists/releases/download/v0.1.7/denote.task-lists-0.1.7.tgz",
+      "sha256": "37459c8eda348d10544b0394c19f0004f61010371084ccf5164d0c24b252d2af",
+      "sizeBytes": 74917
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "8c59ad2a6bde686c43bd3662d6c26d02153cafae",
+      "sourceCommit": "bde374d67c032a178cc29a87e77f1a01bb01e6a9",
       "trusted": true
     }
   },
@@ -696,7 +696,7 @@
       "schemaVersion": 1,
       "id": "denote.reminders",
       "name": "Reminders",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "description": "Create editable standalone or linked reminders with optional recurring schedules.",
       "publisher": {
         "name": "Denote",
@@ -736,13 +736,13 @@
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-reminders/releases/download/v0.3.5/denote.reminders-0.3.5.tgz",
-      "sha256": "8f291fa96b04839af59abc9f028269275d2b7cd0e6d9292b3182e3b449784ad9",
-      "sizeBytes": 78713
+      "url": "https://github.com/denote-io/denote-reminders/releases/download/v0.3.6/denote.reminders-0.3.6.tgz",
+      "sha256": "c0b02098636974a50377d0e9ffe9eb0af5da037657ba8f24bcf95380a4476c39",
+      "sizeBytes": 78740
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "57c7e544391817e3f593d03fe1d60bde332dfaa3",
+      "sourceCommit": "fa52e5b63ca613bfe5e415dbc2e5f790d81ddbd9",
       "trusted": true
     }
   },
@@ -751,7 +751,7 @@
       "schemaVersion": 1,
       "id": "denote.code-intelligence",
       "name": "Code intelligence",
-      "version": "0.1.4",
+      "version": "0.1.5",
       "description": "Use approved local language servers and optional debuggers for six language families.",
       "publisher": {
         "name": "Denote",
@@ -781,13 +781,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-code-intelligence/releases/download/v0.1.4/denote.code-intelligence-0.1.4.tgz",
-      "sha256": "a552a335c62ddb3ac8c521c9898507d4b43e90e4eb24ecfa36aa41083ea26227",
-      "sizeBytes": 31511
+      "url": "https://github.com/denote-io/denote-code-intelligence/releases/download/v0.1.5/denote.code-intelligence-0.1.5.tgz",
+      "sha256": "35b739b7a39ea1572fa590018b01cbd424cab3f30c4c1ac7041cdd487b06c096",
+      "sizeBytes": 31535
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "f828ff967c3c6b70f3d4a38075368a86f13e2967",
+      "sourceCommit": "5bde671cef8dfc06bd0576d37a82f6e4dd9e7d79",
       "trusted": true
     }
   },
@@ -796,7 +796,7 @@
       "schemaVersion": 1,
       "id": "denote.time-tracking",
       "name": "Time tracking",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "description": "Use a timer, countdowns, and alarms alongside note time tracking, summaries, and auditable session exports.",
       "publisher": {
         "name": "Denote",
@@ -826,13 +826,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-time-tracking/releases/download/v0.2.2/denote.time-tracking-0.2.2.tgz",
-      "sha256": "be42f2012ee484c578d78c3c9657ffccfccb8c2e8c01bd34e64711c9c5c3148d",
-      "sizeBytes": 30807
+      "url": "https://github.com/denote-io/denote-time-tracking/releases/download/v0.2.3/denote.time-tracking-0.2.3.tgz",
+      "sha256": "b5da06d42c7a8db7ebc4b14421573deb0319e0e7d642ade06404fed58da81c57",
+      "sizeBytes": 30837
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "e8cdc25b84e61b355a93a4f1321355ba2bb95559",
+      "sourceCommit": "e1a0a6ec76fd9de1e545f52358e50780fed04744",
       "trusted": true
     }
   },
@@ -841,7 +841,7 @@
       "schemaVersion": 1,
       "id": "denote.text-styling",
       "name": "Text highlighting and coloring",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "Apply portable named highlights and text colors, and find highlighted excerpts.",
       "publisher": {
         "name": "Denote",
@@ -865,13 +865,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-text-styling/releases/download/v0.1.2/denote.text-styling-0.1.2.tgz",
-      "sha256": "57beea18bb7c691b46f24ccebea6ce2e60d7b7b1e490696b1c1f046bcb8504c3",
-      "sizeBytes": 72680
+      "url": "https://github.com/denote-io/denote-text-styling/releases/download/v0.1.3/denote.text-styling-0.1.3.tgz",
+      "sha256": "7d917a5b051aa5dd34a7cc973125b97d4192d58165984b88a32589be033697e6",
+      "sizeBytes": 72703
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "3812e82c20a054cdce5cec338372373835090084",
+      "sourceCommit": "9031fbfdb186b3c7aa2e46669354ebaff5f0e3ff",
       "trusted": true
     }
   },
@@ -880,7 +880,7 @@
       "schemaVersion": 1,
       "id": "denote.note-comments",
       "name": "Note comments",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "Keep local note and range comments in vault-owned sidecars without changing Markdown.",
       "publisher": {
         "name": "Denote",
@@ -904,13 +904,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-note-comments/releases/download/v0.1.2/denote.note-comments-0.1.2.tgz",
-      "sha256": "3558b6e4a239235cfe23623463edd5572484e42c3921ac83c6f4dc5101af5305",
-      "sizeBytes": 22389
+      "url": "https://github.com/denote-io/denote-note-comments/releases/download/v0.1.3/denote.note-comments-0.1.3.tgz",
+      "sha256": "b6cade948af73f60f2c131b630f012cb4f58604a2f2eef9943c902dca19f9220",
+      "sizeBytes": 22414
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "b9de1a19f841bbb6d93bff061350a24b540029b7",
+      "sourceCommit": "deecf90aad117e1549c33c9a5b53d844b7eb1620",
       "trusted": true
     }
   },
@@ -919,7 +919,7 @@
       "schemaVersion": 1,
       "id": "denote.presentations",
       "name": "Markdown presentation slides",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "description": "Author and present ordinary Markdown decks with synchronized preview and local autoplay.",
       "publisher": {
         "name": "Denote",
@@ -943,13 +943,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-presentations/releases/download/v0.1.3/denote.presentations-0.1.3.tgz",
-      "sha256": "35829c7363b3821f1cf5ca66d59b211db548a83fd60c8190d0f0326b84da6e2d",
-      "sizeBytes": 70598
+      "url": "https://github.com/denote-io/denote-presentations/releases/download/v0.1.4/denote.presentations-0.1.4.tgz",
+      "sha256": "91eace5f86c96c85985820920df8ed5fa48f0215c95e809daef7c51792320d01",
+      "sizeBytes": 70622
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "16fdd961dd58d468de73d1feece6a032fd3b39b3",
+      "sourceCommit": "90f645dbab4327936e7013587c34ecb6b2f851b7",
       "trusted": true
     }
   },
@@ -958,7 +958,7 @@
       "schemaVersion": 1,
       "id": "denote.speech",
       "name": "Speech, voice notes, and transcription",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "Local voices, private microphone recordings, and reviewable NVIDIA Nemotron transcription.",
       "publisher": {
         "name": "Denote",
@@ -982,13 +982,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-speech/releases/download/v0.1.2/denote.speech-0.1.2.tgz",
-      "sha256": "6b908beac839a3ac96cc9a2e1b34b8c960fad007413e683fb09eb656bdce1704",
-      "sizeBytes": 20602
+      "url": "https://github.com/denote-io/denote-speech/releases/download/v0.1.3/denote.speech-0.1.3.tgz",
+      "sha256": "def33d05254d7a41d663b0e11e9510ca54cc4a8cc77f9d0c0b9b97423dd08974",
+      "sizeBytes": 20629
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "36c8b39fbc9e7e4ae1775378cdcee3710e1f7f15",
+      "sourceCommit": "e0b3603413855ab209e64bf660b7774a02223088",
       "trusted": true
     }
   },
@@ -997,7 +997,7 @@
       "schemaVersion": 1,
       "id": "denote.credential-store",
       "name": "Encrypted credential store",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "An independently password-protected local store with masked secrets and authenticated exports.",
       "publisher": {
         "name": "Denote",
@@ -1021,13 +1021,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-credential-store/releases/download/v0.1.2/denote.credential-store-0.1.2.tgz",
-      "sha256": "013e4ac38323945c5804f199335de80261d0859808d216cfecf917b31e015321",
-      "sizeBytes": 20511
+      "url": "https://github.com/denote-io/denote-credential-store/releases/download/v0.1.3/denote.credential-store-0.1.3.tgz",
+      "sha256": "489f07cef5a9af6c2fc5db587f1a861fd9f2a86c174ffb1736e52b32c5352928",
+      "sizeBytes": 20542
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "bfd1221dc997eb956b37399826967103e383557d",
+      "sourceCommit": "3647bc022cf4e573cf1b57c8bede80fd6e9cfc5e",
       "trusted": true
     }
   },
@@ -1036,7 +1036,7 @@
       "schemaVersion": 1,
       "id": "denote.linter",
       "name": "Linter",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "Run approved local linters, inspect versioned diagnostics, and preview safe fixes.",
       "publisher": {
         "name": "Denote",
@@ -1066,13 +1066,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-linter/releases/download/v0.1.2/denote.linter-0.1.2.tgz",
-      "sha256": "997ea446df25273d4b3b6875a6c4afd86910fb010e0bb84988a54151fc00c5df",
-      "sizeBytes": 23075
+      "url": "https://github.com/denote-io/denote-linter/releases/download/v0.1.3/denote.linter-0.1.3.tgz",
+      "sha256": "ab842b0482659a7176a7de4fc1894e684bcef86dbf7b184f0fc6dac8217cb1b3",
+      "sizeBytes": 23098
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "cd5a50192276a5886aa31dd8a02872766ac4fc40",
+      "sourceCommit": "574c0db110ea54b630ce81149b9165922d7497dd",
       "trusted": true
     }
   },
@@ -1081,7 +1081,7 @@
       "schemaVersion": 1,
       "id": "denote.compiler",
       "name": "Build and compiler",
-      "version": "0.1.3",
+      "version": "0.1.4",
       "description": "Stream approved local builds and navigate compiler diagnostics tied to their source and run.",
       "publisher": {
         "name": "Denote",
@@ -1111,13 +1111,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-compiler/releases/download/v0.1.3/denote.compiler-0.1.3.tgz",
-      "sha256": "510a46c321874f3d6b064b820cbaf199f9e6ac31f8c55ebda24b27589625a560",
-      "sizeBytes": 35807
+      "url": "https://github.com/denote-io/denote-compiler/releases/download/v0.1.4/denote.compiler-0.1.4.tgz",
+      "sha256": "1734a32c09c4382425731195a9662c51eee3aa26382665c5e5c20355f57d46be",
+      "sizeBytes": 35834
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "60d6e94e8393aefa06bb7c142b3588a5f01d5514",
+      "sourceCommit": "70d9096034e3352b2f991f670ab104146305ff28",
       "trusted": true
     }
   },
@@ -1126,7 +1126,7 @@
       "schemaVersion": 1,
       "id": "denote.terminal",
       "name": "Ghostty terminal",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "description": "Open explicitly approved interactive shells in host-rendered Ghostty terminal tabs.",
       "publisher": {
         "name": "Denote",
@@ -1156,13 +1156,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-terminal/releases/download/v0.1.2/denote.terminal-0.1.2.tgz",
-      "sha256": "7bf0143a515deeaaf0157b6e003b84ff603db19e27f9397e3cd94c08e9777295",
-      "sizeBytes": 20889
+      "url": "https://github.com/denote-io/denote-terminal/releases/download/v0.1.3/denote.terminal-0.1.3.tgz",
+      "sha256": "cffb36a1cbbc9d9cf111a5aadf491073052082045718e19c200450bb0e3f77b5",
+      "sizeBytes": 20913
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "0e8e43d14cfe11f9145c6c670c6c79f8056f3cad",
+      "sourceCommit": "cf0fe6d7575dccdb2d03d1676cb357dea7952981",
       "trusted": true
     }
   },
@@ -1171,7 +1171,7 @@
       "schemaVersion": 1,
       "id": "denote.sync",
       "name": "Whole-app sync",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "End-to-end encrypted sync of every vault, preference, revision, and plugin data through storage you control.",
       "publisher": {
         "name": "Denote",
@@ -1195,13 +1195,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-sync/releases/download/v0.1.0/denote.sync-0.1.0.tgz",
-      "sha256": "76d629e1669708af78518cf0c653a53ea9fd33e938cecb9fc7347fdfeee529c6",
-      "sizeBytes": 18424
+      "url": "https://github.com/denote-io/denote-sync/releases/download/v0.1.1/denote.sync-0.1.1.tgz",
+      "sha256": "f3ecac742ca5fe0b9b9c7f881ddb577b0287481cbedb6693c0a3d09f788b5165",
+      "sizeBytes": 22316
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "cc1127b27f4ec5374a6e9c849bdb8d8c638cce98",
+      "sourceCommit": "5fa33c35eed5e54ad3619829ac2a5b0bdeac7c5a",
       "trusted": true
     }
   },
@@ -1210,7 +1210,7 @@
       "schemaVersion": 1,
       "id": "denote.math",
       "name": "Math",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Show TeX math in Markdown notes as formulas, in an isolated renderer without network access, and take a note to LaTeX.",
       "publisher": {
         "name": "Denote",
@@ -1273,13 +1273,13 @@
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-math/releases/download/v0.2.0/denote.math-0.2.0.tgz",
-      "sha256": "327aaae8408459ff87e92483a99f2053f919a4ecd200ba8be344acd70367267a",
-      "sizeBytes": 769803
+      "url": "https://github.com/denote-io/denote-math/releases/download/v0.2.1/denote.math-0.2.1.tgz",
+      "sha256": "239e232534bc4c8d6b14b645cafa9cba6af88638832dc8b50f43b695bc6add74",
+      "sizeBytes": 769821
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "f4b5577409d6f387f3c32d9643c0b5f370e17eb5",
+      "sourceCommit": "75321f5a80049b0cbb3e8f279b7a0ff9bf19a46f",
       "trusted": true
     }
   },
@@ -1288,7 +1288,7 @@
       "schemaVersion": 1,
       "id": "denote.templates",
       "name": "Templates",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Insert note templates and expand reusable snippets, with date and note variables.",
       "publisher": {
         "name": "Denote",
@@ -1372,13 +1372,13 @@
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-templates/releases/download/v0.1.0/denote.templates-0.1.0.tgz",
-      "sha256": "cf1be840b9d36bcee3dc1b2e1bfba158e9a16e89e2ae3fd863389826c6a35f71",
-      "sizeBytes": 28956
+      "url": "https://github.com/denote-io/denote-templates/releases/download/v0.1.1/denote.templates-0.1.1.tgz",
+      "sha256": "85160a13cf2c19b32b529251389e4bced67cb92cd5672bd5fff0fc26381334c6",
+      "sizeBytes": 28974
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "6c3a5ffe73cea5b8377efc6e3c47803dcc6a19c7",
+      "sourceCommit": "f242ebb2c32e9dfefe59cabc7cba522d3609afef",
       "trusted": true
     }
   },
@@ -1387,7 +1387,7 @@
       "schemaVersion": 1,
       "id": "denote.import-export",
       "name": "Import and export",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Copy notes as HTML, export them to HTML, PDF, or Word with Pandoc, and clean up Notion exports.",
       "publisher": {
         "name": "Denote",
@@ -1489,13 +1489,13 @@
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-import-export/releases/download/v0.1.0/denote.import-export-0.1.0.tgz",
-      "sha256": "58d114d264ff72c555af5703a31283006a39325f564cbf2434be9a6ce6eb599c",
-      "sizeBytes": 61949
+      "url": "https://github.com/denote-io/denote-import-export/releases/download/v0.1.1/denote.import-export-0.1.1.tgz",
+      "sha256": "cf0e2e0009030bc9a75c83e4a493fe92183d3405950db81bb28a5e5df93808c2",
+      "sizeBytes": 61972
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "a1c7cfb44a7e09c1065a3cee97898d9ea99c3810",
+      "sourceCommit": "3083c05c157bb46dffba54f1a530ba613639b673",
       "trusted": true
     }
   },
@@ -1504,7 +1504,7 @@
       "schemaVersion": 1,
       "id": "denote.proofreading",
       "name": "Proofreading",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Style and grammar checks for notes: local English rules and an optional LanguageTool check.",
       "publisher": {
         "name": "Denote",
@@ -1594,13 +1594,13 @@
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-proofreading/releases/download/v0.1.0/denote.proofreading-0.1.0.tgz",
-      "sha256": "f5fb46ea6e91c7fe83533011d1f81bde984942a535d9508b377e409e26f46cab",
-      "sizeBytes": 46129
+      "url": "https://github.com/denote-io/denote-proofreading/releases/download/v0.1.1/denote.proofreading-0.1.1.tgz",
+      "sha256": "29026cf30cfa016cfefae3c7456a24ce9e49d1f60351ba22dafb8aa96e90a389",
+      "sizeBytes": 46154
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "6ebf2edc75eba9e32c17a4d428906a9dd19b3445",
+      "sourceCommit": "800387dcfd1449d24990be433e0841fff3177333",
       "trusted": true
     }
   },
@@ -1609,7 +1609,7 @@
       "schemaVersion": 1,
       "id": "denote.ai-assistant",
       "name": "AI assistant",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Ask questions about your notes and review suggested changes, with a local model or your own provider.",
       "publisher": {
         "name": "Denote",
@@ -1633,13 +1633,13 @@
       "documentation": "guide.md"
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-ai-assistant/releases/download/v0.1.0/denote.ai-assistant-0.1.0.tgz",
-      "sha256": "649b348fff30f153a38eda4d0354f3b252014fad6bc2d21e11ead71d496b3632",
-      "sizeBytes": 21057
+      "url": "https://github.com/denote-io/denote-ai-assistant/releases/download/v0.1.1/denote.ai-assistant-0.1.1.tgz",
+      "sha256": "35f7987a69515b0a443adb168bb03d9b20b717aa1179a777bfa9777aa135214c",
+      "sizeBytes": 21062
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "99f0af389e9ed74dbeaadf110bf0e47b1888aee2",
+      "sourceCommit": "57e19214574fdef518c127604f329dfc411db8de",
       "trusted": true
     }
   },
@@ -1648,7 +1648,7 @@
       "schemaVersion": 1,
       "id": "denote.text-sorter",
       "name": "Text Sorter",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "description": "Dump text into one note and have it sorted by topic with BM25, into your own categories or your vault folders.",
       "publisher": {
         "name": "Denote",
@@ -1763,13 +1763,13 @@
       }
     },
     "artifact": {
-      "url": "https://github.com/denote-io/denote-text-sorter/releases/download/v0.1.0/denote.text-sorter-0.1.0.tgz",
-      "sha256": "4344a864cf8b53d86fef402eac5bdcd6cad9213f39cdddf8c5ca509c0d818a18",
-      "sizeBytes": 31796
+      "url": "https://github.com/denote-io/denote-text-sorter/releases/download/v0.1.1/denote.text-sorter-0.1.1.tgz",
+      "sha256": "05bc840cce92e06e3ac52ba46303a8e3e19f07cbdb7add1ba728352ee236796a",
+      "sizeBytes": 31797
     },
     "provenance": {
       "publisherId": "denote",
-      "sourceCommit": "fb1f3f1b3a0c8b22cbfb5328e3a7c066c4fdbd9f",
+      "sourceCommit": "0aaf724ca0c628341e9efa8e66b1f2cef606c860",
       "trusted": true
     }
   }
