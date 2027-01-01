@@ -272,6 +272,7 @@ class FakeWorker extends EventTarget {
   static authoringResult: unknown = { feature: "text-styling", action: "parse", spans: [], notices: [] };
   static instances: FakeWorker[] = [];
   static completeCommands = true;
+  static completeReminderQueries = true;
   static commandIdOnActivate = "denote.reference.ping";
   static completeSourceControlActions = true;
   static sourceControlModelOnActivate: PluginSourceControlViewModel | null = null;
@@ -543,6 +544,7 @@ class FakeWorker extends EventTarget {
         data.type === "query-reminders" &&
         typeof data.requestId === "string"
       ) {
+        if (!FakeWorker.completeReminderQueries) return;
         port.postMessage({
           type: "reminder-query-result",
           requestId: data.requestId,
@@ -953,6 +955,7 @@ describe("PluginWorkerRuntime", () => {
     BridgedWorker.instances = [];
     BridgedWorker.scope = null;
     FakeWorker.completeCommands = true;
+    FakeWorker.completeReminderQueries = true;
     FakeWorker.commandIdOnActivate = "denote.reference.ping";
     FakeWorker.completeSourceControlActions = true;
     FakeWorker.sourceControlModelOnActivate = null;
@@ -4411,6 +4414,80 @@ describe("PluginWorkerRuntime", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("when the page is paused during a request", () => {
+    const query = {
+      workspaceId: "synthetic-scope",
+      now: Date.parse("2026-09-28T18:00:00Z"),
+    };
+
+    /** Starts a query the plugin has not answered, on a clock the test can pause. */
+    async function startUnansweredQuery() {
+      vi.useFakeTimers();
+      const clock = performance.now.bind(performance);
+      let pausedMs = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => clock() + pausedMs);
+      FakeWorker.remindersOnActivate = {
+        id: "denote.reference.reminders",
+        title: "Reminders",
+        defaultSnoozeMinutes: 15,
+      };
+      FakeWorker.completeReminderQueries = false;
+      vi.stubGlobal("crypto", { randomUUID: vi.fn(() => "query-id") });
+      const runtime = new PluginWorkerRuntime(vi.fn(), vi.fn());
+      await runtime.start(pluginWithReminders());
+      const result = runtime.queryReminders(
+        "denote.reference",
+        "denote.reference.reminders",
+        query,
+      );
+      return {
+        result,
+        state: trackSettled(result.then(() => undefined)),
+        pause: (milliseconds: number) => {
+          pausedMs += milliseconds;
+        },
+        answer: () =>
+          FakeWorker.instances[0].runtimePort?.postMessage({
+            type: "reminder-query-result",
+            requestId: "query-id",
+            model: reminderModel,
+          }),
+      };
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("accepts the answer that arrives after the overdue timer", async () => {
+      const { result, state, pause, answer } = await startUnansweredQuery();
+      pause(3_600_000);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(state.settled()).toBe(false);
+
+      answer();
+      await expect(result).resolves.toEqual(reminderModel);
+    });
+
+    it("still times out when the plugin stays silent afterwards", async () => {
+      const { state, pause } = await startUnansweredQuery();
+      pause(3_600_000);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(state.settled()).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(state.rejection()).toMatch(/took too long/i);
+    });
+
+    it("times out on schedule when the page was not paused", async () => {
+      const { state } = await startUnansweredQuery();
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(state.settled()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(state.rejection()).toMatch(/took too long/i);
+    });
   });
 
   it("does not count host work against a command's time limit", async () => {
