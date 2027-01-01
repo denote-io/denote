@@ -152,6 +152,10 @@ const COMMAND_TIMEOUT_MS = 30_000;
 // Host work such as Git has its own limits, so it does not count against a
 // plugin's reply time. This bounds the total wait.
 const MAX_OPERATION_WAIT_MS = 600_000;
+// A timer this late means the page was paused, for example during sleep. The
+// worker was paused too, so its answer may arrive right after the timer.
+const PAUSED_TIMER_DELAY_MS = 100;
+const RESUME_GRACE_MS = 5_000;
 // Source-control actions drive the bounded native Git transport, whose own hard
 // timeout is ten minutes. Only this lease is extended to match it.
 const SOURCE_CONTROL_ACTION_TIMEOUT_MS = 600_000;
@@ -2497,11 +2501,18 @@ export class PluginWorkerRuntime {
   ): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const startedAt = performance.now();
+      let timerDueAt = startedAt + timeoutMs;
       const expire = () => {
+        const now = performance.now();
+        const wasPaused = now - timerDueAt > PAUSED_TIMER_DELAY_MS;
         const remaining = expectedType === "deactivated"
           ? 0
-          : remainingWait(runtime, startedAt, timeoutMs);
+          : Math.max(
+              remainingWait(runtime, startedAt, timeoutMs),
+              wasPaused ? RESUME_GRACE_MS : 0,
+            );
         if (remaining > 0) {
+          timerDueAt = now + remaining;
           pending.timeout = window.setTimeout(expire, remaining);
           return;
         }

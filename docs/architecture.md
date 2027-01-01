@@ -2118,7 +2118,9 @@ worker bootstrap blocks ambient network, nested-worker, broadcast, and browser
 storage globals before importing the self-contained plugin bundle, then exposes a
 bound private `MessagePort`. The worker shares the application origin but has no
 DOM or direct Tauri bindings; the CSP denies direct network connections, and the
-host terminates the worker on invalid protocol messages or timeouts. Messages are
+host terminates the worker on invalid protocol messages or timeouts. When a
+request timer fires late because the page was paused, for example during sleep,
+the plugin gets five more seconds to answer before the request fails. Messages are
 scoped to the plugin ID by the host, so plugin code cannot choose the ID used for
 native storage or keychain calls.
 Activation bundles resolve conditional package exports with the `worker`

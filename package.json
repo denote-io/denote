@@ -106,7 +106,7 @@
       "lexical": "$@lexical/react"
     },
     "dompurify": "3.5.2",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.3.3",
     "source-map-js": "1.2.2",
     "undici": "8.12.3"
   },
