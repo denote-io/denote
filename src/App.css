@@ -1242,6 +1242,8 @@ button:disabled {
   border-radius: 0;
   overflow-x: auto;
   overflow-y: hidden;
+  /* The toolbar scrolls sideways. MDXEditor would wrap a narrow one. */
+  flex-wrap: nowrap !important;
 }
 
 /* Rich and Source stay pinned to the right edge while the formatting buttons
@@ -2048,7 +2050,8 @@ button:disabled {
   border-radius: 5px;
 }
 
-.denote-editor-content .denote-image-block {
+.denote-editor-content .denote-image-block,
+.denote-editor-content .denote-image-block > div:first-child {
   display: block;
   width: 100%;
 }

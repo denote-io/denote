@@ -566,7 +566,7 @@ describe("rich emoji transactions", () => {
     try {
       fireEvent.paste(root, { clipboardData: {
         getData: (format: string) => format === "text/plain" ? ":sm" : "",
-        types: ["text/plain"], files: [],
+        items: [{ kind: "string", type: "text/plain" }], types: ["text/plain"], files: [],
       } });
       await waitFor(() => expect(root).toHaveTextContent(":sm"));
       expect(root).not.toHaveTextContent("😀");

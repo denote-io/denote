@@ -68,6 +68,12 @@ vi.mock("@tauri-apps/api/menu", () => ({
   },
 }));
 
+class ImmediateImage extends EventTarget {
+  set src(_value: string) {
+    queueMicrotask(() => this.dispatchEvent(new Event("load")));
+  }
+}
+
 describe("MarkdownEditor task lists", () => {
   it("upgrades a typed task marker into a Rich-mode checklist item", async () => {
     const user = userEvent.setup();
@@ -1719,14 +1725,6 @@ describe("MarkdownEditor links", () => {
   });
 
   it("adds stable IDs to rendered headings for anchor navigation", async () => {
-    class ImmediateImage {
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-
-      set src(_value: string) {
-        queueMicrotask(() => this.onload?.());
-      }
-    }
     vi.stubGlobal("Image", ImmediateImage);
     try {
       render(
@@ -2475,6 +2473,7 @@ describe("MarkdownEditor links", () => {
     fireEvent.paste(content, {
       clipboardData: {
         getData: (type: string) => (type === "text/plain" ? "```\n```" : ""),
+        items: [{ kind: "string", type: "text/plain" }],
       },
     });
 
@@ -3065,14 +3064,6 @@ describe("MarkdownEditor links", () => {
   });
 
   it("loads local Markdown images through the host image API", async () => {
-    class ImmediateImage {
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-
-      set src(_value: string) {
-        queueMicrotask(() => this.onload?.());
-      }
-    }
     vi.stubGlobal("Image", ImmediateImage);
     const readImage = vi
       .spyOn(api, "readImageDataUrl")

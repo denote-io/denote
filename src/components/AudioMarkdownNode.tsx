@@ -1,10 +1,11 @@
 import { addExportVisitor$, addImportVisitor$, addLexicalNode$, realmPlugin, type LexicalExportVisitor, type MdastImportVisitor } from "@mdxeditor/editor";
-import { $applyNodeReplacement, $isElementNode, DecoratorNode, type LexicalNode, type NodeKey, type SerializedLexicalNode } from "lexical";
+import { $applyNodeReplacement, DecoratorNode, type LexicalNode, type NodeKey, type SerializedLexicalNode } from "lexical";
 import type { Html, Link, Nodes } from "mdast";
 import { createContext, useContext, type ReactNode } from "react";
 import { localAudioLink, type SpeechAudioBinding } from "../lib/speech";
 import { AudioPlayback } from "./AudioPlayback";
 import { parseMarkdown } from "../lib/markdownParser";
+import { $isElementParent } from "../lib/importParent";
 import "./SensitiveTools.css";
 
 export const AudioRenderContext = createContext<SpeechAudioBinding | undefined>(undefined);
@@ -91,7 +92,7 @@ export const audioMarkdownPlugin = realmPlugin<{ source: () => string }>({
         const index = records.findIndex((record, index) => index >= cursor && record.href === mdastNode.url &&
           record.title === (mdastNode.title ?? null) && record.label === label(mdastNode));
         const record = records[index];
-        if (!record || !$isElementNode(lexicalParent)) throw new Error("The audio link cannot be matched to its source. Use Source; nothing was changed.");
+        if (!record || !$isElementParent(lexicalParent)) throw new Error("The audio link cannot be matched to its source. Use Source; nothing was changed.");
         cursor = index + 1;
         lexicalParent.append($applyNodeReplacement(new AudioLinkNode(record.raw, record.href, record.label)));
       },

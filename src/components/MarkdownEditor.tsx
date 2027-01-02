@@ -166,6 +166,7 @@ import { nodeTransformBatchPlugin } from "../lib/nodeTransformBatch";
 import { afterPaint, openingPart } from "../lib/openingPart";
 import { richSourcePatchPlugin, type RichSourceView } from "../lib/richSourcePatch";
 import { lineBreakOf, sourceChange, type RegisterSourceUpdate } from "../lib/sourceChange";
+import { $isElementParent } from "../lib/importParent";
 
 const viewModePreferencePlugin = realmPlugin<{
   mode: MarkdownViewMode;
@@ -242,7 +243,7 @@ const literalAngleVisitor: MdastImportVisitor<Html> = {
     if (style) {
       text.setStyle(style);
     }
-    if ($isRootNode(lexicalParent)) {
+    if ($isElementParent(lexicalParent) && $isRootNode(lexicalParent)) {
       lexicalParent.append($createParagraphNode().append(text));
     } else {
       actions.addAndStepInto(text);
@@ -286,10 +287,11 @@ const standardMarkdownCompatibilityPlugin = realmPlugin({
           root(node, parent, state, info) {
             state.unsafe = state.unsafe.flatMap((rule): Unsafe | Unsafe[] => {
               // Rich mode reads only ::: containers, so an inline colon is plain text.
+              // MDXEditor adds its own copy of the rule with a lookahead.
               if (
                 rule.character === ":" &&
                 rule.before === "[^:]" &&
-                rule.after === "[A-Za-z]"
+                (rule.after === "[A-Za-z]" || rule.after === "(?=[A-Za-z])")
               ) {
                 return [];
               }

@@ -16,6 +16,7 @@ import { AUTHORING_COLORS, textStyleDelimiter, type PluginAuthoringColor, type P
 import { textStyleVariables, type AuthoringEditorBinding } from "../lib/authoring";
 import { richSourceSelection } from "../lib/richSourceSelection";
 import { createMarkdownSourceMapper, emojiSourceProjection, type EmojiSourceSnapshot } from "../lib/emoji";
+import { $isElementParent } from "../lib/importParent";
 
 const STYLE_TOKEN = /=(yellow|red|green|blue|purple)(:text)?=([^\r\n]+?)=\1\2=/g;
 
@@ -293,7 +294,7 @@ export const styledMarkdownPlugin = realmPlugin<{ binding: AuthoringEditorBindin
     const importer: MdastImportVisitor<Text> = {
       testNode: (node) => node.type === "text" && segments(node).length > 0,
       visitNode({ mdastNode, lexicalParent, actions }) {
-        if (!$isElementNode(lexicalParent)) throw new Error("Styled text requires a Markdown text parent.");
+        if (!$isElementParent(lexicalParent)) throw new Error("Styled text requires a Markdown text parent.");
         for (const segment of segments(mdastNode)) {
           const node = $applyNodeReplacement(new StyledTextNode(segment.text, segment.kind, segment.color, undefined, segment.raw));
           node.setFormat(actions.getParentFormatting());
