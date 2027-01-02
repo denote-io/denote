@@ -14,7 +14,6 @@ import {
 import {
   $applyNodeReplacement,
   $createTextNode,
-  $isElementNode,
   DecoratorNode,
   type EditorConfig,
   type LexicalEditor,
@@ -38,6 +37,7 @@ import {
   referenceTypeAfterTextEdit,
   type ReferenceMarkdownSnapshot,
 } from "../lib/referenceMarkdown";
+import { $isElementParent } from "../lib/importParent";
 
 type SerializedReferenceLinkNode = Omit<
   SerializedLinkNode,
@@ -286,7 +286,7 @@ export const referenceMarkdownPlugin = realmPlugin<{
           if (style) {
             text.setStyle(style);
           }
-          if (!$isElementNode(lexicalParent)) {
+          if (!$isElementParent(lexicalParent)) {
             throw new Error("Reference text must be imported into an element.");
           }
           lexicalParent.append(text);
@@ -311,7 +311,7 @@ export const referenceMarkdownPlugin = realmPlugin<{
     const definitionImportVisitor: MdastImportVisitor<Definition> = {
       testNode: "definition",
       visitNode({ mdastNode, lexicalParent }) {
-        if (!$isElementNode(lexicalParent)) {
+        if (!$isElementParent(lexicalParent)) {
           throw new Error("Reference definition must be imported at block level.");
         }
         const raw = rawDefinitionGroupSource(snapshot(), mdastNode);

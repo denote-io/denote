@@ -11,6 +11,7 @@ import {
 import type { Emphasis, ListItem, Nodes, Parent, Strong, Text } from "mdast";
 import { defaultHandlers, type AttentionInfo, type Handle, type State } from "mdast-util-to-markdown";
 import { useEffect } from "react";
+import { $isElementParent } from "./importParent";
 
 declare module "mdast" {
   interface Data {
@@ -111,11 +112,11 @@ export const markdownSourceMarkersPlugin = realmPlugin<{ source: () => string }>
       testNode: (node) => node.type === "emphasis" || node.type === "strong",
       priority: 50,
       visitNode({ mdastNode, lexicalParent, actions }) {
-        const previous = $isElementNode(lexicalParent) ? lexicalParent.getLastChild() : null;
+        const previous = $isElementParent(lexicalParent) ? lexicalParent.getLastChild() : null;
         actions.nextVisitor();
         const offset = mdastNode.position?.start.offset;
         const marker = offset === undefined ? undefined : params?.source()[offset];
-        if ((marker !== "_" && marker !== "*") || !$isElementNode(lexicalParent)) return;
+        if ((marker !== "_" && marker !== "*") || !$isElementParent(lexicalParent)) return;
         for (const child of addedChildren(lexicalParent, previous)) {
           // The formatting around an HTML element is not that of the text inside it.
           const inner = $isElementNode(child) && child.getType() !== "html-element" ? child.getAllTextNodes() : [];
@@ -127,11 +128,11 @@ export const markdownSourceMarkersPlugin = realmPlugin<{ source: () => string }>
       testNode: "listItem",
       priority: 50,
       visitNode({ mdastNode, lexicalParent, actions }) {
-        const previous = $isElementNode(lexicalParent) ? lexicalParent.getLastChild() : null;
+        const previous = $isElementParent(lexicalParent) ? lexicalParent.getLastChild() : null;
         actions.nextVisitor();
         const offset = mdastNode.position?.start.offset;
         const marker = offset === undefined ? undefined : params?.source()[offset];
-        if ((marker !== "-" && marker !== "+" && marker !== "*") || !$isElementNode(lexicalParent)) return;
+        if ((marker !== "-" && marker !== "+" && marker !== "*") || !$isElementParent(lexicalParent)) return;
         const node = addedChildren(lexicalParent, previous).find((node) => node.getType() === "listitem");
         if (node) $setState(node, bulletMarker, marker);
       },

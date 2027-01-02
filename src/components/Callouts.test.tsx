@@ -70,7 +70,7 @@ it("renders pasted GitHub alerts", async () => {
   await screen.findByText("Start");
   await act(async () => editor().update(() => { $getRoot().getFirstChild()!.selectEnd(); }, { discrete: true }));
   await act(async () => {
-    const event = { clipboardData: { getData: (type: string) => (type === "text/plain" ? ALERTS : ""), types: ["text/plain"], files: [] }, preventDefault: vi.fn() };
+    const event = { clipboardData: { getData: (type: string) => (type === "text/plain" ? ALERTS : ""), items: [{ kind: "string", type: "text/plain" }], types: ["text/plain"], files: [] }, preventDefault: vi.fn() };
     editor().dispatchCommand(PASTE_COMMAND, event as unknown as ClipboardEvent);
   });
   await waitFor(() => expect(callouts(page())).toEqual(TYPES));
